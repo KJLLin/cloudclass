@@ -16,8 +16,13 @@ APP_NAME = "CloudClass 云课堂"
 [[d1_databases]]
 binding = "DB"
 database_name = "cloudclass-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "b88a94c2-8243-4f9c-8502-1ca546262979"
 migrations_dir = "migrations"
 
 [observability]
 enabled = true
+
+# 自定义域名（Zone: bj12z.dpdns.org）
+[[routes]]
+pattern = "class.bj12z.dpdns.org"
+custom_domain = true

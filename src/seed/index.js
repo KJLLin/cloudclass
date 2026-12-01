@@ -153,7 +153,7 @@ export async function seedDemoData(env, adminId) {
         if (Math.random() < 0.55) {
           const seconds = 120 + Math.floor(Math.random() * 1500);
           await env.DB.prepare(
-            "INSERT INTO activities (id, user_id, resource_id, action, seconds, day, created_at) VALUES (?, ?, ?, 'study', ?, ?, ?)"
+            "INSERT INTO activities (id, user_id, resource_id, action, seconds, day, created_at) VALUES (?, ?, ?, 'view', ?, ?, ?)"
           )
             .bind(uid("a_"), sid, resourceIds[r], seconds, day(-d), iso(-d * 1440))
             .run();

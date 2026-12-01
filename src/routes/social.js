@@ -226,7 +226,7 @@ export async function profile(env, user) {
   const history = await env.DB.prepare(
     `SELECT r.id, r.title, r.kind, r.cover, MAX(a.created_at) AS at
        FROM activities a JOIN resources r ON r.id = a.resource_id
-      WHERE a.user_id = ? AND a.action = 'view'
+      WHERE a.user_id = ? AND a.action IN ('view','study')
       GROUP BY r.id ORDER BY at DESC LIMIT 12`
   )
     .bind(user.id)

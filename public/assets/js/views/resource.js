@@ -75,6 +75,9 @@ export async function renderResource(view, ctx, id) {
             ${ctx.user.role !== "student" ? `<button class="btn outline" id="assign-btn">${icon("tasks", 17)} 作为任务发布</button>` : ""}
             ${canEdit ? `<button class="btn ghost" id="edit-btn">${icon("edit", 17)} 编辑</button>
             <button class="btn ghost" id="del-btn" style="color:var(--red)">${icon("trash", 17)} 删除</button>` : ""}
+            <span class="spacer" style="flex:1"></span>
+            <button class="btn ghost" id="copy-link">${icon("link", 17)} 复制链接</button>
+            <a class="btn ghost" href="/files/${r.id}" target="_blank" rel="noopener">${icon("play", 17)} 新窗口</a>
           </div>
         </div>
 
@@ -149,6 +152,15 @@ export async function renderResource(view, ctx, id) {
     });
   }
 
+  view.querySelector("#copy-link")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      toast("链接已复制", "success");
+    } catch {
+      toast("复制失败，请手动复制地址栏", "error");
+    }
+  });
+
   const likeBtn = view.querySelector("#like-btn");
   likeBtn?.addEventListener("click", async () => {
     if (likeBtn.disabled) return;
@@ -160,6 +172,9 @@ export async function renderResource(view, ctx, id) {
       view.querySelector("#like-count").textContent = r.likes;
       likeBtn.classList.toggle("tonal", r.liked);
       likeBtn.classList.toggle("outline", !r.liked);
+      likeBtn.classList.remove("pop");
+      void likeBtn.offsetWidth;
+      likeBtn.classList.add("pop");
     } catch (err) {
       toast(err.message, "error");
     }

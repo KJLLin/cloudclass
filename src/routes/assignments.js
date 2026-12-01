@@ -9,12 +9,13 @@ export async function listAssignments(env, user, url) {
   let rows;
   if (isTeacher(user) && (mine || !user.class_name)) {
     rows = await env.DB.prepare(
-      `SELECT a.*, u.display_name AS author,
+      `SELECT a.*, u.display_name AS author, r.title AS resource_title, r.kind AS resource_kind,
               (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id = a.id) AS submit_count,
               (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id = a.id AND s.status = 'graded') AS graded_count,
               (SELECT COUNT(*) FROM users st WHERE st.role = 'student' AND st.is_active = 1
                  AND (a.class_name = '' OR st.class_name = a.class_name)) AS target_count
          FROM assignments a JOIN users u ON u.id = a.created_by
+         LEFT JOIN resources r ON r.id = a.resource_id
         WHERE a.created_by = ? OR ? = 1
         ORDER BY a.created_at DESC LIMIT 100`
     )
@@ -23,9 +24,11 @@ export async function listAssignments(env, user, url) {
   } else {
     rows = await env.DB.prepare(
       `SELECT a.*, u.display_name AS author, s.status AS my_status, s.score AS my_score,
-              s.feedback AS my_feedback, s.submitted_at AS my_submitted_at
+              s.feedback AS my_feedback, s.submitted_at AS my_submitted_at,
+              r.title AS resource_title, r.kind AS resource_kind
          FROM assignments a
          JOIN users u ON u.id = a.created_by
+         LEFT JOIN resources r ON r.id = a.resource_id
          LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = ?
         WHERE a.status = 'open' AND (a.class_name = '' OR a.class_name = ?)
         ORDER BY CASE WHEN a.due_at IS NULL THEN 1 ELSE 0 END, a.due_at ASC, a.created_at DESC
@@ -41,6 +44,8 @@ export async function listAssignments(env, user, url) {
       title: r.title,
       description: r.description,
       resourceId: r.resource_id,
+      resourceTitle: r.resource_title || null,
+      resourceKind: r.resource_kind || null,
       className: r.class_name,
       dueAt: r.due_at,
       points: r.points,

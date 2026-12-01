@@ -1,6 +1,6 @@
 import { tasks, resources } from "../api.js";
 import {
-  escapeHtml, icon, toast, timeAgo, formatDate, countdown, emptyState, avatarHtml, confirmDialog,
+  escapeHtml, icon, toast, timeAgo, formatDate, countdown, emptyState, avatarHtml, confirmDialog, celebrate,
 } from "../ui.js";
 
 export async function renderTasks(view, ctx, selectedId) {
@@ -66,6 +66,7 @@ function teacherTaskCard(t) {
       <p class="task-desc">${escapeHtml(t.description || "暂无说明")}</p>
       <div class="task-foot">
         <span class="tag">${t.className || "全年级"}</span>
+        ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
         <span>${icon("clock", 13)} ${countdown(t.dueAt)}</span>
         <span>${icon("users", 13)} ${t.submitCount || 0}/${t.targetCount || 0} 已提交</span>
         <span>${icon("check", 13)} ${t.gradedCount || 0} 已批改</span>
@@ -93,6 +94,7 @@ function studentTaskCard(t) {
       <p class="task-desc">${escapeHtml(t.description || "暂无说明")}</p>
       <div class="task-foot">
         ${status}
+        ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
         <span>${icon("clock", 13)} ${countdown(t.dueAt)}</span>
         <span>${icon("star", 13)} ${t.points} 积分</span>
         <span class="spacer"></span>
@@ -219,6 +221,7 @@ async function renderTaskDetail(view, ctx, id) {
           linkUrl: view.querySelector("#sub-link").value,
         });
         toast("提交成功，+10 积分", "success");
+        celebrate();
         renderTaskDetail(view, ctx, id);
       } catch (err) {
         toast(err.message, "error");

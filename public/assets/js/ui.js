@@ -232,7 +232,7 @@ export function countdown(iso) {
 }
 
 export function emptyState(text, sub = "") {
-  return `<div class="empty"><div class="ico">🗂️</div><p>${escapeHtml(text)}</p>${sub ? `<p style="font-size:12px">${escapeHtml(sub)}</p>` : ""}</div>`;
+  return `<div class="empty"><div class="ico">${icon("folder", 44)}</div><p>${escapeHtml(text)}</p>${sub ? `<p style="font-size:12px">${escapeHtml(sub)}</p>` : ""}</div>`;
 }
 
 export function skeletonGrid(n = 6) {
@@ -241,4 +241,44 @@ export function skeletonGrid(n = 6) {
       <div style="padding:14px 16px"><div class="skeleton" style="height:14px;width:70%;margin-bottom:8px"></div>
       <div class="skeleton" style="height:11px;width:45%"></div></div></div>`)
     .join("")}</div>`;
+}
+
+/* 数字滚动（统计卡 / Hero） */
+export function animateCounts(root = document) {
+  root.querySelectorAll(".stat-num, .hero-stat b").forEach((el) => {
+    const target = parseInt(String(el.textContent).replace(/[^\d]/g, ""), 10);
+    if (!Number.isFinite(target) || target <= 0) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const dur = 680;
+    const t0 = performance.now();
+    el.textContent = "0";
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(target * e));
+      if (p < 1) requestAnimationFrame(tick);
+      else el.textContent = String(target);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/* 提交成功的小彩带 */
+export function celebrate() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const wrap = document.createElement("div");
+  wrap.className = "confetti";
+  const colors = ["#4285f4", "#34a853", "#fbbc04", "#ea4335", "#7c4dff", "#00bcd4"];
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement("i");
+    s.style.left = 50 + (Math.random() * 26 - 13) + "%";
+    s.style.background = colors[i % colors.length];
+    s.style.setProperty("--dx", (Math.random() * 280 - 140).toFixed(0) + "px");
+    s.style.setProperty("--dy", (-170 - Math.random() * 200).toFixed(0) + "px");
+    s.style.setProperty("--rot", (Math.random() * 720 - 360).toFixed(0) + "deg");
+    s.style.animationDelay = (Math.random() * 0.14).toFixed(2) + "s";
+    wrap.appendChild(s);
+  }
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 1700);
 }

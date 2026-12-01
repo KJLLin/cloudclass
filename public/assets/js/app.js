@@ -1,5 +1,5 @@
 import { auth } from "./api.js";
-import { icon, avatarHtml, activateRipples, toast } from "./ui.js";
+import { icon, avatarHtml, activateRipples, toast, animateCounts } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
 import { renderAuth } from "./views/auth.js";
 import { renderHome } from "./views/home.js";
@@ -213,6 +213,35 @@ function setActiveNav(path) {
   });
 }
 
+/* 顶部加载进度条 */
+let barTimer = null;
+function routeBar() {
+  let bar = document.getElementById("route-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "route-bar";
+    bar.className = "route-bar";
+    document.body.appendChild(bar);
+  }
+  return bar;
+}
+function startBar() {
+  const bar = routeBar();
+  bar.classList.add("on");
+  bar.style.width = "16%";
+  clearTimeout(barTimer);
+  barTimer = setTimeout(() => (bar.style.width = "64%"), 240);
+}
+function endBar() {
+  const bar = routeBar();
+  clearTimeout(barTimer);
+  bar.style.width = "100%";
+  setTimeout(() => {
+    bar.classList.remove("on");
+    setTimeout(() => (bar.style.width = "0%"), 280);
+  }, 200);
+}
+
 async function route() {
   if (!state.user) return;
   const { path, params } = currentRoute();
@@ -220,7 +249,7 @@ async function route() {
   if (!view) return;
   setActiveNav(path);
   window.scrollTo({ top: 0, behavior: "instant" });
-  view.classList.remove("fade-in");
+  startBar();
 
   const ctx = {
     user: state.user,
@@ -239,17 +268,22 @@ async function route() {
     else if (path === "/publish") await renderPublish(view, ctx, params.get("id"));
     else if (path === "/admin") await renderAdmin(view, ctx);
     else if (path === "/me") await renderProfile(view, ctx);
-    else view.innerHTML = `<div class="empty"><div class="ico">🧭</div><p>页面不存在</p>
+    else view.innerHTML = `<div class="empty"><div class="ico">${icon("search", 44)}</div><p>页面不存在</p>
       <p><a class="btn tonal" href="#/">回到首页</a></p></div>`;
   } catch (err) {
     if (err.status === 401) {
       state.user = null;
       return boot();
     }
-    view.innerHTML = `<div class="empty"><div class="ico">😵</div><p>${err.message || "加载失败"}</p>
+    endBar();
+    view.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
       <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
   }
-  view.classList.add("fade-in");
+  view.classList.remove("page-enter");
+  void view.offsetWidth;
+  view.classList.add("page-enter");
+  animateCounts(view);
+  endBar();
 }
 
 async function boot() {

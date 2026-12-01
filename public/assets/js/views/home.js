@@ -86,36 +86,34 @@ export async function renderHome(view, ctx) {
         : ""
     }
 
-    <div class="split section">
-      <div>
-        <div class="section-head">
-          <h2 class="section-title">${icon("sparkle", 19)} 最新发布</h2>
+    <section class="section">
+      <div class="section-head">
+        <h2 class="section-title">${icon("sparkle", 19)} 最新发布</h2>
+        <span class="spacer"></span>
+        <a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>
+      </div>
+      ${recent.length ? `<div class="grid wide">${recent.slice(0, 6).map(resourceCard).join("")}</div>` : emptyState("还没有教学资源", "等老师发布第一个课件吧")}
+    </section>
+
+    <div class="duo section">
+      <div class="card">
+        <div class="section-head" style="margin-bottom:6px">
+          <h2 class="section-title" style="font-size:15px">${icon("megaphone", 18)} 校园公告</h2>
           <span class="spacer"></span>
-          <a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>
+          ${user.role !== "student" ? `<button class="btn text sm" id="new-ann">发布公告</button>` : ""}
         </div>
-        ${recent.length ? `<div class="grid dense">${recent.slice(0, 6).map(resourceCard).join("")}</div>` : emptyState("还没有教学资源", "等老师发布第一个课件吧")}
+        <div class="ann-list">
+          ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
+        </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:20px">
-        <div class="card">
-          <div class="section-head" style="margin-bottom:6px">
-            <h2 class="section-title" style="font-size:15px">${icon("megaphone", 18)} 校园公告</h2>
-            <span class="spacer"></span>
-            ${user.role !== "student" ? `<button class="btn text sm" id="new-ann">发布公告</button>` : ""}
-          </div>
-          <div class="ann-list">
-            ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
-          </div>
+      <div class="card">
+        <div class="section-head" style="margin-bottom:6px">
+          <h2 class="section-title" style="font-size:15px">${icon("trophy", 18)} 本周学习榜</h2>
+          <span class="spacer"></span>
+          <a class="link-more" href="#/me">我的数据</a>
         </div>
-
-        <div class="card">
-          <div class="section-head" style="margin-bottom:6px">
-            <h2 class="section-title" style="font-size:15px">${icon("trophy", 18)} 本周学习榜</h2>
-            <span class="spacer"></span>
-            <a class="link-more" href="#/me">我的数据</a>
-          </div>
-          ${board.items.length ? board.items.slice(0, 6).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
-        </div>
+        ${board.items.length ? board.items.slice(0, 6).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
       </div>
     </div>
 
