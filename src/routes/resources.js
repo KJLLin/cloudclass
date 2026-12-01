@@ -1,0 +1,366 @@
+import { gzipBuffer, gunzipBuffer, uid, byteLength } from "../lib/crypto.js";
+import { ok, fail, parseBody, str, num, clamp, nowIso, today } from "../lib/http.js";
+import { isTeacher, isAdmin } from "../lib/session.js";
+
+export const KINDS = ["html", "game", "link"];
+export const CATEGORIES = [
+  "chinese", "math", "english", "physics", "chemistry", "biology",
+  "history", "geography", "politics", "it", "art", "pe", "other",
+];
+
+const MAX_RAW = 4 * 1024 * 1024; // 原始 HTML 上限 4MB
+const MAX_GZIP = 1.9 * 1024 * 1024; // D1 单行上限约 2MB
+
+function canSee(user, row) {
+  if (row.visibility === "public") return true;
+  if (!user) return false;
+  if (isTeacher(user)) return true;
+  return Boolean(row.class_name) && row.class_name === user.class_name;
+}
+
+export async function listResources(env, user, url) {
+  const params = url.searchParams;
+  const keyword = str(params.get("q"), 60);
+  const kind = str(params.get("kind"), 20);
+  const category = str(params.get("category"), 20);
+  const sort = str(params.get("sort"), 20) || "latest";
+  const mine = params.get("mine") === "1";
+  const page = clamp(num(params.get("page"), 1), 1, 500);
+  const size = clamp(num(params.get("size"), 24), 1, 60);
+  const offset = (page - 1) * size;
+
+  const where = [];
+  const args = [];
+
+  if (mine) {
+    if (!user) return fail("请先登录", 401);
+    where.push("r.author_id = ?");
+    args.push(user.id);
+  } else {
+    where.push("r.status = 'published'");
+    if (user && isTeacher(user)) {
+      where.push("(r.visibility = 'public' OR r.class_name = ? OR r.author_id = ?)");
+      args.push(user.class_name || "", user.id);
+    } else {
+      where.push("(r.visibility = 'public' OR r.class_name = ?)");
+      args.push((user && user.class_name) || "\u0000");
+    }
+  }
+  if (keyword) {
+    where.push("(r.title LIKE ? OR r.summary LIKE ? OR r.tags LIKE ?)");
+    const like = `%${keyword}%`;
+    args.push(like, like, like);
+  }
+  if (KINDS.includes(kind)) {
+    where.push("r.kind = ?");
+    args.push(kind);
+  }
+  if (CATEGORIES.includes(category)) {
+    where.push("r.category = ?");
+    args.push(category);
+  }
+
+  const order =
+    sort === "popular" ? "r.views DESC, r.created_at DESC"
+    : sort === "liked" ? "r.likes DESC, r.created_at DESC"
+    : sort === "oldest" ? "r.created_at ASC"
+    : "r.created_at DESC";
+
+  const sql = `
+    SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
+           r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status,
+           (r.content IS NOT NULL) AS has_file, r.link_url,
+           u.display_name AS author, u.avatar AS author_avatar,
+           (SELECT COUNT(*) FROM comments c WHERE c.resource_id = r.id) AS comment_count
+      FROM resources r JOIN users u ON u.id = r.author_id
+     WHERE ${where.join(" AND ")}
+     ORDER BY ${order}
+     LIMIT ? OFFSET ?`;
+
+  const total = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM resources r WHERE ${where.join(" AND ")}`
+  )
+    .bind(...args)
+    .first();
+
+  const rows = await env.DB.prepare(sql).bind(...args, size, offset).all();
+  return ok({
+    items: (rows.results || []).map(mapResource),
+    total: total ? total.n : 0,
+    page,
+    size,
+  });
+}
+
+function mapResource(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    summary: row.summary,
+    kind: row.kind,
+    category: row.category,
+    tags: row.tags ? row.tags.split(",").filter(Boolean) : [],
+    cover: row.cover,
+    views: row.views,
+    likes: row.likes,
+    featured: row.featured === 1,
+    visibility: row.visibility,
+    className: row.class_name,
+    status: row.status,
+    hasFile: Boolean(row.has_file),
+    linkUrl: row.link_url || "",
+    author: row.author || "未知",
+    authorAvatar: row.author_avatar || "grad",
+    authorId: row.author_id,
+    commentCount: row.comment_count || 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function getResource(env, user, id) {
+  const row = await env.DB.prepare(
+    `SELECT r.*, u.display_name AS author, u.avatar AS author_avatar
+       FROM resources r JOIN users u ON u.id = r.author_id WHERE r.id = ?`
+  )
+    .bind(id)
+    .first();
+  if (!row) return fail("资源不存在或已下架", 404);
+  if (!canSee(user, row)) return fail("该资源仅对指定班级开放", 403);
+
+  let liked = false;
+  if (user) {
+    const l = await env.DB.prepare("SELECT 1 AS x FROM likes WHERE resource_id = ? AND user_id = ?")
+      .bind(id, user.id)
+      .first();
+    liked = Boolean(l);
+  }
+  return ok({ resource: { ...mapResource(row), liked, size: row.size } });
+}
+
+async function readUpload(req) {
+  const type = req.headers.get("content-type") || "";
+  if (type.includes("multipart/form-data")) {
+    const form = await req.formData();
+    const file = form.get("file");
+    const fields = {};
+    for (const [key, value] of form.entries()) {
+      if (key !== "file" && typeof value === "string") fields[key] = value;
+    }
+    if (file && typeof file === "object" && "text" in file) {
+      const text = await file.text();
+      return { fields, html: text };
+    }
+    return { fields, html: null };
+  }
+  const body = await parseBody(req);
+  return { fields: body, html: typeof body.html === "string" ? body.html : null };
+}
+
+export async function createResource(env, user, req) {
+  if (!isTeacher(user)) return fail("只有教师或管理员可以发布资源", 403);
+  const { fields, html } = await readUpload(req);
+
+  const title = str(fields.title, 60);
+  if (title.length < 2) return fail("请填写资源标题（至少 2 个字）");
+
+  const kind = KINDS.includes(str(fields.kind, 10)) ? str(fields.kind, 10) : "html";
+  const category = CATEGORIES.includes(str(fields.category, 20)) ? str(fields.category, 20) : "other";
+  const summary = str(fields.summary, 200);
+  const tags = str(fields.tags, 120);
+  const cover = str(fields.cover, 20) || "blue";
+  const visibility = str(fields.visibility, 10) === "class" ? "class" : "public";
+  const className = visibility === "class" ? str(fields.className, 30) : "";
+  const linkUrl = str(fields.linkUrl, 500);
+
+  let content = null;
+  let size = 0;
+
+  if (kind === "link") {
+    if (!/^https?:\/\//i.test(linkUrl)) return fail("请填写以 http(s):// 开头的链接");
+  } else {
+    if (!html || html.trim().length < 30) return fail("请上传 HTML 文件或粘贴 HTML 代码");
+    if (!/<\s*(html|body|div|canvas|script|style|h1|p|section)/i.test(html)) {
+      return fail("内容看起来不是有效的 HTML");
+    }
+    const raw = new TextEncoder().encode(html);
+    if (raw.byteLength > MAX_RAW) return fail("文件过大（上限 4MB）", 413);
+    const gz = await gzipBuffer(raw);
+    if (gz.byteLength > MAX_GZIP) return fail("内容压缩后仍然过大，请精简后重试", 413);
+    content = gz;
+    size = raw.byteLength;
+  }
+
+  const id = uid("r_");
+  const ts = nowIso();
+  await env.DB.prepare(
+    `INSERT INTO resources (id, title, summary, kind, category, tags, cover, content, link_url, size,
+      author_id, visibility, class_name, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)`
+  )
+    .bind(
+      id, title, summary, kind, category, tags, cover,
+      content, linkUrl || null, size,
+      user.id, visibility, className, ts, ts
+    )
+    .run();
+
+  return ok({ id });
+}
+
+export async function updateResource(env, user, id, req) {
+  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
+  if (!row) return fail("资源不存在", 404);
+  if (row.author_id !== user.id && !isAdmin(user)) return fail("无权修改该资源", 403);
+
+  const body = await parseBody(req);
+  const title = str(body.title, 60) || row.title;
+  const summary = body.summary === undefined ? row.summary : str(body.summary, 200);
+  const tags = body.tags === undefined ? row.tags : str(body.tags, 120);
+  const cover = str(body.cover, 20) || row.cover;
+  const category = CATEGORIES.includes(str(body.category, 20)) ? str(body.category, 20) : row.category;
+  const visibility = body.visibility === "class" ? "class" : body.visibility === "public" ? "public" : row.visibility;
+  const className = visibility === "class" ? str(body.className, 30) : "";
+
+  await env.DB.prepare(
+    `UPDATE resources SET title = ?, summary = ?, tags = ?, cover = ?, category = ?,
+       visibility = ?, class_name = ?, updated_at = ? WHERE id = ?`
+  )
+    .bind(title, summary, tags, cover, category, visibility, className, nowIso(), id)
+    .run();
+  return ok();
+}
+
+export async function deleteResource(env, user, id) {
+  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
+  if (!row) return fail("资源不存在", 404);
+  if (row.author_id !== user.id && !isAdmin(user)) return fail("无权删除该资源", 403);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM resources WHERE id = ?").bind(id),
+    env.DB.prepare("DELETE FROM comments WHERE resource_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM likes WHERE resource_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM assignments WHERE resource_id = ?").bind(id),
+  ]);
+  return ok();
+}
+
+export async function toggleLike(env, user, id) {
+  const row = await env.DB.prepare("SELECT id FROM resources WHERE id = ?").bind(id).first();
+  if (!row) return fail("资源不存在", 404);
+  const liked = await env.DB.prepare("SELECT 1 AS x FROM likes WHERE resource_id = ? AND user_id = ?")
+    .bind(id, user.id)
+    .first();
+
+  if (liked) {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM likes WHERE resource_id = ? AND user_id = ?").bind(id, user.id),
+      env.DB.prepare("UPDATE resources SET likes = MAX(likes - 1, 0) WHERE id = ?").bind(id),
+    ]);
+    return ok({ liked: false });
+  }
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO likes (resource_id, user_id, created_at) VALUES (?, ?, ?)").bind(id, user.id, nowIso()),
+    env.DB.prepare("UPDATE resources SET likes = likes + 1 WHERE id = ?").bind(id),
+  ]);
+  return ok({ liked: true });
+}
+
+export async function listComments(env, id) {
+  const rows = await env.DB.prepare(
+    `SELECT c.id, c.content, c.created_at, c.user_id, u.display_name, u.avatar, u.role
+       FROM comments c JOIN users u ON u.id = c.user_id
+      WHERE c.resource_id = ? ORDER BY c.created_at DESC LIMIT 100`
+  )
+    .bind(id)
+    .all();
+  return ok({
+    items: (rows.results || []).map((r) => ({
+      id: r.id,
+      content: r.content,
+      createdAt: r.created_at,
+      userId: r.user_id,
+      author: r.display_name,
+      avatar: r.avatar,
+      role: r.role,
+    })),
+  });
+}
+
+export async function addComment(env, user, id, req) {
+  const body = await parseBody(req);
+  const content = str(body.content, 500);
+  if (content.length < 1) return fail("评论不能为空");
+  const exists = await env.DB.prepare("SELECT id FROM resources WHERE id = ?").bind(id).first();
+  if (!exists) return fail("资源不存在", 404);
+  await env.DB.prepare("INSERT INTO comments (id, resource_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(uid("c_"), id, user.id, content, nowIso())
+    .run();
+  await env.DB.prepare("UPDATE users SET points = points + 1 WHERE id = ?").bind(user.id).run();
+  return ok();
+}
+
+export async function deleteComment(env, user, commentId) {
+  const row = await env.DB.prepare("SELECT * FROM comments WHERE id = ?").bind(commentId).first();
+  if (!row) return fail("评论不存在", 404);
+  if (row.user_id !== user.id && !isTeacher(user)) return fail("无权删除", 403);
+  await env.DB.prepare("DELETE FROM comments WHERE id = ?").bind(commentId).run();
+  return ok();
+}
+
+/** 上报学习时长 + 计入浏览量（同一用户同一资源每天只计一次浏览） */
+export async function reportProgress(env, user, id, req) {
+  const body = await parseBody(req);
+  const seconds = clamp(num(body.seconds, 0), 0, 7200);
+  const row = await env.DB.prepare("SELECT id FROM resources WHERE id = ?").bind(id).first();
+  if (!row) return fail("资源不存在", 404);
+
+  const day = today();
+  const seen = await env.DB.prepare(
+    "SELECT id FROM activities WHERE user_id = ? AND resource_id = ? AND action = 'view' AND day = ?"
+  )
+    .bind(user.id, id, day)
+    .first();
+
+  const stmts = [];
+  if (!seen) {
+    stmts.push(
+      env.DB.prepare("INSERT INTO activities (id, user_id, resource_id, action, seconds, day, created_at) VALUES (?, ?, ?, 'view', ?, ?, ?)")
+        .bind(uid("a_"), user.id, id, 0, day, nowIso()),
+      env.DB.prepare("UPDATE resources SET views = views + 1 WHERE id = ?").bind(id),
+      env.DB.prepare("UPDATE users SET points = points + 2 WHERE id = ?").bind(user.id)
+    );
+  }
+  if (seconds > 0) {
+    stmts.push(
+      env.DB.prepare("INSERT INTO activities (id, user_id, resource_id, action, seconds, day, created_at) VALUES (?, ?, ?, 'study', ?, ?, ?)")
+        .bind(uid("a_"), user.id, id, Math.round(seconds), day, nowIso())
+    );
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return ok();
+}
+
+/** 输出 HTML 资源正文，使用 CSP sandbox 隔离，防止上传内容读取站点 Cookie */
+export async function serveFile(env, user, id) {
+  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
+  if (!row || !row.content) return new Response("Not Found", { status: 404 });
+  if (!canSee(user, row)) return new Response("Forbidden", { status: 403 });
+
+  const raw = row.content instanceof ArrayBuffer ? new Uint8Array(row.content) : row.content;
+  const html = await gunzipBuffer(new Uint8Array(raw));
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy":
+        "sandbox allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads",
+      "x-content-type-options": "nosniff",
+      "cache-control": "public, max-age=120",
+    },
+  });
+}
+
+export function resourceStats(rows) {
+  const out = {};
+  for (const r of rows) out[r.kind] = (out[r.kind] || 0) + 1;
+  return out;
+}

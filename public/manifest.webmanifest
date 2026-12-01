@@ -1,0 +1,9 @@
+{
+  "name": "CloudClass 云课堂",
+  "short_name": "云课堂",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8faff",
+  "theme_color": "#1a73e8",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

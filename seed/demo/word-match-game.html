@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>单词配对消消乐</title>
+<style>
+  :root { --bg:#f6f8ff; --card:#fff; --ink:#1f2437; --muted:#6b7392; --blue:#1a73e8; --green:#34a853; --red:#ea4335; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:linear-gradient(160deg,#eef3ff 0%,#f9fbff 45%,#eefaf3 100%); color:var(--ink); min-height:100vh; }
+  .app { max-width:860px; margin:0 auto; padding:22px 16px 40px; }
+  header { display:flex; align-items:center; gap:14px; margin-bottom:18px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; flex:1; }
+  .pill { background:#fff; border-radius:999px; padding:8px 16px; font-size:14px; box-shadow:0 2px 8px rgba(26,60,120,.08); }
+  .pill b { color:var(--blue); font-variant-numeric:tabular-nums; }
+  .board { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  @media (max-width:640px){ .board { grid-template-columns:repeat(3,1fr); gap:9px; } }
+  .tile { position:relative; aspect-ratio:1/.82; border-radius:18px; background:var(--card); border:2px solid transparent;
+    box-shadow:0 4px 14px rgba(24,52,110,.08); display:flex; align-items:center; justify-content:center;
+    text-align:center; padding:8px; font-size:16px; font-weight:600; cursor:pointer; transition:.18s transform,.18s box-shadow,.2s background, .2s opacity; user-select:none; }
+  .tile:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(24,52,110,.14); }
+  .tile.zh { font-size:15px; color:#2b3556; background:linear-gradient(180deg,#fff,#f4f7ff); }
+  .tile.en { color:#123c78; letter-spacing:.3px; }
+  .tile.sel { border-color:var(--blue); background:#e8f0fe; transform:translateY(-2px) scale(1.02); }
+  .tile.ok { border-color:var(--green); background:#e6f4ea; color:var(--green); animation:pop .35s ease; }
+  .tile.bad { border-color:var(--red); background:#fce8e6; animation:shake .35s; }
+  .tile.gone { opacity:.18; pointer-events:none; }
+  @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.08)} 100%{transform:scale(1)} }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  .bar { display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  button { border:0; border-radius:999px; padding:11px 22px; font-size:14px; font-weight:600; cursor:pointer; background:var(--blue); color:#fff; }
+  button.ghost { background:#fff; color:var(--blue); box-shadow:inset 0 0 0 1.5px #d6e2ff; }
+  .overlay { position:fixed; inset:0; background:rgba(15,25,50,.45); display:none; align-items:center; justify-content:center; backdrop-filter:blur(3px); }
+  .overlay.show { display:flex; }
+  .modal { background:#fff; border-radius:26px; padding:30px 34px; text-align:center; max-width:360px; box-shadow:0 24px 60px rgba(10,30,70,.3); }
+  .modal h2 { margin:0 0 6px; font-size:22px; }
+  .modal p { color:var(--muted); margin:6px 0 18px; }
+  .big { font-size:42px; font-weight:700; color:var(--blue); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🔤 单词配对消消乐</h1>
+    <div class="pill">得分 <b id="score">0</b></div>
+    <div class="pill">剩余 <b id="time">60</b>s</div>
+    <div class="pill">连击 <b id="combo">0</b></div>
+  </header>
+  <div class="board" id="board"></div>
+  <div class="bar">
+    <button id="start">开始 / 重开</button>
+    <button class="ghost" id="hintBtn">提示一个</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="mtitle">时间到！</h2>
+    <p id="mtext">再来一局挑战更高分吧</p>
+    <div class="big" id="mscore">0</div>
+    <div style="margin-top:18px"><button id="again">再玩一次</button></div>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  ['improve','提高；改善'], ['discover','发现'], ['brave','勇敢的'], ['knowledge','知识'],
+  ['environment','环境'], ['celebrate','庆祝'], ['difficult','困难的'], ['protect','保护'],
+  ['compare','比较'], ['imagine','想象'], ['experience','经历'], ['progress','进步'],
+  ['energy','能量'], ['balance','平衡'], ['culture','文化'], ['suggest','建议']
+];
+
+const board = document.getElementById('board');
+let deck = [], firstPick = null, lock = false, score = 0, combo = 0, timeLeft = 60, timer = null, matched = 0;
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function buildDeck(pairs) {
+  const picked = shuffle([...WORDS]).slice(0, pairs);
+  const cards = [];
+  picked.forEach((pair, idx) => {
+    cards.push({ key: idx, text: pair[0], type: 'en' });
+    cards.push({ key: idx, text: pair[1], type: 'zh' });
+  });
+  return shuffle(cards);
+}
+
+function render() {
+  board.innerHTML = '';
+  deck.forEach((card, i) => {
+    const el = document.createElement('div');
+    el.className = 'tile ' + card.type;
+    el.textContent = card.text;
+    el.dataset.index = i;
+    el.addEventListener('click', () => pick(el, i));
+    board.appendChild(el);
+  });
+}
+
+function pick(el, i) {
+  if (lock || el.classList.contains('gone') || el === firstPick?.el) return;
+  const card = deck[i];
+  el.classList.add('sel');
+
+  if (!firstPick) { firstPick = { el, i }; return; }
+  if (deck[firstPick.i].type === card.type) {
+    firstPick.el.classList.remove('sel');
+    firstPick = { el, i };
+    return;
+  }
+  const a = firstPick, b = { el, i };
+  if (deck[a.i].key === deck[b.i].key) {
+    a.el.classList.remove('sel'); a.el.classList.add('ok'); b.el.classList.add('ok');
+    setTimeout(() => { a.el.classList.add('gone'); b.el.classList.add('gone'); }, 260);
+    combo += 1; matched += 1;
+    score += 10 + (combo - 1) * 3;
+    firstPick = null; refresh();
+  } else {
+    lock = true;
+    a.el.classList.remove('sel');
+    a.el.classList.add('bad'); b.el.classList.add('bad');
+    combo = 0;
+    score = Math.max(0, score - 2);
+    setTimeout(() => {
+      a.el.classList.remove('bad'); b.el.classList.remove('bad');
+      lock = false; firstPick = null;
+    }, 420);
+    refresh();
+  }
+}
+
+function refresh() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('combo').textContent = combo;
+  document.getElementById('time').textContent = timeLeft;
+}
+
+function start() {
+  clearInterval(timer);
+  deck = buildDeck(8);
+  firstPick = null; lock = false; score = 0; combo = 0; matched = 0; timeLeft = 60;
+  document.getElementById('overlay').classList.remove('show');
+  render(); refresh();
+  timer = setInterval(() => {
+    timeLeft -= 1; refresh();
+    if (timeLeft <= 0) end();
+  }, 1000);
+}
+
+function end() {
+  clearInterval(timer);
+  document.getElementById('mtitle').textContent = matched === 8 ? '🎉 全部配对成功！' : '时间到！';
+  document.getElementById('mtext').textContent = '本局配对 ' + matched + ' 组单词';
+  document.getElementById('mscore').textContent = score;
+  document.getElementById('overlay').classList.add('show');
+}
+
+document.getElementById('start').addEventListener('click', start);
+document.getElementById('again').addEventListener('click', start);
+document.getElementById('hintBtn').addEventListener('click', () => {
+  const left = [...document.querySelectorAll('.tile:not(.gone)')];
+  if (!left.length) return;
+  const en = left.find((n) => n.classList.contains('en'));
+  if (!en) return;
+  const key = deck[Number(en.dataset.index)].key;
+  const target = left.find((n) => n !== en && deck[Number(n.dataset.index)].key === key);
+  [en, target].forEach((n) => { n.classList.add('ok'); setTimeout(() => n.classList.remove('ok'), 700); });
+  score = Math.max(0, score - 5); refresh();
+});
+
+start();
+</script>
+</body>
+</html>

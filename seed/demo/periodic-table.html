@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>元素周期表 · 互动版</title>
+<style>
+  :root { --bg:#0b1020; --panel:#141a2e; --line:#232c4a; --txt:#e9eeff; --muted:#8b95bd; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(900px 500px at 80% -10%, #1d2a5c 0%, transparent 55%), var(--bg);
+    color:var(--txt); font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:20px 16px 40px; }
+  .head { max-width:1180px; margin:0 auto 16px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; }
+  .hint { color:var(--muted); font-size:13px; }
+  .layout { max-width:1180px; margin:0 auto; display:grid; grid-template-columns:1fr 300px; gap:16px; }
+  @media (max-width:980px){ .layout { grid-template-columns:1fr; } }
+  .table { display:grid; grid-template-columns:repeat(18,1fr); gap:4px; }
+  .cell { aspect-ratio:1/1.14; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; transition:.15s; border:1px solid transparent; position:relative; overflow:hidden; }
+  .cell:hover { transform:translateY(-2px); filter:brightness(1.15); }
+  .cell.active { border-color:#fff; box-shadow:0 0 0 2px #fff6; transform:translateY(-2px); }
+  .z { position:absolute; top:2px; left:4px; font-size:8px; opacity:.7; }
+  .sym { font-size:15px; font-weight:700; line-height:1; }
+  .nm { font-size:8px; opacity:.85; margin-top:2px; transform:scale(.95); }
+  .empty { visibility:hidden; }
+  .detail { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:20px; height:fit-content; position:sticky; top:16px; }
+  .badge { width:74px; height:74px; border-radius:20px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-weight:700; font-size:26px; margin-bottom:12px; }
+  .detail h2 { margin:0; font-size:22px; }
+  .detail .meta { color:var(--muted); font-size:13px; margin-top:4px; }
+  .kv { display:flex; justify-content:space-between; font-size:13px; padding:7px 0; border-bottom:1px dashed var(--line); }
+  .kv:last-child { border:0; }
+  .kv b { color:#aebcff; font-weight:600; }
+  .legend { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .legend span { font-size:11px; padding:4px 9px; border-radius:99px; color:#0b1020; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>⚛️ 元素周期表 · 前 36 号元素</h1>
+  <span class="hint">点击任意元素查看详细信息，颜色代表元素类别</span>
+</div>
+<div class="layout">
+  <div>
+    <div class="table" id="table"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="detail" id="detail">
+    <div class="badge" id="badge" style="background:#2b3566">?</div>
+    <h2 id="dname">选择一个元素</h2>
+    <div class="meta" id="dmeta">左侧表格中点选即可</div>
+    <div style="margin-top:14px" id="dlist"></div>
+  </div>
+</div>
+
+<script>
+const COLORS = {
+  '碱金属':'#ff8a8a', '碱土金属':'#ffc978', '过渡金属':'#ffd873', '类金属':'#9be3c3',
+  '非金属':'#8fd0ff', '卤素':'#b7a6ff', '稀有气体':'#f6a6ff'
+};
+
+const ELEMENTS = [
+  [1,'H','氢',1.008,'非金属',1,1], [2,'He','氦',4.003,'稀有气体',18,1],
+  [3,'Li','锂',6.94,'碱金属',1,2], [4,'Be','铍',9.012,'碱土金属',2,2], [5,'B','硼',10.81,'类金属',13,2],
+  [6,'C','碳',12.011,'非金属',14,2], [7,'N','氮',14.007,'非金属',15,2], [8,'O','氧',15.999,'非金属',16,2],
+  [9,'F','氟',18.998,'卤素',17,2], [10,'Ne','氖',20.180,'稀有气体',18,2],
+  [11,'Na','钠',22.990,'碱金属',1,3], [12,'Mg','镁',24.305,'碱土金属',2,3], [13,'Al','铝',26.982,'类金属',13,3],
+  [14,'Si','硅',28.085,'类金属',14,3], [15,'P','磷',30.974,'非金属',15,3], [16,'S','硫',32.06,'非金属',16,3],
+  [17,'Cl','氯',35.45,'卤素',17,3], [18,'Ar','氩',39.948,'稀有气体',18,3],
+  [19,'K','钾',39.098,'碱金属',1,4], [20,'Ca','钙',40.078,'碱土金属',2,4],
+  [21,'Sc','钪',44.956,'过渡金属',3,4], [22,'Ti','钛',47.867,'过渡金属',4,4], [23,'V','钒',50.942,'过渡金属',5,4],
+  [24,'Cr','铬',51.996,'过渡金属',6,4], [25,'Mn','锰',54.938,'过渡金属',7,4], [26,'Fe','铁',55.845,'过渡金属',8,4],
+  [27,'Co','钴',58.933,'过渡金属',9,4], [28,'Ni','镍',58.693,'过渡金属',10,4], [29,'Cu','铜',63.546,'过渡金属',11,4],
+  [30,'Zn','锌',65.38,'过渡金属',12,4], [31,'Ga','镓',69.723,'类金属',13,4], [32,'Ge','锗',72.63,'类金属',14,4],
+  [33,'As','砷',74.922,'类金属',15,4], [34,'Se','硒',78.971,'非金属',16,4], [35,'Br','溴',79.904,'卤素',17,4],
+  [36,'Kr','氪',83.798,'稀有气体',18,4]
+];
+
+const USES = {
+  H:'宇宙中最丰富的元素，可用于燃料电池。', He:'密度小、化学性质稳定，用于飞艇与低温制冷。',
+  Li:'锂离子电池的核心材料。', Be:'轻而坚硬，用于航天合金（有毒）。', B:'硼砂、玻璃与半导体掺杂。',
+  C:'有机化学的基础，金刚石与石墨是同素异形体。', N:'空气主要成分，用于合成氨与食品保鲜。',
+  O:'呼吸作用与燃烧离不开它，占空气约 21%。', F:'电负性最强的元素，用于制造氟化物与不粘涂层。',
+  Ne:'通电发出橙红色光，用于霓虹灯。', Na:'活泼金属，食盐的主要成分元素。', Mg:'燃烧发出耀眼白光，用于烟花与合金。',
+  Al:'地壳中含量最高的金属，轻质耐腐蚀。', Si:'芯片与光伏电池的核心材料。', P:'白磷易自燃，是 DNA 与骨骼的组成元素。',
+  S:'用于制硫酸，火山口常见。', Cl:'自来水消毒，制盐酸的重要元素。', Ar:'焊接保护气与灯泡填充气。',
+  K:'植物生长必需的营养元素，钾肥。', Ca:'骨骼与牙齿的主要成分，石灰石的组成元素。',
+  Sc:'用于高强度铝合金。', Ti:'强度高、耐腐蚀，用于飞机与人工关节。', V:'钢的合金元素，可提高强度。',
+  Cr:'镀铬防锈，不锈钢的重要成分。', Mn:'炼钢脱氧剂，干电池正极材料。', Fe:'用量最大的金属，血红蛋白的核心。',
+  Co:'锂电池正极材料，维生素 B12 组成元素。', Ni:'不锈钢与充电电池的重要成分。', Cu:'导电性优良，用于电线与电机。',
+  Zn:'镀锌防锈，人体必需微量元素。', Ga:'氮化镓用于快充与 LED。', Ge:'早期晶体管材料，红外光学器件。',
+  As:'有毒类金属，用于半导体砷化镓。', Se:'光电材料，人体微量必需元素。', Br:'阻燃剂与感光材料。',
+  Kr:'稀有气体，用于高性能灯泡与激光。'
+};
+
+const table = document.getElementById('table');
+let active = null;
+const nodes = {};
+
+function buildGrid() {
+  const cells = {};
+  ELEMENTS.forEach((e) => { cells[e[5] + '-' + e[6]] = e; });
+  for (let p = 1; p <= 4; p++) {
+    for (let g = 1; g <= 18; g++) {
+      const el = cells[g + '-' + p];
+      const div = document.createElement('div');
+      if (!el) { div.className = 'cell empty'; table.appendChild(div); continue; }
+      div.className = 'cell';
+      div.style.background = COLORS[el[4]] + 'dd';
+      div.style.color = '#101528';
+      div.innerHTML = '<span class="z">' + el[0] + '</span><span class="sym">' + el[1] + '</span><span class="nm">' + el[2] + '</span>';
+      div.addEventListener('click', () => show(el, div));
+      nodes[g + '-' + p] = div;
+      table.appendChild(div);
+    }
+  }
+  const legend = document.getElementById('legend');
+  Object.entries(COLORS).forEach(([k, v]) => {
+    const s = document.createElement('span');
+    s.textContent = k; s.style.background = v;
+    legend.appendChild(s);
+  });
+}
+
+function show(el, node) {
+  if (active) active.classList.remove('active');
+  node.classList.add('active'); active = node;
+  const badge = document.getElementById('badge');
+  badge.style.background = COLORS[el[4]]; badge.style.color = '#101528';
+  badge.innerHTML = '<div style="font-size:26px">' + el[1] + '</div><div style="font-size:10px">' + el[0] + '</div>';
+  document.getElementById('dname').textContent = el[2] + ' · ' + el[1];
+  document.getElementById('dmeta').textContent = el[4] + ' · 第 ' + el[6] + ' 周期 · 第 ' + el[5] + ' 族';
+  document.getElementById('dlist').innerHTML =
+    '<div class="kv"><span>原子序数</span><b>' + el[0] + '</b></div>' +
+    '<div class="kv"><span>相对原子质量</span><b>' + el[3] + '</b></div>' +
+    '<div class="kv"><span>元素类别</span><b>' + el[4] + '</b></div>' +
+    '<div style="margin-top:12px;font-size:13px;line-height:1.8;color:#c3cdf0">' + (USES[el[1]] || '') + '</div>';
+}
+
+buildGrid();
+show(ELEMENTS.find((e) => e[1] === 'O'), nodes['16-2']);
+</script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>函数图像实验室</title>
+<style>
+  :root { --bg:#0f1220; --panel:#171b2e; --line:#2a3050; --txt:#e8ecff; --muted:#8f97bd; --accent:#7c9cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, #22306b 0%, transparent 60%), var(--bg); color:var(--txt); }
+  .wrap { display:flex; gap:18px; padding:18px; min-height:100vh; flex-wrap:wrap; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:18px; }
+  .stage { flex:1 1 520px; display:flex; flex-direction:column; }
+  .side { flex:0 0 300px; display:flex; flex-direction:column; gap:14px; }
+  canvas { width:100%; height:auto; border-radius:14px; background:#0b0e1a; }
+  h1 { font-size:18px; margin:0 0 12px; letter-spacing:.5px; }
+  .eq { font-family:"Cambria Math",Georgia,serif; font-size:22px; color:var(--accent); margin:6px 0 14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:14px 0 6px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  input[type=range] { flex:1; accent-color:var(--accent); }
+  .val { width:52px; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
+  .stat { display:flex; justify-content:space-between; font-size:14px; padding:7px 0; border-bottom:1px dashed var(--line); }
+  .stat:last-child { border-bottom:0; }
+  .stat b { font-weight:600; color:#a9b7ff; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.7; margin-top:10px; }
+  button { border:0; background:#2a3566; color:#dfe6ff; padding:9px 14px; border-radius:10px; cursor:pointer; font-size:13px; }
+  button:hover { background:#35427d; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel stage">
+    <h1>二次函数图像实验室</h1>
+    <div class="eq" id="eq">y = 1x² + 0x + 0</div>
+    <canvas id="cv" width="760" height="520"></canvas>
+    <div class="hint">拖动右侧滑块观察 a、b、c 对抛物线开口方向、对称轴与顶点位置的影响。红色点是顶点，绿点是抛物线与 x 轴的交点。</div>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <div class="row"><span class="muted">a</span><input type="range" id="a" min="-3" max="3" step="0.1" value="1"><span class="val" id="av">1.0</span></div>
+      <div class="row"><span class="muted">b</span><input type="range" id="b" min="-6" max="6" step="0.1" value="0"><span class="val" id="bv">0.0</span></div>
+      <div class="row"><span class="muted">c</span><input type="range" id="c" min="-8" max="8" step="0.1" value="0"><span class="val" id="cv2">0.0</span></div>
+      <button id="reset" style="margin-top:14px;width:100%">重置参数</button>
+    </div>
+    <div class="panel">
+      <div class="stat"><span>开口方向</span><b id="dir">向上</b></div>
+      <div class="stat"><span>对称轴</span><b id="axis">x = 0</b></div>
+      <div class="stat"><span>顶点</span><b id="vertex">(0, 0)</b></div>
+      <div class="stat"><span>与 x 轴交点</span><b id="roots">1 个</b></div>
+      <div class="stat"><span>判别式 Δ</span><b id="delta">0</b></div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const scaleX = 38, scaleY = 28;
+const cx = W / 2, cy = H / 2;
+const ids = ['a','b','c'];
+const vals = { a: 1, b: 0, c: 0 };
+
+function toPx(x, y) { return [cx + x * scaleX, cy - y * scaleY]; }
+
+function drawGrid() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1c2340'; ctx.lineWidth = 1;
+  const stepX = scaleX, stepY = scaleY;
+  for (let x = cx % stepX; x < W; x += stepX) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = cy % stepY; y < H; y += stepY) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.strokeStyle = '#39457a'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.fillStyle = '#6b76a8'; ctx.font = '12px system-ui';
+  ctx.fillText('O', cx + 6, cy + 16);
+  for (let i = -8; i <= 8; i++) {
+    if (!i) continue;
+    const [px] = toPx(i, 0);
+    if (px > 4 && px < W - 4) ctx.fillText(String(i), px - 4, cy + 15);
+  }
+  for (let i = -8; i <= 8; i++) {
+    if (!i) continue;
+    const [, py] = toPx(0, i);
+    if (py > 12 && py < H - 4) ctx.fillText(String(i), cx + 7, py + 4);
+  }
+}
+
+function drawCurve() {
+  const { a, b, c } = vals;
+  ctx.beginPath();
+  let started = false;
+  for (let px = 0; px <= W; px += 2) {
+    const x = (px - cx) / scaleX;
+    const y = a * x * x + b * x + c;
+    const py = cy - y * scaleY;
+    if (py < -2000 || py > H + 2000) { started = false; continue; }
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+  }
+  const grad = ctx.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, '#6a8cff'); grad.addColorStop(1, '#9b6bff');
+  ctx.strokeStyle = grad; ctx.lineWidth = 3; ctx.stroke();
+
+  if (a !== 0) {
+    const vx = -b / (2 * a), vy = a * vx * vx + b * vx + c;
+    const [px, py] = toPx(vx, vy);
+    if (py > -50 && py < H + 50) {
+      ctx.fillStyle = '#ff6b81';
+      ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ff6b8155'; ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const delta = b * b - 4 * a * c;
+    if (delta >= 0) {
+      const r1 = (-b + Math.sqrt(delta)) / (2 * a), r2 = (-b - Math.sqrt(delta)) / (2 * a);
+      [r1, r2].forEach((r) => {
+        const [rx, ry] = toPx(r, 0);
+        if (rx > -20 && rx < W + 20) {
+          ctx.fillStyle = '#3ddc97';
+          ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+    }
+  }
+}
+
+function update() {
+  const { a, b, c } = vals;
+  document.getElementById('eq').textContent =
+    'y = ' + a.toFixed(1) + 'x² ' + (b >= 0 ? '+ ' : '− ') + Math.abs(b).toFixed(1) + 'x ' + (c >= 0 ? '+ ' : '− ') + Math.abs(c).toFixed(1);
+  document.getElementById('av').textContent = a.toFixed(1);
+  document.getElementById('bv').textContent = b.toFixed(1);
+  document.getElementById('cv2').textContent = c.toFixed(1);
+  document.getElementById('dir').textContent = a > 0 ? '向上' : a < 0 ? '向下' : '退化为直线';
+  const delta = b * b - 4 * a * c;
+  if (a === 0) {
+    document.getElementById('axis').textContent = '—';
+    document.getElementById('vertex').textContent = '—';
+    document.getElementById('roots').textContent = b !== 0 ? '1 个' : '无数个';
+    document.getElementById('delta').textContent = '—';
+  } else {
+    const vx = -b / (2 * a), vy = a * vx * vx + b * vx + c;
+    document.getElementById('axis').textContent = 'x = ' + vx.toFixed(2);
+    document.getElementById('vertex').textContent = '(' + vx.toFixed(2) + ', ' + vy.toFixed(2) + ')';
+    document.getElementById('delta').textContent = delta.toFixed(2);
+    document.getElementById('roots').textContent = delta > 0 ? '2 个' : delta === 0 ? '1 个（相切）' : '0 个';
+  }
+  drawGrid(); drawCurve();
+}
+
+ids.forEach((id) => {
+  document.getElementById(id).addEventListener('input', (e) => { vals[id] = Number(e.target.value); update(); });
+});
+document.getElementById('reset').addEventListener('click', () => {
+  vals.a = 1; vals.b = 0; vals.c = 0;
+  document.getElementById('a').value = 1; document.getElementById('b').value = 0; document.getElementById('c').value = 0;
+  update();
+});
+update();
+</script>
+</body>
+</html>

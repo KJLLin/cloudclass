@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>光合作用模拟实验室</title>
+<style>
+  :root { --ink:#12331f; --leaf:#2f9e44; --sun:#f7b731; --water:#4dabf7; --card:#ffffffd9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#e9fbf0 0%,#f7fffb 60%,#eef8ff 100%); color:var(--ink); min-height:100vh; }
+  .app { max-width:1000px; margin:0 auto; padding:20px 16px 36px; display:grid; grid-template-columns:1.5fr 1fr; gap:18px; }
+  @media (max-width:820px){ .app { grid-template-columns:1fr; } }
+  h1 { grid-column:1/-1; margin:0 0 4px; font-size:22px; }
+  .sub { grid-column:1/-1; color:#5b7a68; font-size:13px; margin-bottom:6px; }
+  .card { background:var(--card); border-radius:22px; padding:16px; box-shadow:0 10px 30px rgba(20,80,50,.08); backdrop-filter:blur(6px); }
+  canvas { width:100%; height:auto; border-radius:16px; display:block; background:linear-gradient(180deg,#dff3ff,#f2fff7); }
+  .ctrl { margin:14px 0; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:13px; color:#4a6b58; margin-bottom:6px; }
+  input[type=range] { width:100%; accent-color:var(--leaf); }
+  .rate { font-size:32px; font-weight:700; color:var(--leaf); font-variant-numeric:tabular-nums; }
+  .rate span { font-size:14px; color:#6b8a78; font-weight:400; }
+  .bar { height:12px; border-radius:99px; background:#e3efe8; overflow:hidden; margin:10px 0 18px; }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#51cf66,#2f9e44); transition:width .3s; }
+  .row { display:flex; justify-content:space-between; font-size:14px; padding:8px 0; border-bottom:1px dashed #dcebe3; }
+  .row b { color:#1b5e33; }
+  .tag { display:inline-block; padding:4px 12px; border-radius:99px; font-size:12px; background:#e7f7ee; color:#2b7a4b; }
+  .tag.warn { background:#fff3d6; color:#9a6b00; }
+  .eq { font-family:Georgia,serif; font-size:15px; line-height:1.9; color:#2f5d45; background:#f0fbf5; border-radius:12px; padding:10px 12px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🌿 光合作用模拟实验室</h1>
+  <div class="sub">拖动光照强度与二氧化碳浓度，观察叶片的产氧速率如何变化，找出"限制因素"。</div>
+
+  <div class="card">
+    <canvas id="cv" width="720" height="460"></canvas>
+    <div class="ctrl">
+      <label><span>☀️ 光照强度</span><span id="lv">70%</span></label>
+      <input type="range" id="light" min="0" max="100" value="70" />
+    </div>
+    <div class="ctrl">
+      <label><span>💨 二氧化碳浓度</span><span id="cv2">60%</span></label>
+      <input type="range" id="co2" min="0" max="100" value="60" />
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;color:#5b7a68">当前产氧速率</div>
+    <div class="rate"><span id="rate">0</span> <span>相对单位 / 分钟</span></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row"><span>产生的氧气分子</span><b id="o2">0</b></div>
+    <div class="row"><span>消耗的 CO₂</span><b id="co2Used">0</b></div>
+    <div class="row"><span>限制因素</span><b><span class="tag" id="limit">—</span></b></div>
+    <div style="margin-top:16px" class="eq">6CO₂ + 6H₂O <span style="color:#f7b731">—光照/叶绿体→</span> C₆H₁₂O₆ + 6O₂</div>
+    <div style="font-size:12px;color:#6b8a78;margin-top:10px;line-height:1.7">
+      当某一条件不足时，它会成为限制因素，即使继续提高其他条件，产氧速率也不会上升。
+    </div>
+  </div>
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+let light = 70, co2 = 60;
+let o2 = 0, co2Used = 0;
+const bubbles = [];
+const stomata = [];
+
+for (let i = 0; i < 26; i++) {
+  stomata.push({ x: W * 0.42 + Math.random() * W * 0.5, y: H * 0.36 + Math.random() * H * 0.46, r: 2 + Math.random() * 2.6 });
+}
+
+function rateNow() {
+  const l = light / 100, c = co2 / 100;
+  return Math.round(Math.min(l, c) * 100);
+}
+
+function drawLeaf() {
+  ctx.save();
+  ctx.translate(W * 0.62, H * 0.58);
+  ctx.rotate(-0.22);
+  const g = ctx.createLinearGradient(-180, -120, 180, 120);
+  g.addColorStop(0, '#63d68b'); g.addColorStop(1, '#2b8a4b');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-190, 0);
+  ctx.bezierCurveTo(-120, -135, 130, -135, 185, 0);
+  ctx.bezierCurveTo(130, 135, -120, 135, -190, 0);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-185, 0); ctx.lineTo(180, 0); ctx.stroke();
+  ctx.lineWidth = 1.6;
+  for (let i = -5; i <= 5; i++) {
+    const x = i * 32;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.quadraticCurveTo(x + 22, -34, x + 44, -52); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.quadraticCurveTo(x + 22, 34, x + 44, 52); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSun() {
+  const a = light / 100;
+  ctx.save();
+  ctx.globalAlpha = 0.25 + a * 0.75;
+  const g = ctx.createRadialGradient(90, 70, 6, 90, 70, 60 + a * 60);
+  g.addColorStop(0, 'rgba(255,214,10,.95)'); g.addColorStop(1, 'rgba(255,214,10,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(90, 70, 60 + a * 60, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fdb813'; ctx.beginPath(); ctx.arc(90, 70, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#8a6d1f'; ctx.font = '13px system-ui'; ctx.fillText('光照 ' + light + '%', 58, 128);
+}
+
+function drawRays() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,196,0,' + (0.15 + light / 200) + ')';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    const y = 100 + i * 34;
+    ctx.beginPath();
+    ctx.moveTo(140, y);
+    ctx.lineTo(300 + (light / 100) * 260, y + 30);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function step() {
+  const rate = rateNow();
+  if (rate > 0 && Math.random() < rate / 260) {
+    const s = stomata[Math.floor(Math.random() * stomata.length)];
+    bubbles.push({ x: s.x, y: s.y, r: 2 + Math.random() * 3.5, v: 0.5 + Math.random() * 1.1, life: 1, drift: (Math.random() - 0.5) * 0.5 });
+  }
+  if (rate > 0) { o2 += rate / 600; co2Used += rate / 600; }
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    b.y -= b.v; b.x += b.drift; b.life -= 0.004;
+    if (b.y < 60 || b.life <= 0) bubbles.splice(i, 1);
+  }
+}
+
+function drawBubbles() {
+  for (const b of bubbles) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.max(0, b.life * 0.85) + ')';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,200,255,' + Math.max(0, b.life) + ')';
+    ctx.lineWidth = 1.2; ctx.stroke();
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#e6f6ff'); bg.addColorStop(1, '#f4fff8');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  drawSun(); drawRays(); drawLeaf(); drawBubbles();
+
+  ctx.fillStyle = 'rgba(30,90,60,.75)';
+  ctx.font = '600 14px system-ui';
+  ctx.fillText('O₂ 释放量：' + Math.floor(o2) + ' 个分子', 24, H - 26);
+  ctx.fillStyle = 'rgba(30,90,60,.45)';
+  ctx.fillText('点击/拖动滑块改变条件', 24, H - 48);
+}
+
+let tick = 0;
+function loop() {
+  step(); draw();
+  tick++;
+  if (tick % 6 === 0) {
+    const rate = rateNow();
+    document.getElementById('rate').textContent = rate;
+    document.getElementById('bar').style.width = rate + '%';
+    document.getElementById('o2').textContent = Math.floor(o2);
+    document.getElementById('co2Used').textContent = Math.floor(co2Used);
+    const tag = document.getElementById('limit');
+    if (rate === 0) { tag.textContent = '无（缺少光照或 CO₂）'; tag.className = 'tag warn'; }
+    else if (light <= co2 && light < 95) { tag.textContent = '光照'; tag.className = 'tag warn'; }
+    else if (co2 < light && co2 < 95) { tag.textContent = 'CO₂ 浓度'; tag.className = 'tag warn'; }
+    else { tag.textContent = '不在限制状态'; tag.className = 'tag'; }
+    document.getElementById('lv').textContent = light + '%';
+    document.getElementById('cv2').textContent = co2 + '%';
+  }
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('light').addEventListener('input', (e) => { light = Number(e.target.value); });
+document.getElementById('co2').addEventListener('input', (e) => { co2 = Number(e.target.value); });
+loop();
+</script>
+</body>
+</html>

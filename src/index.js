@@ -1,0 +1,175 @@
+import { ensureSchema, getSettings, isInstalled } from "./lib/db.js";
+import { ok, fail, json } from "./lib/http.js";
+import { currentUser, publicUser } from "./lib/session.js";
+
+import * as auth from "./routes/auth.js";
+import * as res from "./routes/resources.js";
+import * as tasks from "./routes/assignments.js";
+import * as social from "./routes/social.js";
+import * as admin from "./routes/admin.js";
+
+const routes = [];
+
+function add(method, path, handler, opts = {}) {
+  const parts = path.split("/").filter(Boolean).slice(1); // 去掉开头的 api
+  routes.push({ method, parts, handler, auth: Boolean(opts.auth), role: opts.role || null });
+}
+
+const onlyTeacher = { auth: true, role: "teacher" };
+
+// ---------- 系统 ----------
+add("GET", "/api/health", async () => ok({ time: new Date().toISOString() }));
+add("GET", "/api/setup/status", (ctx) => auth.setupStatus(ctx.env));
+add("POST", "/api/setup", (ctx) => auth.setup(ctx.env, ctx.req));
+
+// ---------- 账号 ----------
+add("POST", "/api/auth/register", (ctx) => auth.register(ctx.env, ctx.req));
+add("POST", "/api/auth/login", (ctx) => auth.login(ctx.env, ctx.req));
+add("POST", "/api/auth/logout", (ctx) => auth.logout(ctx.env, ctx.req));
+add("GET", "/api/auth/me", (ctx) => {
+  if (!ctx.user) return json({ ok: false, error: "未登录" }, 401);
+  return ok({ user: publicUser(ctx.user) });
+}, { auth: true });
+add("PATCH", "/api/auth/me", (ctx) => auth.updateMe(ctx.env, ctx.user, ctx.req), { auth: true });
+add("POST", "/api/auth/password", (ctx) => auth.changePassword(ctx.env, ctx.user, ctx.req), { auth: true });
+
+// ---------- 资源 ----------
+add("GET", "/api/resources", (ctx) => res.listResources(ctx.env, ctx.user, ctx.url));
+add("POST", "/api/resources", (ctx) => res.createResource(ctx.env, ctx.user, ctx.req), onlyTeacher);
+add("GET", "/api/resources/:id", (ctx) => res.getResource(ctx.env, ctx.user, ctx.params.id));
+add("PATCH", "/api/resources/:id", (ctx) => res.updateResource(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("DELETE", "/api/resources/:id", (ctx) => res.deleteResource(ctx.env, ctx.user, ctx.params.id), { auth: true });
+add("POST", "/api/resources/:id/like", (ctx) => res.toggleLike(ctx.env, ctx.user, ctx.params.id), { auth: true });
+add("GET", "/api/resources/:id/comments", (ctx) => res.listComments(ctx.env, ctx.params.id));
+add("POST", "/api/resources/:id/comments", (ctx) => res.addComment(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("POST", "/api/resources/:id/progress", (ctx) => res.reportProgress(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("DELETE", "/api/comments/:id", (ctx) => res.deleteComment(ctx.env, ctx.user, ctx.params.id), { auth: true });
+
+// ---------- 任务 ----------
+add("GET", "/api/assignments", (ctx) => tasks.listAssignments(ctx.env, ctx.user, ctx.url), { auth: true });
+add("POST", "/api/assignments", (ctx) => tasks.createAssignment(ctx.env, ctx.user, ctx.req), onlyTeacher);
+add("GET", "/api/assignments/:id", (ctx) => tasks.getAssignment(ctx.env, ctx.user, ctx.params.id), { auth: true });
+add("PATCH", "/api/assignments/:id", (ctx) => tasks.updateAssignment(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("DELETE", "/api/assignments/:id", (ctx) => tasks.deleteAssignment(ctx.env, ctx.user, ctx.params.id), { auth: true });
+add("POST", "/api/assignments/:id/submit", (ctx) => tasks.submitAssignment(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("POST", "/api/submissions/:id/grade", (ctx) => tasks.gradeSubmission(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+
+// ---------- 公告 / 统计 ----------
+add("GET", "/api/announcements", (ctx) => social.listAnnouncements(ctx.env, ctx.user, ctx.url));
+add("POST", "/api/announcements", (ctx) => social.createAnnouncement(ctx.env, ctx.user, ctx.req), onlyTeacher);
+add("DELETE", "/api/announcements/:id", (ctx) => social.deleteAnnouncement(ctx.env, ctx.user, ctx.params.id), { auth: true });
+add("GET", "/api/overview", (ctx) => social.overview(ctx.env, ctx.user), { auth: true });
+add("GET", "/api/leaderboard", (ctx) => social.leaderboard(ctx.env, ctx.user, ctx.url), { auth: true });
+add("GET", "/api/profile", (ctx) => social.profile(ctx.env, ctx.user), { auth: true });
+
+// ---------- 管理 ----------
+add("GET", "/api/admin/overview", (ctx) => adminOverview(ctx), { auth: true, role: "admin" });
+add("GET", "/api/admin/users", (ctx) => admin.listUsers(ctx.env, ctx.user, ctx.url), { auth: true, role: "admin" });
+add("POST", "/api/admin/users", (ctx) => admin.createUser(ctx.env, ctx.user, ctx.req), { auth: true, role: "admin" });
+add("PATCH", "/api/admin/users/:id", (ctx) => admin.updateUser(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true, role: "admin" });
+add("DELETE", "/api/admin/users/:id", (ctx) => admin.deleteUser(ctx.env, ctx.user, ctx.params.id), { auth: true, role: "admin" });
+add("GET", "/api/admin/settings", (ctx) => admin.settings(ctx.env, ctx.user), { auth: true, role: "admin" });
+add("POST", "/api/admin/settings", (ctx) => admin.saveSettings(ctx.env, ctx.user, ctx.req), { auth: true, role: "admin" });
+add("GET", "/api/my/resources", (ctx) => admin.myResources(ctx.env, ctx.user), { auth: true });
+
+async function adminOverview(ctx) {
+  if (ctx.user.role !== "admin") return fail("需要管理员权限", 403);
+  return social.adminOverview(ctx.env);
+}
+
+function match(parts, pathParts) {
+  if (parts.length !== pathParts.length) return null;
+  const params = {};
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p.startsWith(":")) params[p.slice(1)] = decodeURIComponent(pathParts[i]);
+    else if (p !== pathParts[i]) return null;
+  }
+  return params;
+}
+
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "SAMEORIGIN",
+};
+
+async function handleApi(req, env) {
+  const url = new URL(req.url);
+  const pathParts = url.pathname.split("/").filter(Boolean).slice(1);
+
+  let user = null;
+  try {
+    user = await currentUser(env, req);
+  } catch {
+    user = null;
+  }
+
+  for (const route of routes) {
+    if (route.method !== req.method && !(req.method === "HEAD" && route.method === "GET")) continue;
+    const params = match(route.parts, pathParts);
+    if (!params) continue;
+
+    if (route.auth && !user) return fail("请先登录", 401, { code: "unauthorized" });
+    if (route.role === "teacher" && !(user.role === "teacher" || user.role === "admin")) {
+      return fail("需要教师权限", 403, { code: "forbidden" });
+    }
+    if (route.role === "admin" && user.role !== "admin") {
+      return fail("需要管理员权限", 403, { code: "forbidden" });
+    }
+
+    const ctx = { req, env, url, params, user };
+    return await route.handler(ctx);
+  }
+  return fail("接口不存在", 404);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    try {
+      await ensureSchema(env);
+    } catch (err) {
+      return json({ ok: false, error: "数据库未就绪：" + err.message }, 500);
+    }
+
+    if (url.pathname.startsWith("/api/")) {
+      try {
+        const settings = await getSettings(env);
+        const isSetupPath = url.pathname.startsWith("/api/setup") || url.pathname === "/api/health";
+        if (!isInstalled(settings) && !isSetupPath) {
+          return json({ ok: false, error: "系统尚未初始化", code: "not_installed" }, 503);
+        }
+        const response = await handleApi(request, env);
+        const headers = new Headers(response.headers);
+        for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+        return new Response(response.body, { status: response.status, headers });
+      } catch (err) {
+        console.error("API error", err);
+        return json({ ok: false, error: "服务器开小差了：" + (err && err.message ? err.message : "未知错误") }, 500);
+      }
+    }
+
+    // 教学资源 HTML 播放（独立沙箱）
+    const fileMatch = url.pathname.match(/^\/files\/([A-Za-z0-9_-]+)\/?$/);
+    if (fileMatch) {
+      let user = null;
+      try {
+        user = await currentUser(env, request);
+      } catch {
+        user = null;
+      }
+      return res.serveFile(env, user, fileMatch[1]);
+    }
+
+    const asset = await env.ASSETS.fetch(request);
+    if ((asset.headers.get("content-type") || "").includes("text/html")) {
+      const headers = new Headers(asset.headers);
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+      headers.set("cache-control", "no-cache");
+      return new Response(asset.body, { status: asset.status, headers });
+    }
+    return asset;
+  },
+};

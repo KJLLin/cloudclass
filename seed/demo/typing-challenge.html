@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>打字速度挑战</title>
+<style>
+  :root { --bg:#101322; --panel:#181d33; --line:#28304f; --txt:#eef1ff; --muted:#8e97bd; --accent:#5eead4; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(1000px 520px at 15% -10%, #23305f 0%, transparent 60%), var(--bg);
+    color:var(--txt); font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { width:min(760px,100%); background:var(--panel); border:1px solid var(--line); border-radius:26px; padding:30px; box-shadow:0 30px 80px rgba(0,0,0,.45); }
+  h1 { font-size:18px; margin:0 0 18px; letter-spacing:.4px; color:#cfd7ff; }
+  .hud { display:flex; gap:12px; margin-bottom:22px; flex-wrap:wrap; }
+  .chip { background:#111730; border:1px solid var(--line); border-radius:12px; padding:9px 14px; font-size:13px; color:var(--muted); }
+  .chip b { color:var(--accent); font-size:16px; margin-left:4px; font-variant-numeric:tabular-nums; }
+  .word { font-size:44px; font-weight:700; letter-spacing:1px; margin:10px 0 4px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+  .meaning { color:var(--muted); font-size:15px; min-height:22px; margin-bottom:18px; }
+  .typed { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:44px; font-weight:700; letter-spacing:1px; color:var(--accent); min-height:52px; word-break:break-all; }
+  .typed .err { color:#ff7a8a; text-decoration:underline; }
+  input { width:100%; margin-top:14px; background:#0e1428; border:1px solid var(--line); color:var(--txt); border-radius:14px;
+    padding:14px 16px; font-size:18px; font-family:ui-monospace,Menlo,Consolas,monospace; outline:none; }
+  input:focus { border-color:#3b4a80; box-shadow:0 0 0 3px #5eead41f; }
+  .row { display:flex; gap:10px; margin-top:16px; }
+  button { border:0; border-radius:12px; padding:12px 20px; font-size:14px; font-weight:600; cursor:pointer; background:var(--accent); color:#08221f; }
+  button.ghost { background:#1e2745; color:#c9d3f7; }
+  .prog { height:6px; border-radius:99px; background:#111730; overflow:hidden; margin-top:18px; }
+  .prog i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#5eead4,#7c9cff); transition:width .3s linear; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>⌨️ 打字速度挑战 · 边打字边背单词</h1>
+  <div class="hud">
+    <div class="chip">得分<b id="score">0</b></div>
+    <div class="chip">连击<b id="combo">0</b></div>
+    <div class="chip">正确率<b id="acc">100%</b></div>
+    <div class="chip">剩余<b id="time">45</b>s</div>
+    <div class="chip">WPM<b id="wpm">0</b></div>
+  </div>
+  <div class="word" id="word">press start</div>
+  <div class="meaning" id="meaning">点击「开始挑战」，按照释义拼写单词</div>
+  <div class="typed" id="typed"></div>
+  <input id="input" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="在这里输入单词，回车提交" disabled />
+  <div class="prog"><i id="bar"></i></div>
+  <div class="row">
+    <button id="start">开始挑战</button>
+    <button class="ghost" id="skip">跳过（-3 分）</button>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  ['achieve','实现；达到'], ['ancient','古代的'], ['benefit','好处；受益'], ['challenge','挑战'],
+  ['confident','自信的'], ['describe','描述'], ['develop','发展；开发'], ['encourage','鼓励'],
+  ['famous','著名的'], ['generation','一代人'], ['imagine','想象'], ['improve','改进'],
+  ['journey','旅程'], ['language','语言'], ['memory','记忆'], ['nature','自然'],
+  ['opinion','观点'], ['pollution','污染'], ['prepare','准备'], ['question','问题'],
+  ['reason','原因'], ['scientist','科学家'], ['success','成功'], ['travel','旅行'],
+  ['understand','理解'], ['valuable','有价值的'], ['weather','天气'], ['wonder','想知道；奇迹']
+];
+
+let pool = [], current = null, score = 0, combo = 0, best = 0;
+let correctChars = 0, typedChars = 0, timeLeft = 45, timer = null, playing = false;
+
+const $ = (id) => document.getElementById(id);
+
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function nextWord() {
+  if (!pool.length) pool = shuffle([...WORDS]);
+  current = pool.pop();
+  $('word').textContent = current[0];
+  $('meaning').textContent = current[1];
+  $('typed').innerHTML = '';
+  $('input').value = '';
+}
+
+function updateHud() {
+  $('score').textContent = score;
+  $('combo').textContent = combo;
+  $('time').textContent = timeLeft;
+  const acc = typedChars ? Math.round((correctChars / typedChars) * 100) : 100;
+  $('acc').textContent = acc + '%';
+  const elapsed = Math.max(1, 45 - timeLeft);
+  $('wpm').textContent = Math.round((correctChars / 5) / (elapsed / 60));
+  $('bar').style.width = (timeLeft / 45) * 100 + '%';
+}
+
+function start() {
+  score = 0; combo = 0; best = 0; correctChars = 0; typedChars = 0; timeLeft = 45; playing = true;
+  pool = shuffle([...WORDS]);
+  $('input').disabled = false; $('input').focus();
+  nextWord(); updateHud();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    timeLeft -= 1; updateHud();
+    if (timeLeft <= 0) finish();
+  }, 1000);
+}
+
+function finish() {
+  playing = false;
+  clearInterval(timer);
+  $('input').disabled = true;
+  $('word').textContent = '时间到！';
+  $('meaning').textContent = '本局得分 ' + score + ' 分，最高连击 ' + best + '，再来一局？';
+  $('typed').innerHTML = '';
+}
+
+function judge() {
+  const val = $('input').value.trim();
+  if (!val) return;
+  typedChars += val.length;
+  if (val.toLowerCase() === current[0].toLowerCase()) {
+    correctChars += val.length;
+    combo += 1; best = Math.max(best, combo);
+    score += 10 + Math.min(combo, 5) * 2;
+    nextWord();
+  } else {
+    let same = 0;
+    for (let i = 0; i < Math.min(val.length, current[0].length); i++) {
+      if (val[i].toLowerCase() === current[0][i].toLowerCase()) same++; else break;
+    }
+    correctChars += same;
+    combo = 0; score = Math.max(0, score - 1);
+    $('input').value = '';
+    $('typed').innerHTML = '<span class="err">' + val.slice(0, 12).replace(/</g, '&lt;') + '</span>';
+  }
+  updateHud();
+}
+
+$('input').addEventListener('input', () => {
+  const val = $('input').value;
+  const target = current ? current[0] : '';
+  let html = '';
+  for (let i = 0; i < val.length; i++) {
+    const ok = val[i].toLowerCase() === (target[i] || '').toLowerCase();
+    html += ok ? val[i].replace(/</g, '&lt;') : '<span class="err">' + val[i].replace(/</g, '&lt;') + '</span>';
+  }
+  $('typed').innerHTML = html;
+  if (val.toLowerCase() === target.toLowerCase()) judge();
+});
+$('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') judge(); });
+$('start').addEventListener('click', start);
+$('skip').addEventListener('click', () => {
+  if (!playing) return;
+  score = Math.max(0, score - 3); combo = 0; nextWord(); updateHud(); $('input').focus();
+});
+updateHud();
+</script>
+</body>
+</html>

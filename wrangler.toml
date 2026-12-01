@@ -1,0 +1,23 @@
+name = "cloudclass"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# 静态前端（无构建步骤，直接由 Cloudflare 边缘节点分发）
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/files/*"]
+
+[vars]
+APP_NAME = "CloudClass 云课堂"
+
+# 数据库：执行 npm run setup 会自动创建并回填 database_id
+[[d1_databases]]
+binding = "DB"
+database_name = "cloudclass-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[observability]
+enabled = true

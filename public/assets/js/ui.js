@@ -1,0 +1,244 @@
+/* 通用 UI 工具：图标、提示、弹窗、格式化 */
+
+const ICONS = {
+  home: '<path d="M3 10.6 12 3l9 7.6"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-5.5h4V21h3.5a1 1 0 0 0 1-1V9.5"/>',
+  book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 1 5.5 18H20v3H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
+  tasks: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8 12 2.6 2.6L16.5 9"/>',
+  megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l4.5 3.6V6.4L6 10H4a1 1 0 0 0-1 1z"/><path d="M14 8.5a4.6 4.6 0 0 1 0 7"/><path d="M17 6a8.4 8.4 0 0 1 0 12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  settings: '<path d="M4 7h9M18.5 7H21M4 17h3M12.5 17H21"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="9.5" cy="17" r="2.4"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.6 20c.9-3.6 3.9-5.5 7.4-5.5s6.5 1.9 7.4 5.5"/>',
+  search: '<circle cx="11" cy="11" r="6.6"/><path d="m16 16 4.5 4.5"/>',
+  logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 8-4 4 4 4"/><path d="M6 12h10"/>',
+  heart: '<path d="M12 20s-7-4.3-7-9.3A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.7C19 15.7 12 20 12 20z"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  play: '<path d="M8 5.4 18.5 12 8 18.6z"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H5.5v1.6A3.6 3.6 0 0 0 9 10.2M16 5h2.5v1.6a3.6 3.6 0 0 1-3.5 3.6"/><path d="M12 13v4M9 20h6"/>',
+  back: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+  trash: '<path d="M4 7h16"/><path d="M9.5 7V5.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7"/><path d="M6.5 7l.9 12a2 2 0 0 0 2 1.9h5.2a2 2 0 0 0 2-1.9l.9-12"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+  chevron: '<path d="m9 5 7 7-7 7"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
+  upload: '<path d="M12 16.5V4"/><path d="m7 9 5-5 5 5"/><path d="M4.5 16v2.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V16"/>',
+  link: '<path d="M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5L12 7"/><path d="M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5L12 17"/>',
+  code: '<path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/>',
+  star: '<path d="m12 3.6 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/>',
+  message: '<path d="M21 12a8 8 0 0 1-8 8H8.2L4 22l1-4.4A8 8 0 1 1 21 12z"/>',
+  game: '<rect x="2.8" y="7" width="18.4" height="10.6" rx="5.3"/><path d="M7.6 10.6v3.4M5.9 12.3h3.4"/><circle cx="16" cy="11.4" r=".9"/><circle cx="18" cy="13.6" r=".9"/>',
+  sparkle: '<path d="M12 3.5 13.6 9 19 10.5 13.6 12 12 17.5 10.4 12 5 10.5 10.4 9z"/><path d="m18 16.4.7 2.2 2.3.7-2.3.7-.7 2.2-.7-2.2-2.3-.7 2.3-.7z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  chart: '<path d="M4 20V10M9.3 20V4M14.7 20v-7M20 20V7"/>',
+  file: '<path d="M14 3.5v5h5"/><path d="M19 21H5.5a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 5.5 3H14l5 5v11.5A1.5 1.5 0 0 1 17.5 21z"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.6 3.1 7.8 7 9 3.9-1.2 7-4.4 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  send: '<path d="M21 3 10.5 13.5"/><path d="M21 3l-7 18-3.5-7.5L3 10z"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+  flame: '<path d="M12 21c3.9 0 6-2.6 6-5.8 0-4.2-4-6.4-4-10.2 0 0-4 2-4 6 0-1-1-2.5-1-2.5-1.4 1.7-3 4-3 6.7C6 18.4 8.1 21 12 21z"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.7-3.1 3.2-4.8 6-4.8s5.3 1.7 6 4.8"/><path d="M16 5.4a3 3 0 0 1 0 5.8M18 19c-.2-2.2-1-3.9-2.2-5"/>',
+  folder: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
+};
+
+export function icon(name, size = 22) {
+  return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`;
+}
+
+export function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export const CATEGORY_LABELS = {
+  chinese: "语文", math: "数学", english: "英语", physics: "物理", chemistry: "化学",
+  biology: "生物", history: "历史", geography: "地理", politics: "道德与法治",
+  it: "信息技术", art: "艺术", pe: "体育", other: "综合",
+};
+
+export const KIND_LABELS = { html: "互动课件", game: "小游戏", link: "外部链接" };
+export const ROLE_LABELS = { student: "学生", teacher: "教师", admin: "管理员" };
+export function roleLabel(role) {
+  return ROLE_LABELS[role] || role;
+}
+
+export const KIND_ICONS = { html: "📘", game: "🎮", link: "🔗" };
+
+const COVERS = ["blue", "indigo", "violet", "green", "cyan", "amber", "rose", "slate"];
+export const COVER_LIST = COVERS;
+
+export function coverClass(key) {
+  return "cover-" + (COVERS.includes(key) ? key : COVERS[hashCode(String(key)) % COVERS.length]);
+}
+
+const AVATAR_GRADIENTS = [
+  "linear-gradient(135deg,#4285f4,#1a73e8)",
+  "linear-gradient(135deg,#34a853,#1e8e3e)",
+  "linear-gradient(135deg,#a06bff,#7c4dff)",
+  "linear-gradient(135deg,#fbbc04,#f29900)",
+  "linear-gradient(135deg,#ff7a8a,#e5484d)",
+  "linear-gradient(135deg,#2ec4c4,#0b9bb8)",
+  "linear-gradient(135deg,#ff9f6b,#f4762a)",
+  "linear-gradient(135deg,#5b7cfa,#3b4bd8)",
+];
+
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+export function avatarGradient(name) {
+  return AVATAR_GRADIENTS[hashCode(String(name || "云")) % AVATAR_GRADIENTS.length];
+}
+
+export function avatarHtml(name, { size = 34, cls = "" } = {}) {
+  const ch = String(name || "?").trim().charAt(0) || "?";
+  return `<span class="avatar ${cls}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${avatarGradient(name)}">${escapeHtml(ch)}</span>`;
+}
+
+export function toast(message, type = "info") {
+  const root = document.getElementById("toast-root");
+  const node = document.createElement("div");
+  node.className = "toast " + type;
+  node.textContent = message;
+  root.appendChild(node);
+  setTimeout(() => {
+    node.style.transition = "opacity .25s, transform .25s";
+    node.style.opacity = "0";
+    node.style.transform = "translateY(8px)";
+    setTimeout(() => node.remove(), 260);
+  }, 2600);
+}
+
+export function confirmDialog({ title = "确认操作", message = "", okText = "确定", danger = false } = {}) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "modal";
+    dlg.innerHTML = `<div class="modal-inner">
+      <div class="modal-head"><h3>${escapeHtml(title)}</h3><span class="spacer"></span></div>
+      <p style="color:var(--ink-2);font-size:13.5px;margin:0">${escapeHtml(message)}</p>
+      <div class="modal-foot">
+        <button class="btn ghost" data-act="cancel">取消</button>
+        <button class="btn ${danger ? "danger" : ""}" data-act="ok">${escapeHtml(okText)}</button>
+      </div>
+    </div>`;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    dlg.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "ok") { dlg.close(); resolve(true); }
+      if (act === "cancel") { dlg.close(); resolve(false); }
+    });
+    dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 50); resolve(false); });
+    requestAnimationFrame(() => activateRipples(dlg));
+  });
+}
+
+export function formDialog({ title, fields = [], okText = "提交" }) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "modal";
+    const body = fields
+      .map((f) => {
+        if (f.type === "textarea") {
+          return `<div class="field"><label>${escapeHtml(f.label)}</label>
+            <textarea class="textarea" name="${f.name}" placeholder="${escapeHtml(f.placeholder || "")}">${escapeHtml(f.value || "")}</textarea></div>`;
+        }
+        const inputType = f.type || "text";
+        return `<div class="field"><label>${escapeHtml(f.label)}</label>
+          <input class="input" type="${inputType}" name="${f.name}" value="${escapeHtml(f.value || "")}" placeholder="${escapeHtml(f.placeholder || "")}" /></div>`;
+      })
+      .join("");
+    dlg.innerHTML = `<div class="modal-inner">
+      <div class="modal-head"><h3>${escapeHtml(title)}</h3></div>
+      <form method="dialog" id="dlg-form">${body}
+        <div class="modal-foot">
+          <button type="button" class="btn ghost" data-act="cancel">取消</button>
+          <button type="submit" class="btn">${escapeHtml(okText)}</button>
+        </div>
+      </form>
+    </div>`;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    dlg.querySelector("[data-act=cancel]").addEventListener("click", () => dlg.close());
+    dlg.querySelector("#dlg-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const data = {};
+      new FormData(e.target).forEach((v, k) => (data[k] = v));
+      dlg.close();
+      resolve(data);
+    });
+    dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 50); resolve(null); });
+  });
+}
+
+export function activateRipples(root = document) {
+  root.querySelectorAll(".btn, .chip, .rail-item").forEach((el) => {
+    if (el.dataset.rippleBound) return;
+    el.dataset.rippleBound = "1";
+    el.addEventListener("pointerdown", (e) => {
+      const rect = el.getBoundingClientRect();
+      const d = Math.max(rect.width, rect.height);
+      const span = document.createElement("span");
+      span.className = "ripple";
+      span.style.width = span.style.height = d + "px";
+      span.style.left = e.clientX - rect.left - d / 2 + "px";
+      span.style.top = e.clientY - rect.top - d / 2 + "px";
+      el.appendChild(span);
+      setTimeout(() => span.remove(), 600);
+    });
+  });
+}
+
+export function timeAgo(iso) {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  const diff = Date.now() - t;
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "刚刚";
+  if (min < 60) return `${min} 分钟前`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} 小时前`;
+  const day = Math.floor(hour / 24);
+  if (day < 30) return `${day} 天前`;
+  const d = new Date(iso);
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+export function formatDate(iso) {
+  if (!iso) return "未设置";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "未设置";
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+export function countdown(iso) {
+  if (!iso) return "不限时";
+  const diff = new Date(iso).getTime() - Date.now();
+  if (diff < 0) return "已截止";
+  const day = Math.floor(diff / 86400000);
+  if (day >= 1) return `还剩 ${day} 天`;
+  const hour = Math.floor(diff / 3600000);
+  if (hour >= 1) return `还剩 ${hour} 小时`;
+  return "即将截止";
+}
+
+export function emptyState(text, sub = "") {
+  return `<div class="empty"><div class="ico">🗂️</div><p>${escapeHtml(text)}</p>${sub ? `<p style="font-size:12px">${escapeHtml(sub)}</p>` : ""}</div>`;
+}
+
+export function skeletonGrid(n = 6) {
+  return `<div class="grid">${Array.from({ length: n })
+    .map(() => `<div class="res-card"><div class="skeleton" style="aspect-ratio:16/10;border-radius:0"></div>
+      <div style="padding:14px 16px"><div class="skeleton" style="height:14px;width:70%;margin-bottom:8px"></div>
+      <div class="skeleton" style="height:11px;width:45%"></div></div></div>`)
+    .join("")}</div>`;
+}

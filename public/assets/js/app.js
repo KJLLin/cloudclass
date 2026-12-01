@@ -1,0 +1,315 @@
+import { auth } from "./api.js";
+import { icon, avatarHtml, activateRipples, toast } from "./ui.js";
+import { renderSetup } from "./views/setup.js";
+import { renderAuth } from "./views/auth.js";
+import { renderHome } from "./views/home.js";
+import { renderLibrary } from "./views/library.js";
+import { renderResource } from "./views/resource.js";
+import { renderTasks } from "./views/tasks.js";
+import { renderPublish } from "./views/publish.js";
+import { renderAdmin } from "./views/admin.js";
+import { renderProfile } from "./views/profile.js";
+
+export const state = {
+  user: null,
+  settings: { appName: "CloudClass 云课堂", allowRegister: true },
+  theme: localStorage.getItem("cc-theme") || "light",
+};
+
+const NAV = [
+  { key: "home", label: "首页", icon: "home", hash: "#/" },
+  { key: "library", label: "资源库", icon: "book", hash: "#/library" },
+  { key: "tasks", label: "任务中心", icon: "tasks", hash: "#/tasks" },
+  { key: "publish", label: "发布资源", icon: "upload", hash: "#/publish", roles: ["teacher", "admin"] },
+  { key: "admin", label: "管理后台", icon: "settings", hash: "#/admin", roles: ["admin"] },
+  { key: "me", label: "个人中心", icon: "user", hash: "#/me" },
+];
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.theme;
+}
+
+function toggleTheme() {
+  state.theme = state.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("cc-theme", state.theme);
+  applyTheme();
+  const btn = document.querySelector("[data-theme-toggle]");
+  if (btn) btn.innerHTML = icon(state.theme === "dark" ? "sun" : "moon", 20);
+}
+
+export function navigate(hash) {
+  if (location.hash === hash) route();
+  else location.hash = hash;
+}
+
+export function setUser(user) {
+  state.user = user;
+  const slot = document.querySelector("[data-user-slot]");
+  if (slot && user) slot.innerHTML = userButton(user);
+  bindUserMenu();
+}
+
+function userButton(user) {
+  return `<button class="avatar" data-user-menu aria-label="账号菜单" style="background:${avatarGradient(user.displayName)}">
+    ${user.displayName.charAt(0)}
+  </button>`;
+}
+
+function avatarGradient(name) {
+  const list = [
+    "linear-gradient(135deg,#4285f4,#1a73e8)",
+    "linear-gradient(135deg,#34a853,#1e8e3e)",
+    "linear-gradient(135deg,#a06bff,#7c4dff)",
+    "linear-gradient(135deg,#fbbc04,#f29900)",
+    "linear-gradient(135deg,#ff7a8a,#e5484d)",
+    "linear-gradient(135deg,#2ec4c4,#0b9bb8)",
+  ];
+  let h = 0;
+  for (let i = 0; i < String(name).length; i++) h = (h * 31 + String(name).charCodeAt(i)) | 0;
+  return list[Math.abs(h) % list.length];
+}
+
+function renderShell() {
+  const user = state.user;
+  const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
+  document.getElementById("app").className = "";
+  document.getElementById("app").innerHTML = `
+    <header class="topbar" id="topbar">
+      <a class="brand" href="#/">
+        <span class="brand-mark">${icon("book", 22)}</span>
+        <span class="brand-name">${state.settings.appName || "CloudClass"}<small>SMART CLASSROOM</small></span>
+      </a>
+      <label class="search">
+        ${icon("search", 19)}
+        <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off" />
+      </label>
+      <div class="top-actions">
+        ${user.role !== "student" ? `<button class="btn tonal desktop-only" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button>` : ""}
+        <button class="icon-btn" data-theme-toggle aria-label="切换主题">${icon(state.theme === "dark" ? "sun" : "moon", 20)}</button>
+        <span data-user-slot>${userButton(user)}</span>
+      </div>
+    </header>
+    <div class="layout">
+      <aside class="rail">
+        ${items
+          .map(
+            (n) => `<button class="rail-item" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
+          )
+          .join("")}
+        <div class="rail-label">学习工具</div>
+        <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
+        <button class="rail-item" data-goto="#/library?sort=popular">${icon("trophy", 21)}<span>热门榜</span></button>
+        <div class="rail-foot">
+          CloudClass v1.0<br />Powered by Cloudflare Workers
+        </div>
+      </aside>
+      <main class="main">
+        <div class="container" id="view"></div>
+      </main>
+    </div>
+    <nav class="bottom-nav">
+      ${NAV.filter((n) => ["home", "library", "tasks", "me"].includes(n.key) || (n.roles && n.roles.includes(user.role)))
+        .slice(0, 5)
+        .map(
+          (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}">
+            <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
+        )
+        .join("")}
+    </nav>`;
+
+  document.getElementById("global-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const q = e.target.value.trim();
+      navigate("#/library" + (q ? "?q=" + encodeURIComponent(q) : ""));
+    }
+  });
+
+  window.onscroll = () => {
+    document.getElementById("topbar")?.classList.toggle("scrolled", window.scrollY > 4);
+  };
+
+  bindNav();
+  bindUserMenu();
+  activateRipples(document);
+}
+
+function bindNav() {
+  document.querySelectorAll("[data-goto]").forEach((el) => {
+    if (el.dataset.bound) return;
+    el.dataset.bound = "1";
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      navigate(el.dataset.goto);
+    });
+  });
+  document.querySelectorAll("[data-theme-toggle]").forEach((el) => {
+    if (el.dataset.bound) return;
+    el.dataset.bound = "1";
+    el.addEventListener("click", toggleTheme);
+  });
+}
+
+function bindUserMenu() {
+  const btn = document.querySelector("[data-user-menu]");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.querySelector(".user-menu")?.remove();
+    const menu = document.createElement("div");
+    menu.className = "user-menu card";
+    menu.style.cssText =
+      "position:absolute;top:58px;right:20px;z-index:90;min-width:220px;padding:8px;border-radius:18px;box-shadow:var(--shadow-2)";
+    const u = state.user;
+    menu.innerHTML = `
+      <div style="display:flex;gap:10px;align-items:center;padding:10px 12px 14px">
+        ${avatarHtml(u.displayName, { size: 40 })}
+        <div><div style="font-weight:600;font-size:13.5px">${u.displayName}</div>
+        <div style="font-size:11.5px;color:var(--ink-3)">${roleLabel(u.role)} · ${u.className || "未设置班级"}</div></div>
+      </div>
+      <button class="rail-item" data-menu="me" style="height:40px">${icon("user", 18)}<span>个人中心</span></button>
+      ${u.role !== "student" ? `<button class="rail-item" data-menu="publish" style="height:40px">${icon("upload", 18)}<span>发布资源</span></button>` : ""}
+      <button class="rail-item" data-menu="logout" style="height:40px;color:var(--red)">${icon("logout", 18)}<span>退出登录</span></button>`;
+    document.body.appendChild(menu);
+    menu.addEventListener("click", async (ev) => {
+      const act = ev.target.closest("[data-menu]")?.dataset.menu;
+      if (!act) return;
+      menu.remove();
+      if (act === "me") navigate("#/me");
+      if (act === "publish") navigate("#/publish");
+      if (act === "logout") {
+        await auth.logout();
+        state.user = null;
+        location.hash = "";
+        await boot();
+      }
+    });
+    setTimeout(() => document.addEventListener("click", () => menu.remove(), { once: true }), 0);
+  });
+}
+
+export function roleLabel(role) {
+  return { student: "学生", teacher: "教师", admin: "管理员" }[role] || role;
+}
+
+function currentRoute() {
+  const raw = location.hash.replace(/^#/, "") || "/";
+  const [path, query] = raw.split("?");
+  return { path, params: new URLSearchParams(query || "") };
+}
+
+function setActiveNav(path) {
+  const map = {
+    "/": "home",
+    "/library": "library",
+    "/tasks": "tasks",
+    "/publish": "publish",
+    "/admin": "admin",
+    "/me": "me",
+  };
+  const key = path.startsWith("/r/") ? "library" : map[path] || (path.startsWith("/tasks") ? "tasks" : "");
+  document.querySelectorAll("[data-nav]").forEach((el) => {
+    el.classList.toggle("active", el.dataset.nav === key);
+  });
+}
+
+async function route() {
+  if (!state.user) return;
+  const { path, params } = currentRoute();
+  const view = document.getElementById("view");
+  if (!view) return;
+  setActiveNav(path);
+  window.scrollTo({ top: 0, behavior: "instant" });
+  view.classList.remove("fade-in");
+
+  const ctx = {
+    user: state.user,
+    settings: state.settings,
+    params,
+    navigate,
+    setUser,
+    refresh: route,
+  };
+
+  try {
+    if (path === "/" || path === "") await renderHome(view, ctx);
+    else if (path === "/library") await renderLibrary(view, ctx);
+    else if (path.startsWith("/r/")) await renderResource(view, ctx, path.slice(3));
+    else if (path === "/tasks") await renderTasks(view, ctx, params.get("id"));
+    else if (path === "/publish") await renderPublish(view, ctx, params.get("id"));
+    else if (path === "/admin") await renderAdmin(view, ctx);
+    else if (path === "/me") await renderProfile(view, ctx);
+    else view.innerHTML = `<div class="empty"><div class="ico">🧭</div><p>页面不存在</p>
+      <p><a class="btn tonal" href="#/">回到首页</a></p></div>`;
+  } catch (err) {
+    if (err.status === 401) {
+      state.user = null;
+      return boot();
+    }
+    view.innerHTML = `<div class="empty"><div class="ico">😵</div><p>${err.message || "加载失败"}</p>
+      <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
+  }
+  view.classList.add("fade-in");
+}
+
+async function boot() {
+  applyTheme();
+  const app = document.getElementById("app");
+
+  let status = null;
+  try {
+    status = await auth.status();
+    state.settings = status;
+  } catch (err) {
+    app.className = "";
+    app.innerHTML = `<div class="empty" style="padding-top:22vh"><div class="ico">🔌</div>
+      <p>无法连接到服务</p><p style="font-size:12px">${err.message}</p>
+      <p><button class="btn tonal" onclick="location.reload()">重试</button></p></div>`;
+    return;
+  }
+
+  document.title = state.settings.appName || "CloudClass 云课堂";
+
+  if (!status.installed) {
+    renderSetup(app, {
+      onDone: (user) => {
+        state.user = user;
+        state.settings.installed = true;
+        renderShell();
+        navigate("#/");
+        route();
+      },
+    });
+    return;
+  }
+
+  try {
+    const { user } = await auth.me();
+    state.user = user;
+  } catch {
+    state.user = null;
+  }
+
+  if (!state.user) {
+    renderAuth(app, {
+      settings: state.settings,
+      onLogin: (user) => {
+        state.user = user;
+        renderShell();
+        if (!location.hash || location.hash === "#") history.replaceState(null, "", "#/");
+        route();
+      },
+    });
+    return;
+  }
+
+  renderShell();
+  route();
+}
+
+// 路由只注册一次：登录 / 初始化完成后同样生效
+window.addEventListener("hashchange", () => {
+  if (state.user) route();
+});
+
+boot();

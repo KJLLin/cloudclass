@@ -1,0 +1,176 @@
+import { social, auth } from "../api.js";
+import { escapeHtml, icon, toast, timeAgo, avatarHtml, roleLabel, coverClass, emptyState } from "../ui.js";
+
+export async function renderProfile(view, ctx) {
+  view.innerHTML = `<div class="skeleton" style="height:220px;border-radius:24px"></div>`;
+
+  const { stats, badges, history, heat } = await social.profile();
+  const user = ctx.user;
+
+  const heatMap = new Map(heat.map((h) => [h.day, h.seconds]));
+  const days = [];
+  for (let i = 27; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    days.push({ day: d, seconds: heatMap.get(d) || 0 });
+  }
+  const maxSec = Math.max(1, ...days.map((d) => d.seconds));
+
+  view.innerHTML = `
+    <div class="card" style="padding:26px">
+      <div class="profile-head">
+        ${avatarHtml(user.displayName, { size: 76, cls: "avatar-xl" })}
+        <div style="flex:1;min-width:200px">
+          <h1 style="margin:0;font-size:24px;letter-spacing:-.4px">${escapeHtml(user.displayName)}</h1>
+          <div style="color:var(--ink-3);font-size:13px;margin-top:4px">
+            ${roleLabel(user.role)} · ${escapeHtml(user.className || "未设置班级")} · 加入于 ${timeAgo(user.createdAt)}
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <span class="tag brand">${icon("star", 13)} ${user.points} 积分</span>
+            <span class="tag">${icon("flame", 13)} 连续 ${stats.streak} 天</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn outline" id="edit-profile">${icon("edit", 17)} 编辑资料</button>
+          <button class="btn ghost" id="change-pwd">修改密码</button>
+        </div>
+      </div>
+
+      <div class="stats" style="margin-top:24px">
+        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
+          <div class="stat-ico blue">${icon("clock", 20)}</div>
+          <div><div class="stat-num">${stats.minutes}</div><div class="stat-label">累计学习（分钟）</div></div>
+        </div>
+        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
+          <div class="stat-ico green">${icon("book", 20)}</div>
+          <div><div class="stat-num">${stats.views}</div><div class="stat-label">体验过的资源</div></div>
+        </div>
+        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
+          <div class="stat-ico violet">${icon("tasks", 20)}</div>
+          <div><div class="stat-num">${stats.submissions}</div><div class="stat-label">提交的作业</div></div>
+        </div>
+        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
+          <div class="stat-ico amber">${icon("trophy", 20)}</div>
+          <div><div class="stat-num">${stats.highScores}</div><div class="stat-label">90 分以上次数</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="split" style="margin-top:20px">
+      <div style="display:flex;flex-direction:column;gap:20px">
+        <div class="card">
+          <div class="section-head"><h2 class="section-title" style="font-size:15px">${icon("flame", 17)} 最近 28 天学习热力</h2></div>
+          <div class="heat">
+            ${days
+              .map((d) => {
+                const level = d.seconds === 0 ? 0 : Math.ceil((d.seconds / maxSec) * 4);
+                const colors = ["var(--surface-3)", "#c6e0ff", "#8ab4f8", "#4a90e2", "#1a73e8"];
+                return `<i title="${d.day} · ${Math.round(d.seconds / 60)} 分钟" style="background:${colors[level]}"></i>`;
+              })
+              .join("")}
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);margin-top:8px">
+            <span>${days[0].day}</span><span>${days[days.length - 1].day}</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-head"><h2 class="section-title" style="font-size:15px">${icon("star", 17)} 成就徽章</h2></div>
+          <div class="badge-grid">
+            ${badges
+              .map(
+                (b) => `<div class="badge-card ${b.earned ? "" : "off"}">
+                  <div class="ico">${b.icon}</div>
+                  <div class="nm">${escapeHtml(b.name)}</div>
+                  <div class="ds">${escapeHtml(b.desc)}</div>
+                </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-head"><h2 class="section-title" style="font-size:15px">最近学习</h2>
+          <span class="spacer"></span><a class="link-more" href="#/library">去学习</a></div>
+        ${
+          history.length
+            ? history
+                .map(
+                  (h) => `<a href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
+                    <div class="${coverClass(h.cover)}" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none">📘</div>
+                    <div style="min-width:0;flex:1">
+                      <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.title)}</div>
+                      <div style="font-size:11px;color:var(--ink-3)">${timeAgo(h.at)}</div>
+                    </div>
+                    ${icon("chevron", 15)}
+                  </a>`
+                )
+                .join("")
+            : emptyState("还没有学习记录", "去资源库挑一个感兴趣的吧")
+        }
+      </div>
+    </div>`;
+
+  view.querySelector("#edit-profile").addEventListener("click", () => openEditProfile(ctx));
+  view.querySelector("#change-pwd").addEventListener("click", () => openChangePassword(ctx));
+}
+
+function modalShell(title, inner) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "modal";
+  dlg.innerHTML = `<div class="modal-inner"><div class="modal-head"><h3>${escapeHtml(title)}</h3></div>${inner}</div>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
+  return dlg;
+}
+
+function openEditProfile(ctx) {
+  const u = ctx.user;
+  const dlg = modalShell(
+    "编辑资料",
+    `<form id="pf-form">
+      <div class="field"><label>昵称</label><input class="input" name="displayName" value="${escapeHtml(u.displayName)}" maxlength="20" /></div>
+      <div class="field"><label>班级</label><input class="input" name="className" value="${escapeHtml(u.className || "")}" maxlength="30" /></div>
+      <div class="field"><label>个性签名</label><input class="input" name="bio" value="${escapeHtml(u.bio || "")}" maxlength="120" placeholder="一句话介绍自己" /></div>
+      <div class="modal-foot"><button type="button" class="btn ghost" data-cancel>取消</button>
+        <button class="btn" type="submit">保存</button></div>
+    </form>`
+  );
+  dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
+  dlg.querySelector("#pf-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await auth.updateMe(Object.fromEntries(new FormData(e.target)));
+      ctx.setUser(res.user);
+      toast("资料已更新", "success");
+      dlg.close();
+      ctx.refresh();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+}
+
+function openChangePassword(ctx) {
+  const dlg = modalShell(
+    "修改密码",
+    `<form id="pwd-form">
+      <div class="field"><label>原密码</label><input class="input" type="password" name="oldPassword" required /></div>
+      <div class="field"><label>新密码</label><input class="input" type="password" name="newPassword" required placeholder="至少 6 位" /></div>
+      <div class="modal-foot"><button type="button" class="btn ghost" data-cancel>取消</button>
+        <button class="btn" type="submit">确认修改</button></div>
+    </form>`
+  );
+  dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
+  dlg.querySelector("#pwd-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await auth.password(Object.fromEntries(new FormData(e.target)));
+      toast("密码已修改，其他设备已退出登录", "success");
+      dlg.close();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+}

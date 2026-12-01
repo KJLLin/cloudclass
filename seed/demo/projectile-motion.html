@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>抛体运动模拟器</title>
+<style>
+  :root { --bg:#08111f; --panel:#0f1c30; --line:#1e3250; --txt:#e6f1ff; --muted:#7f96b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(900px 500px at 70% -20%, #123456 0%, transparent 60%), var(--bg);
+    color:var(--txt); font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:20px 16px 40px; }
+  .wrap { max-width:1080px; margin:0 auto; display:grid; grid-template-columns:1fr 290px; gap:16px; }
+  @media (max-width:880px){ .wrap { grid-template-columns:1fr; } }
+  h1 { grid-column:1/-1; font-size:20px; margin:0 0 2px; }
+  .sub { grid-column:1/-1; color:var(--muted); font-size:13px; margin-bottom:10px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:16px; }
+  canvas { width:100%; height:auto; border-radius:14px; background:#050c17; display:block; }
+  label { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); margin:16px 0 6px; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .kv { display:flex; justify-content:space-between; font-size:13px; padding:8px 0; border-bottom:1px dashed var(--line); }
+  .kv b { color:#8bd6ff; font-variant-numeric:tabular-nums; }
+  button { width:100%; margin-top:16px; border:0; border-radius:12px; padding:12px; font-size:15px; font-weight:600;
+    background:linear-gradient(90deg,#38bdf8,#6366f1); color:#fff; cursor:pointer; }
+  button:active { transform:scale(.99); }
+  .tip { font-size:12px; color:var(--muted); line-height:1.7; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🚀 抛体运动模拟器</h1>
+  <div class="sub">调整初速度与抛射角，观察轨迹、射程与最大高度，验证 v-t 与 s-t 关系。</div>
+
+  <div class="panel">
+    <canvas id="cv" width="820" height="480"></canvas>
+    <div class="tip">绿色虚线为理论轨迹，蓝线为小球实际走过的路径；坐标网格每格代表一个自动选择的刻度。</div>
+  </div>
+
+  <div class="panel">
+    <label><span>初速度 v₀</span><span id="vv">28 m/s</span></label>
+    <input type="range" id="v" min="5" max="60" value="28" />
+    <label><span>抛射角 θ</span><span id="av">45°</span></label>
+    <input type="range" id="a" min="5" max="85" value="45" />
+    <label><span>重力加速度 g</span><span id="gv">9.8 m/s²</span></label>
+    <input type="range" id="g" min="1" max="20" step="0.1" value="9.8" />
+    <button id="fire">发射！</button>
+    <div style="margin-top:18px">
+      <div class="kv"><span>飞行时间</span><b id="t">—</b></div>
+      <div class="kv"><span>最大高度</span><b id="h">—</b></div>
+      <div class="kv"><span>水平射程</span><b id="r">—</b></div>
+      <div class="kv"><span>落地速度</span><b id="fv">—</b></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const MARGIN = { left: 54, right: 24, top: 24, bottom: 44 };
+const plotW = W - MARGIN.left - MARGIN.right;
+const plotH = H - MARGIN.top - MARGIN.bottom;
+
+let v0 = 28, angle = 45, g = 9.8;
+let running = false, t = 0, raf = null, trail = [];
+
+function sim() {
+  const rad = (angle * Math.PI) / 180;
+  const vx = v0 * Math.cos(rad), vy = v0 * Math.sin(rad);
+  const tEnd = (2 * vy) / g;
+  const range = vx * tEnd;
+  const hmax = (vy * vy) / (2 * g);
+  return { vx, vy, tEnd, range, hmax };
+}
+
+function niceMax(val) {
+  if (val <= 0) return 10;
+  const exp = Math.pow(10, Math.floor(Math.log10(val)));
+  const n = val / exp;
+  const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+  return step * exp;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const s = sim();
+  const maxX = niceMax(Math.max(s.range, 10) * 1.1);
+  const maxY = niceMax(Math.max(s.hmax, 10) * 1.25);
+  const sx = plotW / maxX, sy = plotH / maxY;
+
+  const X = (x) => MARGIN.left + x * sx;
+  const Y = (y) => H - MARGIN.bottom - y * sy;
+
+  ctx.strokeStyle = '#122740'; ctx.lineWidth = 1;
+  const gx = niceMax(maxX / 8);
+  for (let x = 0; x <= maxX + 0.001; x += gx) {
+    ctx.beginPath(); ctx.moveTo(X(x), MARGIN.top); ctx.lineTo(X(x), H - MARGIN.bottom); ctx.stroke();
+    ctx.fillStyle = '#54708f'; ctx.font = '11px system-ui'; ctx.fillText(Math.round(x) + 'm', X(x) - 10, H - MARGIN.bottom + 16);
+  }
+  const gy = niceMax(maxY / 5);
+  for (let y = 0; y <= maxY + 0.001; y += gy) {
+    ctx.beginPath(); ctx.moveTo(MARGIN.left, Y(y)); ctx.lineTo(W - MARGIN.right, Y(y)); ctx.stroke();
+    ctx.fillStyle = '#54708f'; ctx.fillText(Math.round(y) + 'm', 8, Y(y) + 4);
+  }
+
+  ctx.strokeStyle = '#2c4a6b'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(MARGIN.left, H - MARGIN.bottom); ctx.lineTo(W - MARGIN.right, H - MARGIN.bottom); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(MARGIN.left, MARGIN.top); ctx.lineTo(MARGIN.left, H - MARGIN.bottom); ctx.stroke();
+
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = 'rgba(52,211,153,.65)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 160; i++) {
+    const tt = (s.tEnd * i) / 160;
+    const x = s.vx * tt;
+    const y = s.vy * tt - 0.5 * g * tt * tt;
+    if (i === 0) ctx.moveTo(X(x), Y(y)); else ctx.lineTo(X(x), Y(y));
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (trail.length > 1) {
+    ctx.strokeStyle = 'rgba(56,189,248,.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    trail.forEach((p, i) => { if (i === 0) ctx.moveTo(X(p.x), Y(p.y)); else ctx.lineTo(X(p.x), Y(p.y)); });
+    ctx.stroke();
+  }
+
+  const cur = trail[trail.length - 1];
+  if (cur) {
+    const px = X(cur.x), py = Y(cur.y);
+    const grad = ctx.createRadialGradient(px, py, 1, px, py, 16);
+    grad.addColorStop(0, '#fff'); grad.addColorStop(1, 'rgba(56,189,248,0)');
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  document.getElementById('t').textContent = s.tEnd.toFixed(2) + ' s';
+  document.getElementById('h').textContent = s.hmax.toFixed(1) + ' m';
+  document.getElementById('r').textContent = s.range.toFixed(1) + ' m';
+  const vf = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
+  document.getElementById('fv').textContent = vf.toFixed(1) + ' m/s';
+}
+
+function fire() {
+  cancelAnimationFrame(raf);
+  const s = sim();
+  t = 0; trail = []; running = true;
+  const start = performance.now();
+  const step = (now) => {
+    t = (now - start) / 1000;
+    if (t > s.tEnd) t = s.tEnd;
+    trail.push({ x: s.vx * t, y: s.vy * t - 0.5 * g * t * t });
+    draw();
+    if (t < s.tEnd) raf = requestAnimationFrame(step);
+    else running = false;
+  };
+  raf = requestAnimationFrame(step);
+}
+
+['v', 'a', 'g'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', (e) => {
+    if (id === 'v') { v0 = Number(e.target.value); document.getElementById('vv').textContent = v0 + ' m/s'; }
+    if (id === 'a') { angle = Number(e.target.value); document.getElementById('av').textContent = angle + '°'; }
+    if (id === 'g') { g = Number(e.target.value); document.getElementById('gv').textContent = g.toFixed(1) + ' m/s²'; }
+    if (!running) { trail = []; draw(); }
+  });
+});
+document.getElementById('fire').addEventListener('click', fire);
+draw();
+</script>
+</body>
+</html>

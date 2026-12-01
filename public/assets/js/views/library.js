@@ -1,0 +1,149 @@
+import { resources } from "../api.js";
+import { escapeHtml, icon, toast, skeletonGrid, emptyState, CATEGORY_LABELS } from "../ui.js";
+import { resourceCard, bindResourceCards } from "./components.js";
+
+const KIND_TABS = [
+  { key: "", label: "全部" },
+  { key: "html", label: "互动课件" },
+  { key: "game", label: "小游戏" },
+  { key: "link", label: "外部链接" },
+];
+
+const CATS = ["", "math", "chinese", "english", "physics", "chemistry", "biology", "history", "geography", "it", "art"];
+
+export async function renderLibrary(view, ctx) {
+  const { params, user } = ctx;
+  const state = {
+    q: params.get("q") || "",
+    kind: params.get("kind") || "",
+    category: params.get("category") || "",
+    sort: params.get("sort") || "latest",
+    mine: params.get("mine") === "1",
+    page: 1,
+    total: 0,
+    loaded: [],
+  };
+
+  view.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">资源库</h1>
+        <p class="page-sub">老师上传的互动课件、小游戏与学习链接，点开即用，无需下载</p>
+      </div>
+      <span class="spacer"></span>
+      ${user.role !== "student" ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布资源</button>` : ""}
+    </div>
+
+    <div class="toolbar">
+      <div class="chips" id="kind-tabs">
+        ${KIND_TABS.map(
+          (t) => `<button class="chip ${state.kind === t.key ? "active" : ""}" data-kind="${t.key}">${t.label}</button>`
+        ).join("")}
+      </div>
+      <span class="spacer"></span>
+      <select class="select" id="cat-select">
+        ${CATS.map((c) => `<option value="${c}" ${state.category === c ? "selected" : ""}>${c ? CATEGORY_LABELS[c] : "全部学科"}</option>`).join("")}
+      </select>
+      <select class="select" id="sort-select">
+        <option value="latest" ${state.sort === "latest" ? "selected" : ""}>最新发布</option>
+        <option value="popular" ${state.sort === "popular" ? "selected" : ""}>最多浏览</option>
+        <option value="liked" ${state.sort === "liked" ? "selected" : ""}>最多点赞</option>
+      </select>
+      ${user.role !== "student" ? `<button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button>` : ""}
+    </div>
+
+    <div id="result-meta" style="font-size:12.5px;color:var(--ink-3);margin-bottom:14px"></div>
+    <div id="grid">${skeletonGrid(8)}</div>
+    <div style="text-align:center;margin-top:24px" id="more-wrap"></div>`;
+
+  const grid = view.querySelector("#grid");
+  const meta = view.querySelector("#result-meta");
+  const moreWrap = view.querySelector("#more-wrap");
+
+  function syncUrl() {
+    const p = new URLSearchParams();
+    if (state.q) p.set("q", state.q);
+    if (state.kind) p.set("kind", state.kind);
+    if (state.category) p.set("category", state.category);
+    if (state.sort !== "latest") p.set("sort", state.sort);
+    if (state.mine) p.set("mine", "1");
+    const qs = p.toString();
+    history.replaceState(null, "", "#/library" + (qs ? "?" + qs : ""));
+  }
+
+  async function load(reset = false) {
+    if (reset) {
+      state.page = 1;
+      state.loaded = [];
+      grid.innerHTML = skeletonGrid(8);
+    }
+    const query = {
+      page: state.page,
+      size: 24,
+      sort: state.sort,
+    };
+    if (state.q) query.q = state.q;
+    if (state.kind) query.kind = state.kind;
+    if (state.category) query.category = state.category;
+    if (state.mine) query.mine = "1";
+
+    const data = await resources.list(query);
+    state.total = data.total;
+    state.loaded = state.loaded.concat(data.items);
+
+    meta.textContent = `共 ${data.total} 个资源${state.q ? ` · 搜索「${state.q}」` : ""}`;
+    grid.innerHTML = state.loaded.length
+      ? `<div class="grid">${state.loaded.map(resourceCard).join("")}</div>`
+      : emptyState(state.q ? "没有找到相关资源" : "这个分类还没有资源", "换个关键词或分类试试");
+
+    bindResourceCards(grid);
+
+    moreWrap.innerHTML =
+      state.loaded.length < state.total
+        ? `<button class="btn tonal" id="more-btn">加载更多（${state.loaded.length}/${state.total}）</button>`
+        : "";
+    const moreBtn = moreWrap.querySelector("#more-btn");
+    if (moreBtn) {
+      moreBtn.addEventListener("click", async () => {
+        moreBtn.disabled = true;
+        state.page += 1;
+        await load();
+      });
+    }
+  }
+
+  view.querySelectorAll("[data-kind]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.kind = btn.dataset.kind;
+      view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b === btn));
+      syncUrl();
+      load(true).catch((e) => toast(e.message, "error"));
+    });
+  });
+
+  view.querySelector("#cat-select").addEventListener("change", (e) => {
+    state.category = e.target.value;
+    syncUrl();
+    load(true).catch((err) => toast(err.message, "error"));
+  });
+
+  view.querySelector("#sort-select").addEventListener("change", (e) => {
+    state.sort = e.target.value;
+    syncUrl();
+    load(true).catch((err) => toast(err.message, "error"));
+  });
+
+  const mineTab = view.querySelector("#mine-tab");
+  if (mineTab) {
+    mineTab.addEventListener("click", () => {
+      state.mine = !state.mine;
+      mineTab.classList.toggle("active", state.mine);
+      syncUrl();
+      load(true).catch((e) => toast(e.message, "error"));
+    });
+  }
+
+  view.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.go)));
+
+  await load(true);
+}

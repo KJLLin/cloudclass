@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: 单元测试 + 打包校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 运行单元测试
+        run: npm test
+
+      - name: 导出数据库结构并校验
+        run: npm run schema
+
+      - name: 校验 Worker 可正常打包
+        run: npx wrangler deploy --dry-run --outdir=.wrangler-dist
+
+      - name: 检查前端脚本语法
+        run: |
+          for f in $(find public/assets/js src -name '*.js'); do
+            node --check "$f"
+          done
