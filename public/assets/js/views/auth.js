@@ -13,7 +13,7 @@ export function renderAuth(app, { settings, onLogin }) {
           <div style="width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center">
             ${icon("book", 24)}
           </div>
-          <div style="font-size:18px;font-weight:600">${settings.appName || "CloudClass 云课堂"}</div>
+          <div style="font-size:18px;font-weight:600">${settings.appName || "云课堂"}</div>
         </div>
         <h1>让每一节课，<br />都能被反复打开</h1>
         <p>老师把互动课件、小游戏发布到云课堂，学生随时随地在浏览器里打开，学习时长、任务提交与成绩全部自动记录。</p>

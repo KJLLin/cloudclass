@@ -12,7 +12,7 @@ import { renderProfile } from "./views/profile.js";
 
 export const state = {
   user: null,
-  settings: { appName: "CloudClass 云课堂", allowRegister: true },
+  settings: { appName: "云课堂", allowRegister: true },
   theme: localStorage.getItem("cc-theme") || "light",
 };
 
@@ -302,7 +302,7 @@ async function boot() {
     return;
   }
 
-  document.title = state.settings.appName || "CloudClass 云课堂";
+  document.title = state.settings.appName || "云课堂";
 
   if (!status.installed) {
     renderSetup(app, {

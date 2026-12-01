@@ -35,7 +35,7 @@ export async function setupStatus(env) {
   const settings = await getSettings(env);
   return ok({
     installed: isInstalled(settings),
-    appName: settings.app_name || env.APP_NAME || "CloudClass 云课堂",
+    appName: settings.app_name || env.APP_NAME || "云课堂",
     allowRegister: settings.allow_register !== "0",
   });
 }
@@ -46,7 +46,7 @@ export async function setup(env, req) {
   if (isInstalled(settings)) return fail("系统已初始化", 409);
 
   const body = await parseBody(req);
-  const appName = str(body.appName, 40) || "CloudClass 云课堂";
+  const appName = str(body.appName, 40) || "云课堂";
   const username = str(body.username, 20);
   const password = String(body.password || "");
   const displayName = str(body.displayName, 20) || "管理员";

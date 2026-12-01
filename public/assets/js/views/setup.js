@@ -11,7 +11,7 @@ export function renderSetup(app, { onDone }) {
           <div style="width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center">
             ${icon("book", 24)}
           </div>
-          <div style="font-size:18px;font-weight:600">CloudClass 云课堂</div>
+          <div style="font-size:18px;font-weight:600">云课堂</div>
         </div>
         <h1>欢迎，<br />先把你的学校建起来</h1>
         <p>只需 30 秒完成初始化。所有数据都存放在你自己的 Cloudflare D1 数据库中，永久免费额度足够一所学校日常使用。</p>
@@ -31,7 +31,7 @@ export function renderSetup(app, { onDone }) {
         <form id="setup-form">
           <div class="field">
             <label>学校 / 平台名称</label>
-            <input class="input" name="appName" value="CloudClass 云课堂" maxlength="40" required />
+            <input class="input" name="appName" value="云课堂" placeholder="例如：XX学校云课堂" maxlength="40" required />
           </div>
           <div class="field">
             <label>管理员账号</label>

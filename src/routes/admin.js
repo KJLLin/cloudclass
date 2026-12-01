@@ -119,7 +119,7 @@ export async function settings(env, user) {
   const s = await getSettings(env);
   return ok({
     settings: {
-      appName: s.app_name || "CloudClass 云课堂",
+      appName: s.app_name || "云课堂",
       allowRegister: s.allow_register !== "0",
       teacherCode: s.teacher_code || "",
       installedAt: s.installed_at || "",
@@ -130,7 +130,7 @@ export async function settings(env, user) {
 export async function saveSettings(env, user, req) {
   if (!isAdmin(user)) return fail("需要管理员权限", 403);
   const body = await parseBody(req);
-  if (body.appName !== undefined) await setSetting(env, "app_name", str(body.appName, 40) || "CloudClass 云课堂");
+  if (body.appName !== undefined) await setSetting(env, "app_name", str(body.appName, 40) || "云课堂");
   if (body.allowRegister !== undefined) await setSetting(env, "allow_register", body.allowRegister ? "1" : "0");
   if (body.teacherCode !== undefined) await setSetting(env, "teacher_code", str(body.teacherCode, 40));
   return ok();

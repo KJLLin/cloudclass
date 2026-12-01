@@ -6,8 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Tests](https://github.com/KJLLin/cloudclass/actions/workflows/ci.yml/badge.svg)](https://github.com/KJLLin/cloudclass/actions/workflows/ci.yml)
 
-**在线演示**：<https://class.bj12z.dpdns.org>
-**演示账号**：管理员 `admin / CloudClass@2026` · 教师 `wang / Teacher@123` · 学生 `xiaoming / Student@123`
+**在线站点**：<https://class.bj12z.dpdns.org> —— 首次打开会直接进入初始化向导，填学校名称和管理员账号即可用
 
 ![首页](docs/screenshots/02-home.png)
 
@@ -123,6 +122,8 @@ npm run setup          # 自动创建 D1 数据库 → 回填配置 → 发布
 
 ## 初始化
 
+![初始化向导](docs/screenshots/00-setup.png)
+
 首次打开站点会出现「初始化向导」，填写学校名称和管理员账号即可。
 
 勾选**填充演示数据**会生成：
@@ -133,7 +134,7 @@ npm run setup          # 自动创建 D1 数据库 → 回填配置 → 发布
 | 学生 | `xiaoming` | `Student@123` |
 | 管理员 | 初始化时自己设置 | — |
 
-（上面的在线演示站点已用 `admin / CloudClass@2026` 初始化，正式环境请自行改名改密）
+> 在线站点目前是**未初始化**状态，打开就是上面的向导页；完成初始化后这页会自动切到登录界面。
 
 演示数据包含 6 个可直接玩的互动课件：函数图像实验室、光合作用模拟实验室、单词配对消消乐、元素周期表、打字速度挑战、抛体运动模拟器。
 
