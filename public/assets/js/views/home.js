@@ -105,6 +105,7 @@ export async function renderHome(view, ctx) {
         <div class="ann-list">
           ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
         </div>
+        <div class="ann-foot">${icon("megaphone", 13)} ${user.role === "student" ? "公告由任课教师与管理员发布" : "在右上角发布新公告，学生首页会实时看到"}</div>
       </div>
 
       <div class="card">
