@@ -5,6 +5,7 @@ import { resourceCard, bindResourceCards } from "./components.js";
 const KIND_TABS = [
   { key: "", label: "全部" },
   { key: "html", label: "互动课件" },
+  { key: "pkg", label: "课件包" },
   { key: "game", label: "小游戏" },
   { key: "link", label: "外部链接" },
 ];
@@ -28,7 +29,7 @@ export async function renderLibrary(view, ctx) {
     <div class="page-head">
       <div>
         <h1 class="page-title">资源库</h1>
-        <p class="page-sub">老师上传的互动课件、小游戏与学习链接，点开即用，无需下载</p>
+        <p class="page-sub">老师上传的互动课件、多文件课件包、小游戏与学习链接，点开即用，无需下载</p>
       </div>
       <span class="spacer"></span>
       ${user.role !== "student" ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布资源</button>` : ""}

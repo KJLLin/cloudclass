@@ -1,8 +1,9 @@
-import { gzipBuffer, gunzipBuffer, uid, byteLength } from "../lib/crypto.js";
+import { gzipBuffer, gunzipBuffer, uid } from "../lib/crypto.js";
+import { unzip, pickEntry, normalizePath } from "../lib/zip.js";
 import { ok, fail, parseBody, str, num, clamp, nowIso, today } from "../lib/http.js";
 import { isTeacher, isAdmin } from "../lib/session.js";
 
-export const KINDS = ["html", "game", "link"];
+export const KINDS = ["html", "game", "pkg", "link"];
 export const CATEGORIES = [
   "chinese", "math", "english", "physics", "chemistry", "biology",
   "history", "geography", "politics", "it", "art", "pe", "other",
@@ -10,6 +11,15 @@ export const CATEGORIES = [
 
 const MAX_RAW = 4 * 1024 * 1024; // 原始 HTML 上限 4MB
 const MAX_GZIP = 1.9 * 1024 * 1024; // D1 单行上限约 2MB
+
+// 课件包（zip）限制
+const MAX_ZIP = 24 * 1024 * 1024; // 上传 zip 体积
+const MAX_PKG_TOTAL = 20 * 1024 * 1024; // 解压后总大小
+const MAX_PKG_FILES = 120;
+const MAX_PKG_FILE = 4 * 1024 * 1024; // 单文件解压后
+
+const SANDBOX_CSP =
+  "sandbox allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads";
 
 function canSee(user, row) {
   if (row.visibility === "public") return true;
@@ -70,6 +80,7 @@ export async function listResources(env, user, url) {
     SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
            r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status,
            (r.content IS NOT NULL) AS has_file, r.link_url,
+           (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) AS file_count,
            u.display_name AS author, u.avatar AS author_avatar,
            (SELECT COUNT(*) FROM comments c WHERE c.resource_id = r.id) AS comment_count
       FROM resources r JOIN users u ON u.id = r.author_id
@@ -107,7 +118,8 @@ function mapResource(row) {
     visibility: row.visibility,
     className: row.class_name,
     status: row.status,
-    hasFile: Boolean(row.has_file),
+    hasFile: Boolean(row.has_file) || (row.file_count || 0) > 0,
+    fileCount: row.file_count || 0,
     linkUrl: row.link_url || "",
     author: row.author || "未知",
     authorAvatar: row.author_avatar || "grad",
@@ -135,7 +147,18 @@ export async function getResource(env, user, id) {
       .first();
     liked = Boolean(l);
   }
-  return ok({ resource: { ...mapResource(row), liked, size: row.size } });
+  let files = [];
+  let entry = null;
+  if (row.kind === "pkg") {
+    const fr = await env.DB.prepare(
+      "SELECT path, content_type, size FROM resource_files WHERE resource_id = ? ORDER BY path"
+    )
+      .bind(id)
+      .all();
+    files = (fr.results || []).map((f) => ({ path: f.path, type: f.content_type, size: f.size }));
+    entry = pickEntry(files);
+  }
+  return ok({ resource: { ...mapResource(row), liked, size: row.size, files, entry } });
 }
 
 async function readUpload(req) {
@@ -147,24 +170,26 @@ async function readUpload(req) {
     for (const [key, value] of form.entries()) {
       if (key !== "file" && typeof value === "string") fields[key] = value;
     }
+    const isZip = file && typeof file === "object" && (/zip/i.test(file.type || "") || /\.zip$/i.test(file.name || ""));
+    if (isZip) return { fields, html: null, zip: file };
     if (file && typeof file === "object" && "text" in file) {
-      const text = await file.text();
-      return { fields, html: text };
+      return { fields, html: await file.text(), zip: null };
     }
-    return { fields, html: null };
+    return { fields, html: null, zip: null };
   }
   const body = await parseBody(req);
-  return { fields: body, html: typeof body.html === "string" ? body.html : null };
+  return { fields: body, html: typeof body.html === "string" ? body.html : null, zip: null };
 }
 
 export async function createResource(env, user, req) {
   if (!isTeacher(user)) return fail("只有教师或管理员可以发布资源", 403);
-  const { fields, html } = await readUpload(req);
+  const { fields, html, zip } = await readUpload(req);
 
   const title = str(fields.title, 60);
   if (title.length < 2) return fail("请填写资源标题（至少 2 个字）");
 
-  const kind = KINDS.includes(str(fields.kind, 10)) ? str(fields.kind, 10) : "html";
+  let kind = KINDS.includes(str(fields.kind, 10)) ? str(fields.kind, 10) : "html";
+  if (zip) kind = "pkg";
   const category = CATEGORIES.includes(str(fields.category, 20)) ? str(fields.category, 20) : "other";
   const summary = str(fields.summary, 200);
   const tags = str(fields.tags, 120);
@@ -175,9 +200,37 @@ export async function createResource(env, user, req) {
 
   let content = null;
   let size = 0;
+  let prepared = [];
 
   if (kind === "link") {
     if (!/^https?:\/\//i.test(linkUrl)) return fail("请填写以 http(s):// 开头的链接");
+  } else if (kind === "pkg") {
+    if (!zip) return fail("请上传一个 .zip 课件包");
+    if (zip.size > MAX_ZIP) return fail(`压缩包过大（上限 ${(MAX_ZIP / 1048576).toFixed(0)}MB）`, 413);
+
+    let files;
+    try {
+      files = await unzip(new Uint8Array(await zip.arrayBuffer()), {
+        maxFiles: MAX_PKG_FILES,
+        maxTotal: MAX_PKG_TOTAL,
+        maxFile: MAX_PKG_FILE,
+      });
+    } catch (err) {
+      return fail(err.message || "压缩包解析失败");
+    }
+    if (!pickEntry(files)) {
+      return fail("压缩包里找不到入口页面，请把 index.html 放在根目录");
+    }
+
+    let totalGz = 0;
+    for (const f of files) {
+      const gz = await gzipBuffer(f.bytes);
+      if (gz.byteLength > MAX_GZIP) return fail(`文件 ${f.path} 压缩后仍然过大`, 413);
+      totalGz += gz.byteLength;
+      size += f.size;
+      prepared.push({ path: f.path, type: f.type, size: f.size, gz });
+    }
+    if (totalGz > 12 * 1024 * 1024) return fail("课件包压缩后总大小超过 12MB", 413);
   } else {
     if (!html || html.trim().length < 30) return fail("请上传 HTML 文件或粘贴 HTML 代码");
     if (!/<\s*(html|body|div|canvas|script|style|h1|p|section)/i.test(html)) {
@@ -205,7 +258,21 @@ export async function createResource(env, user, req) {
     )
     .run();
 
-  return ok({ id });
+  if (prepared.length) {
+    for (let i = 0; i < prepared.length; i += 15) {
+      const chunk = prepared.slice(i, i + 15);
+      await env.DB.batch(
+        chunk.map((f) =>
+          env.DB.prepare(
+            `INSERT INTO resource_files (id, resource_id, path, content_type, size, data, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).bind(uid("f_"), id, f.path, f.type, f.size, f.gz, ts)
+        )
+      );
+    }
+  }
+
+  return ok({ id, kind, files: prepared.length });
 }
 
 export async function updateResource(env, user, id, req) {
@@ -240,6 +307,7 @@ export async function deleteResource(env, user, id) {
     env.DB.prepare("DELETE FROM comments WHERE resource_id = ?").bind(id),
     env.DB.prepare("DELETE FROM likes WHERE resource_id = ?").bind(id),
     env.DB.prepare("DELETE FROM assignments WHERE resource_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM resource_files WHERE resource_id = ?").bind(id),
   ]);
   return ok();
 }
@@ -351,12 +419,79 @@ export async function serveFile(env, user, id) {
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy":
-        "sandbox allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads",
+      "content-security-policy": SANDBOX_CSP,
       "x-content-type-options": "nosniff",
       "cache-control": "public, max-age=120",
     },
   });
+}
+
+/** 定位课件包入口页 */
+async function resolveEntry(env, id) {
+  const idx = await env.DB.prepare(
+    "SELECT path FROM resource_files WHERE resource_id = ? AND lower(path) LIKE '%index.html' ORDER BY length(path) ASC LIMIT 1"
+  )
+    .bind(id)
+    .first();
+  if (idx) return idx.path;
+  const only = await env.DB.prepare(
+    "SELECT path FROM resource_files WHERE resource_id = ? AND (lower(path) LIKE '%.html' OR lower(path) LIKE '%.htm') LIMIT 2"
+  )
+    .bind(id)
+    .all();
+  const list = only.results || [];
+  return list.length === 1 ? list[0].path : null;
+}
+
+/** 课件包：/pkg/:id/<相对路径> */
+export async function servePackage(env, user, id, relPath) {
+  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
+  if (!row || row.kind !== "pkg") return new Response("Not Found", { status: 404 });
+  if (!canSee(user, row)) return new Response("Forbidden", { status: 403 });
+
+  // 浏览器发来的是百分号编码，库里存的是原始文件名，逐段解码后再匹配
+  const decoded = (relPath || "")
+    .split("/")
+    .map((seg) => {
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        return seg;
+      }
+    })
+    .join("/");
+  let clean = "";
+  if (decoded) {
+    clean = normalizePath(decoded);
+    if (!clean) return new Response("Not Found", { status: 404 }); // 目录穿越/非法路径
+  }
+  const path = clean || (await resolveEntry(env, id));
+  if (!path) return new Response("Not Found", { status: 404 });
+
+  const f = await env.DB.prepare(
+    "SELECT path, content_type, data FROM resource_files WHERE resource_id = ? AND path = ?"
+  )
+    .bind(id, path)
+    .first();
+  if (!f) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+
+  const raw = f.data instanceof ArrayBuffer ? new Uint8Array(f.data) : f.data;
+  const bytes = await gunzipBuffer(new Uint8Array(raw));
+  const type = f.content_type || "application/octet-stream";
+  const headers = {
+    "content-type": type,
+    "x-content-type-options": "nosniff",
+    "cache-control": "public, max-age=300",
+    "access-control-allow-origin": "*",
+  };
+  if (type.includes("text/html")) headers["content-security-policy"] = SANDBOX_CSP;
+  if (type.includes("svg")) headers["content-security-policy"] = "sandbox";
+  return new Response(bytes, { headers });
 }
 
 export function resourceStats(rows) {

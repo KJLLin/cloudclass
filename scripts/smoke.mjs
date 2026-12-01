@@ -66,16 +66,50 @@ if (list.data.items?.length) {
   const detail = await call(`/api/resources/${id}`);
   check("资源详情", detail.status === 200 && detail.data.resource.id === id);
 
-  const file = await fetch(`${base}/files/${id}`, { headers: cookie ? { cookie } : {} });
-  const html = await file.text();
-  check("资源正文可播放", file.status === 200 && html.includes("<html"));
-  check(
-    "沙箱响应头生效",
-    (file.headers.get("content-security-policy") || "").includes("sandbox")
-  );
+  const res = detail.data.resource;
+  if (res.kind === "pkg") {
+    // 多文件课件包：走 /pkg/:id/ ，入口 HTML 需要沙箱，包内资源需要 CORS
+    const file = await fetch(`${base}/pkg/${id}/`, { headers: cookie ? { cookie } : {} });
+    const html = await file.text();
+    check("课件包入口可播放", file.status === 200 && html.includes("<html"));
+    check(
+      "课件包沙箱响应头生效",
+      (file.headers.get("content-security-policy") || "").includes("sandbox")
+    );
+    const asset = (res.files || []).find((f) => f.path !== res.entry) || (res.files || [])[0];
+    if (asset) {
+      const a = await fetch(`${base}/pkg/${id}/${asset.path}`);
+      check("课件包内资源可访问", a.status === 200);
+      if (!/html/i.test(asset.type)) {
+        check("课件包资源带 CORS", a.headers.get("access-control-allow-origin") === "*");
+      }
+    }
+    const bad = await fetch(`${base}/pkg/${id}/..%2f..%2fwrangler.toml`);
+    check("课件包拦截目录穿越", bad.status === 404);
+  } else {
+    const file = await fetch(`${base}/files/${id}`, { headers: cookie ? { cookie } : {} });
+    const html = await file.text();
+    check("资源正文可播放", file.status === 200 && html.includes("<html"));
+    check(
+      "沙箱响应头生效",
+      (file.headers.get("content-security-policy") || "").includes("sandbox")
+    );
+  }
 
   const progress = await call(`/api/resources/${id}/progress`, { method: "POST", body: JSON.stringify({ seconds: 30 }) });
   check("学习时长上报", progress.status === 200);
+}
+
+// 单独校验第一个课件包（即便它不是最新资源，也要覆盖 /pkg 路由）
+const pkgs = await call("/api/resources?kind=pkg&size=1");
+const pkg = pkgs.data.items?.[0];
+if (pkg) {
+  const d = await call(`/api/resources/${pkg.id}`);
+  check("课件包详情含文件清单", (d.data.resource.files || []).length > 0 && !!d.data.resource.entry);
+  const entry = await fetch(`${base}/pkg/${pkg.id}/`);
+  check("课件包路由返回 HTML", entry.status === 200 && /text\/html/.test(entry.headers.get("content-type") || ""));
+  const slashless = await fetch(`${base}/pkg/${pkg.id}`, { redirect: "manual" });
+  check("课件包无斜杠重定向", slashless.status === 301);
 }
 
 const tasks = await call("/api/assignments");

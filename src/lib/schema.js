@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS resources (
 CREATE INDEX IF NOT EXISTS idx_resources_created ON resources(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_resources_author ON resources(author_id);
 
+CREATE TABLE IF NOT EXISTS resource_files (
+  id          TEXT PRIMARY KEY,
+  resource_id TEXT NOT NULL,
+  path        TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size        INTEGER NOT NULL DEFAULT 0,
+  data        BLOB NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_files_resource ON resource_files(resource_id, path);
+
 CREATE TABLE IF NOT EXISTS likes (
   resource_id TEXT NOT NULL,
   user_id     TEXT NOT NULL,

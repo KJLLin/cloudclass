@@ -50,6 +50,7 @@ export const resources = {
   get: (id) => api(`/resources/${id}`),
   create: (body) => api("/resources", { method: "POST", body }),
   createFile: (form) => upload("/resources", form),
+  createPackage: (form) => upload("/resources", form),
   update: (id, body) => api(`/resources/${id}`, { method: "PATCH", body }),
   remove: (id) => api(`/resources/${id}`, { method: "DELETE" }),
   like: (id) => api(`/resources/${id}/like`, { method: "POST" }),

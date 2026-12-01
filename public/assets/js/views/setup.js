@@ -52,7 +52,7 @@ export function renderSetup(app, { onDone }) {
           </div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--ink-2);margin:18px 0 6px;cursor:pointer">
             <input type="checkbox" name="demo" checked style="margin-top:3px;width:16px;height:16px;accent-color:var(--brand)" />
-            <span>填充演示数据（1 位老师、6 位学生、6 个互动课件、任务与公告）<br />
+            <span>填充演示数据（1 位老师、6 位学生、7 个示例资源、任务与公告）<br />
             <span style="font-size:11.5px;color:var(--ink-3)">演示账号：wang / Teacher@123，xiaoming / Student@123</span></span>
           </label>
           <button class="btn lg block" type="submit" style="margin-top:18px">创建我的云课堂</button>

@@ -22,7 +22,7 @@
 
 **学生端**
 
-- 资源库：按学科、类型（互动课件 / 小游戏 / 外链）、热度筛选，支持关键词搜索
+- 资源库：按学科、类型（互动课件 / 课件包 / 小游戏 / 外链）、最新或最热筛选，支持关键词搜索
 - 沉浸式播放：课件直接在页面内全屏运行，自动记录学习时长
 - 任务中心：查看老师布置的任务、在线提交文字或作品链接、查看分数与评语
 - 成长体系：积分、徽章、连续学习天数、28 天学习热力图、班级学习排行榜
@@ -30,7 +30,8 @@
 
 **教师端**
 
-- 上传 HTML 课件 / 小游戏（拖拽文件或粘贴代码），支持实时预览
+- 上传单个 HTML 课件 / 小游戏（拖拽文件或粘贴代码），支持实时预览
+- 上传**多文件课件包**：把 HTML + CSS + JS + 图片打成一个 zip，自动解压成站点，本地即可看到文件树与入口
 - 设置学科、标签、封面配色、可见范围（全校 / 指定班级）
 - 布置任务并关联资源，查看提交进度，在线打分写评语
 - 发布班级公告
@@ -41,11 +42,38 @@
 - 用户管理：新建、改角色、重置密码、停用、删除
 - 系统设置：平台名称、是否开放注册、教师邀请码
 
+### 多文件课件包
+
+很多互动课件不止一个文件：`index.html` 之外还有 `style.css`、`app.js`、数据 JSON、贴图。云课堂支持直接上传 zip：
+
+1. 发布页把资源类型切到**课件包**，拖入 zip，前端先用同一套解析器在浏览器里解出文件树（不联网、不上传就能看到结构），标出入口文件；
+2. Worker 再在服务端解压，每个文件 gzip 后单独存一行，HTML / CSS / JS / JSON / 图片各自带正确 MIME；
+3. 播放页用 `/pkg/:id/` 挂一个沙箱 iframe，**相对路径天然可用**，`fetch("assets/planets.json")` 这种同包内请求也能跑通；
+4. 资源详情右侧列出「包含文件」，入口高亮，点任意一行可在新窗口单独打开该文件。
+
+限制（都写在上传接口里，超了会给出明确报错）：
+
+| 项 | 上限 | 原因 |
+| --- | --- | --- |
+| zip 文件体积 | 24 MB | Workers 请求体上限 |
+| 解压后总大小 | 20 MB | 控制 D1 占用 |
+| 单文件解压后 | 4 MB | — |
+| 单文件压缩后 | 1.9 MB | D1 单行约 2 MB |
+| 文件数量 | 120 个 | 一次上传的行数预算 |
+
+沙箱策略与单文件课件一致：`sandbox allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads`，**不含 `allow-same-origin`**，课件拿不到主站 Cookie 与 localStorage；包内非 HTML 资源带 `Access-Control-Allow-Origin: *`，让沙箱（不透明 origin）里的 ES Module 与 fetch 能正常加载。
+
+`seed/demo/pkg-solar/` 是一个可直接参考的示例包（太阳系轨道模拟，canvas + JSON 数据 + 变速控制），`npm run build:demo` 会把它一起打进演示数据。
+
 ## 界面预览
 
 | 资源库 | 资源播放 |
 | --- | --- |
 | ![资源库](docs/screenshots/03-library.png) | ![播放](docs/screenshots/04-resource.png) |
+
+| 多文件课件包播放 | 上传课件包（教师） |
+| --- | --- |
+| ![课件包](docs/screenshots/10-package.png) | ![上传课件包](docs/screenshots/11-publish-package.png) |
 
 | 任务中心 | 个人中心 |
 | --- | --- |
@@ -66,6 +94,7 @@
         │
         ├── /              静态资源  → Cloudflare Assets（全球边缘节点）
         ├── /files/:id     沙箱 HTML → Worker 解压后返回，CSP sandbox 隔离
+        ├── /pkg/:id/*     课件包文件 → Worker 按路径取文件，入口 HTML 加沙箱
         └── /api/*         JSON API  → Worker 路由 → D1 (SQLite)
 ```
 
@@ -73,7 +102,8 @@
 - **数据库**：D1，首次请求自动建表（`CREATE TABLE IF NOT EXISTS`），无需手动迁移
 - **前端**：原生 JavaScript + ES Module，**没有打包步骤**，改完代码刷新即可
 - **设计**：Material 3 / Google 风格，CSS 变量驱动，内置浅色与深色主题、响应式（桌面侧边栏 + 移动端底部导航）
-- **测试**：`node:test` 单元测试 + `scripts/smoke.mjs` 线上冒烟测试 + GitHub Actions
+- **课件包**：服务端手写 ZIP 解析（EOCD / 中央目录 / deflate-raw），逐文件 gzip 存 D1，`/pkg/:id/*` 按相对路径服务
+- **测试**：`node:test` 单元测试（密码哈希、建表 SQL、ZIP 解析）+ `scripts/smoke.mjs` 线上冒烟测试 + GitHub Actions
 
 ## 免费额度
 
@@ -136,7 +166,7 @@ npm run setup          # 自动创建 D1 数据库 → 回填配置 → 发布
 
 > 在线站点目前是**未初始化**状态，打开就是上面的向导页；完成初始化后这页会自动切到登录界面。
 
-演示数据包含 6 个可直接玩的互动课件：函数图像实验室、光合作用模拟实验室、单词配对消消乐、元素周期表、打字速度挑战、抛体运动模拟器。
+演示数据包含 6 个单文件互动课件（函数图像实验室、光合作用模拟实验室、单词配对消消乐、元素周期表、打字速度挑战、抛体运动模拟器），外加 1 个**多文件课件包**「太阳系轨道模拟」（HTML + CSS + JS + JSON 四个文件）。
 
 > ⚠️ 上线后请第一时间在「个人中心 → 修改密码」修改管理员密码，并在「管理后台 → 系统设置」里设置教师邀请码。
 
@@ -149,7 +179,7 @@ npm test         # 单元测试
 node scripts/smoke.mjs http://localhost:8787   # 冒烟测试
 ```
 
-新增示例资源：把 HTML 放到 `seed/demo/`，在 `scripts/build-demo.mjs` 的 `META` 里补一条元信息，然后：
+新增示例资源：把 HTML 放到 `seed/demo/`，在 `scripts/build-demo.mjs` 的 `META` 里补一条元信息；多文件课件包则把整个目录命名为 `seed/demo/pkg-xxx/`（含 `index.html`），在 `PKG_META` 里补元信息，然后：
 
 ```bash
 npm run build:demo   # 重新生成 src/seed/demo-data.js
@@ -185,7 +215,8 @@ cloudclass/
 | --- | --- |
 | `users` | 用户（学生 / 教师 / 管理员），PBKDF2 密码，积分 |
 | `sessions` | 会话（只存 token 的 SHA-256） |
-| `resources` | 教学资源，HTML 正文 gzip 后存 BLOB |
+| `resources` | 教学资源，HTML 正文 gzip 后存 BLOB；课件包正文为空，文件在下一张表 |
+| `resource_files` | 课件包内的每个文件（路径、MIME、大小、gzip 后的 BLOB） |
 | `likes` / `comments` | 点赞与讨论 |
 | `assignments` / `submissions` | 任务与提交、批改 |
 | `announcements` | 公告 |
@@ -199,8 +230,9 @@ GET    /api/setup/status          初始化状态
 POST   /api/setup                 首次初始化
 POST   /api/auth/login|register   登录 / 注册
 GET    /api/resources             资源列表（q / kind / category / sort / mine）
-POST   /api/resources             发布资源（教师）
+POST   /api/resources             发布资源（教师，multipart：html 或 zip）
 GET    /files/:id                 沙箱播放 HTML
+GET    /pkg/:id/*                 课件包文件（入口 HTML 带沙箱，其余带 CORS）
 POST   /api/resources/:id/progress 上报学习时长
 GET    /api/assignments           任务列表
 POST   /api/assignments/:id/submit 提交作业
@@ -221,6 +253,12 @@ GET    /api/admin/users           用户管理（管理员）
 
 **课件超过 4MB 怎么办？**
 单文件上限 4MB（压缩后需 < 2MB，这是 D1 单行限制）。建议把图片转成 base64 前先压缩，或改用外链资源类型。
+
+**课件有多个文件怎么办？**
+打成 zip 用「课件包」类型上传即可，入口自动识别 `index.html`，限制见上面的「多文件课件包」表格。
+
+**课件包里能用 localStorage / Cookie 吗？**
+不能。课件包和单文件课件一样跑在不透明 origin 的沙箱里，`localStorage` 直接抛错，`fetch` 只能用相对路径取包内文件（已带 CORS）。学习时长与积分由主站按停留时间统计，课件内部不需要自己存档；如果要做答题计分，建议走「任务 + 提交」流程。
 
 **能绑定自己的域名吗？**
 可以。Workers → 你的 Worker → Settings → Domains & Routes → Add custom domain。

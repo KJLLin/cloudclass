@@ -62,13 +62,13 @@ export const CATEGORY_LABELS = {
   it: "信息技术", art: "艺术", pe: "体育", other: "综合",
 };
 
-export const KIND_LABELS = { html: "互动课件", game: "小游戏", link: "外部链接" };
+export const KIND_LABELS = { html: "互动课件", game: "小游戏", pkg: "课件包", link: "外部链接" };
 export const ROLE_LABELS = { student: "学生", teacher: "教师", admin: "管理员" };
 export function roleLabel(role) {
   return ROLE_LABELS[role] || role;
 }
 
-export const KIND_ICONS = { html: "📘", game: "🎮", link: "🔗" };
+export const KIND_ICONS = { html: "📘", game: "🎮", pkg: "📦", link: "🔗" };
 
 const COVERS = ["blue", "indigo", "violet", "green", "cyan", "amber", "rose", "slate"];
 export const COVER_LIST = COVERS;

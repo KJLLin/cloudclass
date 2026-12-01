@@ -1,11 +1,22 @@
 import { resources } from "../api.js";
 import { escapeHtml, icon, toast, CATEGORY_LABELS, COVER_LIST, coverClass } from "../ui.js";
+import { unzip, pickEntry, fileKind, formatSize } from "../unzip.js";
 
 const CATS = Object.entries(CATEGORY_LABELS);
 
+const FILE_ICON = {
+  html: "code",
+  css: "sparkle",
+  js: "code",
+  image: "image",
+  data: "file",
+  media: "play",
+  file: "file",
+};
+
 export async function renderPublish(view, ctx, editId) {
   if (ctx.user.role === "student") {
-    view.innerHTML = `<div class="empty" style="padding-top:14vh"><div class="ico">🔒</div>
+    view.innerHTML = `<div class="empty" style="padding-top:14vh"><div class="ico">${icon("shield", 44)}</div>
       <p>只有教师和管理员可以发布资源</p><p><a class="btn tonal" href="#/library">去资源库看看</a></p></div>`;
     return;
   }
@@ -22,16 +33,20 @@ export async function renderPublish(view, ctx, editId) {
   const state = {
     kind: editing?.kind || "html",
     cover: editing?.cover || "blue",
+    mode: "upload",
     html: null,
     fileName: "",
-    mode: "upload",
+    zipFile: null,
+    zipFiles: null,
+    zipEntry: null,
+    zipError: "",
   };
 
   view.innerHTML = `
     <div class="page-head">
       <div>
         <h1 class="page-title">${editing ? "编辑资源" : "发布教学资源"}</h1>
-        <p class="page-sub">上传一个 HTML 文件，学生点开就能在浏览器里直接使用</p>
+        <p class="page-sub">单文件课件直接上传 HTML；多文件项目打包成 zip，学生照样一点即用</p>
       </div>
       <span class="spacer"></span>
       <a class="btn ghost" href="#/library">${icon("back", 17)} 返回资源库</a>
@@ -40,82 +55,110 @@ export async function renderPublish(view, ctx, editId) {
     <div class="split" style="grid-template-columns:minmax(0,1.35fr) minmax(280px,.9fr)">
       <form class="card" id="pub-form" style="padding:24px">
         <div class="field">
-          <label>资源标题 *</label>
-          <input class="input" name="title" maxlength="60" placeholder="例如：函数图像实验室" required
+          <label for="f-title">资源标题 *</label>
+          <input class="input" id="f-title" name="title" maxlength="60" placeholder="例如：函数图像实验室" required
             value="${escapeHtml(editing?.title || "")}" />
         </div>
         <div class="field">
-          <label>一句话简介</label>
-          <textarea class="textarea" name="summary" maxlength="200" style="min-height:72px"
+          <label for="f-summary">一句话简介</label>
+          <textarea class="textarea" id="f-summary" name="summary" maxlength="200" style="min-height:72px"
             placeholder="告诉学生这个资源能做什么">${escapeHtml(editing?.summary || "")}</textarea>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
           <div class="field">
-            <label>学科</label>
-            <select class="select" name="category" style="width:100%;height:44px;border-radius:14px">
+            <label for="f-cat">学科</label>
+            <select class="select" id="f-cat" name="category" style="width:100%;height:44px;border-radius:14px">
               ${CATS.map(([k, v]) => `<option value="${k}" ${editing?.category === k ? "selected" : ""}>${v}</option>`).join("")}
             </select>
           </div>
           <div class="field">
             <label>资源类型</label>
             <div class="segmented" id="kind-seg" style="width:100%">
-              <button type="button" data-kind="html" class="${state.kind === "html" ? "active" : ""}">互动课件</button>
+              <button type="button" data-kind="html" class="${state.kind === "html" ? "active" : ""}">课件</button>
               <button type="button" data-kind="game" class="${state.kind === "game" ? "active" : ""}">小游戏</button>
+              <button type="button" data-kind="pkg" class="${state.kind === "pkg" ? "active" : ""}">课件包</button>
               <button type="button" data-kind="link" class="${state.kind === "link" ? "active" : ""}">外链</button>
             </div>
           </div>
         </div>
 
         <div class="field">
-          <label>标签（用逗号分隔）</label>
-          <input class="input" name="tags" placeholder="例如：二次函数, 图像变换"
+          <label for="f-tags">标签（用逗号分隔）</label>
+          <input class="input" id="f-tags" name="tags" placeholder="例如：二次函数, 图像变换"
             value="${escapeHtml((editing?.tags || []).join(", "))}" />
         </div>
 
         <div class="field">
           <label>可见范围</label>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);cursor:pointer">
-              <input type="radio" name="visibility" value="public" ${editing?.visibility !== "class" ? "checked" : ""} style="accent-color:var(--brand)" /> 全校可见
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <label class="radio-pill">
+              <input type="radio" name="visibility" value="public" ${editing?.visibility !== "class" ? "checked" : ""} /> 全校可见
             </label>
-            <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);cursor:pointer">
-              <input type="radio" name="visibility" value="class" ${editing?.visibility === "class" ? "checked" : ""} style="accent-color:var(--brand)" /> 仅指定班级
+            <label class="radio-pill">
+              <input type="radio" name="visibility" value="class" ${editing?.visibility === "class" ? "checked" : ""} /> 仅指定班级
             </label>
-            <input class="input" name="className" placeholder="班级，例如 初二(3)班" style="max-width:200px;height:36px"
+            <input class="input" name="className" aria-label="班级名称" placeholder="班级，例如 初二(3)班" style="max-width:200px;height:36px"
               value="${escapeHtml(editing?.className || ctx.user.className || "")}" />
           </div>
         </div>
 
         <div class="field" id="content-field">
           <label>资源内容 *</label>
-          <div class="segmented" id="mode-seg" style="margin-bottom:12px">
-            <button type="button" data-mode="upload" class="active">上传 HTML</button>
-            <button type="button" data-mode="code">粘贴代码</button>
-          </div>
 
-          <div id="upload-pane">
-            <div class="upload-zone" id="drop-zone">
-              <div class="big">📄</div>
-              <p><b>点击选择</b> 或把 HTML 文件拖到这里</p>
-              <p style="font-size:11.5px">支持 .html / .htm，单个文件不超过 4MB</p>
-              <p id="file-name" style="color:var(--brand);font-size:12.5px;margin-top:8px">${state.fileName}</p>
+          <div id="single-pane">
+            <div class="segmented" id="mode-seg" style="margin-bottom:12px">
+              <button type="button" data-mode="upload" class="active">上传 HTML</button>
+              <button type="button" data-mode="code">粘贴代码</button>
             </div>
-            <input type="file" id="file-input" accept=".html,.htm,text/html" hidden />
+
+            <div id="upload-pane">
+              <div class="upload-zone" id="drop-zone" tabindex="0" role="button">
+                <div class="upz-ico">${icon("upload", 26)}</div>
+                <p><b>点击选择</b> 或把 HTML 文件拖到这里</p>
+                <p class="hint">支持 .html / .htm，单个文件不超过 4MB</p>
+                <p id="file-name" style="color:var(--brand);font-size:12.5px;margin-top:8px">${state.fileName}</p>
+              </div>
+              <input type="file" id="file-input" accept=".html,.htm,text/html" hidden />
+            </div>
+
+            <div id="code-pane" style="display:none">
+              <textarea class="textarea" id="code-input" spellcheck="false" aria-label="HTML 代码"
+                style="min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px"
+                placeholder="<!doctype html>&#10;<html>..."></textarea>
+            </div>
           </div>
 
-          <div id="code-pane" style="display:none">
-            <textarea class="textarea" id="code-input" spellcheck="false" style="min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px"
-              placeholder="<!doctype html>&#10;<html>..."></textarea>
+          <div id="pkg-pane" style="display:none">
+            <div class="pkg-drop" id="pkg-drop" tabindex="0" role="button" aria-label="上传 zip 课件包">
+              <input type="file" id="pkg-input" accept=".zip,application/zip,application/x-zip-compressed" hidden />
+
+              <div id="pkg-idle">
+                <div class="pkg-ico">${icon("folder", 30)}</div>
+                <p><b>把 .zip 拖进来</b> 或点击选择</p>
+                <p class="hint">把 index.html、CSS、JS、图片一起打包，学生打开就是完整项目</p>
+                <div class="pkg-chips">
+                  <span>压缩包 ≤ 24MB</span><span>≤ 120 个文件</span><span>自动解压校验</span>
+                </div>
+              </div>
+
+              <div id="pkg-loading" hidden>
+                <div class="pkg-spinner"></div>
+                <p style="margin:10px 0 0;font-size:13px;color:var(--ink-2)">正在解压并校验文件…</p>
+              </div>
+
+              <div id="pkg-ready" hidden></div>
+            </div>
+            <div id="pkg-msg" class="pkg-msg" hidden></div>
           </div>
 
           <div class="field" id="link-field" style="display:none;margin-top:12px">
-            <label>链接地址 *</label>
-            <input class="input" name="linkUrl" placeholder="https://" value="${escapeHtml(editing?.linkUrl || "")}" />
+            <label for="f-link">链接地址 *</label>
+            <input class="input" id="f-link" name="linkUrl" placeholder="https://" value="${escapeHtml(editing?.linkUrl || "")}" />
           </div>
         </div>
 
-        <div style="display:flex;gap:10px;margin-top:8px">
+        <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap">
           <button class="btn lg" type="submit" id="submit-btn">${editing ? "保存修改" : "发布资源"}</button>
           <button class="btn ghost lg" type="button" id="preview-btn">${icon("eye", 18)} 预览</button>
         </div>
@@ -126,7 +169,7 @@ export async function renderPublish(view, ctx, editId) {
           <h3 class="section-title" style="font-size:14px;margin-bottom:12px">封面配色</h3>
           <div style="display:flex;gap:10px;flex-wrap:wrap" id="cover-picker">
             ${COVER_LIST.map(
-              (c) => `<button type="button" class="cover-dot ${coverClass(c)}" data-cover="${c}"
+              (c) => `<button type="button" class="cover-dot ${coverClass(c)}" data-cover="${c}" aria-label="封面 ${c}"
                 style="width:40px;height:40px;border-radius:12px;border:2px solid ${state.cover === c ? "var(--ink)" : "transparent"};cursor:pointer"></button>`
             ).join("")}
           </div>
@@ -134,31 +177,45 @@ export async function renderPublish(view, ctx, editId) {
 
         <div class="card">
           <h3 class="section-title" style="font-size:14px;margin-bottom:10px">内容预览</h3>
-          <div style="border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0f1420">
-            <iframe id="preview" class="preview-frame" sandbox="allow-scripts"></iframe>
+          <div style="border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0f1420;position:relative">
+            <iframe id="preview" class="preview-frame" sandbox="allow-scripts" title="预览"></iframe>
+            <div id="preview-empty" class="preview-empty">
+              ${icon("eye", 26)}
+              <span>发布后在播放页查看效果</span>
+            </div>
           </div>
           <p class="hint">预览使用沙箱渲染，与真实播放效果一致</p>
         </div>
 
         <div class="card" style="background:var(--surface-2)">
-          <h3 class="section-title" style="font-size:14px;margin-bottom:8px">💡 上传小贴士</h3>
-          <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--ink-2);line-height:1.9">
-            <li>建议把 CSS、JS 都写在一个 HTML 文件里</li>
-            <li>不要引用需要登录的外部接口</li>
+          <h3 class="section-title" style="font-size:14px;margin-bottom:8px">${icon("sparkle", 16)} 上传小贴士</h3>
+          <ul class="tip-list">
+            <li>单文件课件把 CSS、JS 都写进 HTML 最省事</li>
+            <li>多文件项目请打包成 zip，根目录放 <code>index.html</code></li>
             <li>沙箱环境无法使用 Cookie / localStorage</li>
-            <li>单个文件压缩后需小于 2MB</li>
+            <li>单个文件压缩后需小于 2MB（D1 行限制）</li>
           </ul>
         </div>
       </div>
     </div>`;
 
-  const form = view.querySelector("#pub-form");
-  const dropZone = view.querySelector("#drop-zone");
-  const fileInput = view.querySelector("#file-input");
-  const codeInput = view.querySelector("#code-input");
-  const preview = view.querySelector("#preview");
-  const linkField = view.querySelector("#link-field");
-  const contentField = view.querySelector("#content-field");
+  const $ = (sel) => view.querySelector(sel);
+  const form = $("#pub-form");
+  const dropZone = $("#drop-zone");
+  const fileInput = $("#file-input");
+  const codeInput = $("#code-input");
+  const preview = $("#preview");
+  const previewEmpty = $("#preview-empty");
+  const linkField = $("#link-field");
+  const contentField = $("#content-field");
+  const singlePane = $("#single-pane");
+  const pkgPane = $("#pkg-pane");
+  const pkgDrop = $("#pkg-drop");
+  const pkgInput = $("#pkg-input");
+  const pkgIdle = $("#pkg-idle");
+  const pkgLoading = $("#pkg-loading");
+  const pkgReady = $("#pkg-ready");
+  const pkgMsg = $("#pkg-msg");
 
   function currentHtml() {
     return state.mode === "upload" ? state.html : codeInput.value;
@@ -166,7 +223,13 @@ export async function renderPublish(view, ctx, editId) {
 
   function updatePreview() {
     const html = currentHtml();
-    if (html) preview.srcdoc = html;
+    if (html && state.kind !== "pkg" && state.kind !== "link") {
+      preview.srcdoc = html;
+      previewEmpty.hidden = true;
+    } else {
+      preview.srcdoc = "";
+      previewEmpty.hidden = false;
+    }
   }
 
   function setKind(kind) {
@@ -174,6 +237,15 @@ export async function renderPublish(view, ctx, editId) {
     view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
     contentField.style.display = kind === "link" ? "none" : "";
     linkField.style.display = kind === "link" ? "" : "none";
+    singlePane.style.display = kind === "pkg" ? "none" : "";
+    pkgPane.style.display = kind === "pkg" && !editing ? "" : "none";
+    if (editing && kind === "pkg") {
+      pkgPane.style.display = "";
+      pkgIdle.innerHTML = `<div class="pkg-locked">${icon("shield", 26)}
+        <p><b>这是一个多文件课件包</b></p>
+        <p class="hint">已包含 ${editing.files?.length || 0} 个文件，无法在此替换内容；如需更新请重新发布</p></div>`;
+    }
+    updatePreview();
   }
 
   view.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => setKind(b.dataset.kind)));
@@ -183,8 +255,8 @@ export async function renderPublish(view, ctx, editId) {
     b.addEventListener("click", () => {
       state.mode = b.dataset.mode;
       view.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("active", x === b));
-      view.querySelector("#upload-pane").style.display = state.mode === "upload" ? "" : "none";
-      view.querySelector("#code-pane").style.display = state.mode === "code" ? "" : "none";
+      $("#upload-pane").style.display = state.mode === "upload" ? "" : "none";
+      $("#code-pane").style.display = state.mode === "code" ? "" : "none";
       updatePreview();
     })
   );
@@ -196,6 +268,7 @@ export async function renderPublish(view, ctx, editId) {
     })
   );
 
+  /* ---------- 单文件 HTML ---------- */
   function readFile(file) {
     if (!file) return;
     if (file.size > 4 * 1024 * 1024) return toast("文件超过 4MB，请精简后重试", "error");
@@ -203,7 +276,7 @@ export async function renderPublish(view, ctx, editId) {
     reader.onload = () => {
       state.html = String(reader.result || "");
       state.fileName = file.name + " · " + (file.size / 1024).toFixed(1) + " KB";
-      view.querySelector("#file-name").textContent = "✅ 已选择：" + state.fileName;
+      $("#file-name").textContent = "✅ 已选择：" + state.fileName;
       updatePreview();
       toast("文件已读入，可以预览了", "success");
     };
@@ -211,6 +284,12 @@ export async function renderPublish(view, ctx, editId) {
   }
 
   dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
   fileInput.addEventListener("change", (e) => readFile(e.target.files[0]));
   ["dragover", "dragenter"].forEach((ev) =>
     dropZone.addEventListener(ev, (e) => {
@@ -230,7 +309,128 @@ export async function renderPublish(view, ctx, editId) {
     codeInput._t = setTimeout(updatePreview, 500);
   });
 
+  /* ---------- 多文件课件包 ---------- */
+  const MAX_ZIP = 24 * 1024 * 1024;
+
+  function showMsg(text, type = "error") {
+    pkgMsg.hidden = false;
+    pkgMsg.className = "pkg-msg " + type;
+    pkgMsg.innerHTML = `${icon(type === "error" ? "close" : "check", 15)}<span>${escapeHtml(text)}</span>`;
+  }
+
+  function renderReady() {
+    const files = state.zipFiles || [];
+    const total = files.reduce((s, f) => s + f.size, 0);
+    state.zipEntry = pickEntry(files);
+    const rows = files
+      .map((f, i) => {
+        const isEntry = f.path === state.zipEntry;
+        const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : "";
+        const base = f.path.slice(dir.length);
+        return `<div class="pkg-row ${isEntry ? "entry" : ""}" style="--i:${Math.min(i, 24)}">
+          <span class="pi">${icon(FILE_ICON[fileKind(f.path)] || "file", 15)}</span>
+          <span class="pn"><span class="dir">${escapeHtml(dir)}</span>${escapeHtml(base)}</span>
+          ${isEntry ? '<span class="tag brand" style="height:19px">入口</span>' : ""}
+          <span class="sz">${formatSize(f.size)}</span>
+        </div>`;
+      })
+      .join("");
+
+    pkgReady.hidden = false;
+    pkgReady.innerHTML = `
+      <div class="pkg-head">
+        <div class="pkg-file">
+          <span class="pkg-file-ico">${icon("folder", 18)}</span>
+          <div style="min-width:0">
+            <div class="pkg-name">${escapeHtml(state.zipFile.name)}</div>
+            <div class="pkg-sub">${files.length} 个文件 · 解压后 ${formatSize(total)}</div>
+          </div>
+        </div>
+        <button type="button" class="btn text sm" id="pkg-reset">${icon("refresh", 15)} 换一个</button>
+      </div>
+      <div class="pkg-tree">${rows}</div>
+      ${
+        state.zipEntry
+          ? `<div class="pkg-entry-note">${icon("check", 14)} 入口页面：<code>${escapeHtml(state.zipEntry)}</code></div>`
+          : `<div class="pkg-entry-note err">${icon("close", 14)} 没找到入口页面，请在压缩包根目录放一个 <code>index.html</code></div>`
+      }`;
+    pkgIdle.hidden = true;
+    pkgLoading.hidden = true;
+    pkgDrop.classList.add("ready");
+    $("#pkg-reset")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      resetPkg();
+    });
+    if (!state.zipEntry) showMsg("压缩包里找不到 index.html，发布后无法播放", "error");
+    else if (files.length > 60) showMsg("文件较多，首次加载可能需要几秒", "ok");
+    else pkgMsg.hidden = true;
+  }
+
+  function resetPkg() {
+    state.zipFile = null;
+    state.zipFiles = null;
+    state.zipEntry = null;
+    pkgReady.hidden = true;
+    pkgReady.innerHTML = "";
+    pkgLoading.hidden = true;
+    pkgDrop.classList.remove("ready");
+    pkgIdle.hidden = false;
+    pkgMsg.hidden = true;
+    pkgInput.value = "";
+  }
+
+  async function readZip(file) {
+    if (!file) return;
+    if (!/\.zip$/i.test(file.name)) return showMsg("请选择 .zip 格式的压缩包");
+    if (file.size > MAX_ZIP) return showMsg(`压缩包超过 ${MAX_ZIP / 1048576}MB，请精简后再试`);
+    state.zipFile = file;
+    pkgIdle.hidden = true;
+    pkgReady.hidden = true;
+    pkgLoading.hidden = false;
+    pkgMsg.hidden = true;
+    try {
+      const files = await unzip(await file.arrayBuffer(), { maxFiles: 120, maxTotal: 20 * 1024 * 1024, maxFile: 4 * 1024 * 1024 });
+      state.zipFiles = files;
+      renderReady();
+    } catch (err) {
+      resetPkg();
+      showMsg(err.message || "压缩包解析失败");
+    } finally {
+      pkgLoading.hidden = true;
+    }
+  }
+
+  pkgDrop.addEventListener("click", (e) => {
+    if (e.target.closest("#pkg-reset")) return;
+    pkgInput.click();
+  });
+  pkgDrop.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      pkgInput.click();
+    }
+  });
+  pkgInput.addEventListener("change", (e) => readZip(e.target.files[0]));
+  ["dragover", "dragenter"].forEach((ev) =>
+    pkgDrop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      pkgDrop.classList.add("drag");
+    })
+  );
+  ["dragleave", "drop"].forEach((ev) =>
+    pkgDrop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      pkgDrop.classList.remove("drag");
+    })
+  );
+  pkgDrop.addEventListener("drop", (e) => readZip(e.dataTransfer.files[0]));
+
+  /* ---------- 预览 / 提交 ---------- */
   view.querySelector("#preview-btn").addEventListener("click", () => {
+    if (state.kind === "pkg") {
+      if (!state.zipFile) return toast("先选择一个 zip 课件包", "error");
+      return toast("课件包在发布后即可在线预览", "info");
+    }
     if (!currentHtml()) return toast("还没有内容可以预览", "error");
     const win = window.open("about:blank", "_blank");
     win.document.write(currentHtml());
@@ -251,21 +451,39 @@ export async function renderPublish(view, ctx, editId) {
       kind: state.kind,
       linkUrl: data.get("linkUrl") || "",
     };
-    if (state.kind !== "link") {
+
+    const btn = $("#submit-btn");
+    const restore = () => {
+      btn.disabled = false;
+      btn.textContent = editing ? "保存修改" : "发布资源";
+    };
+
+    if (state.kind === "pkg" && !editing) {
+      if (!state.zipFile) return toast("请上传一个 zip 课件包", "error");
+      if (!state.zipEntry) return toast("压缩包里缺少入口 index.html", "error");
+    }
+    if (state.kind !== "link" && state.kind !== "pkg") {
       const html = currentHtml();
       if (!html || !html.trim()) return toast("请上传 HTML 文件或粘贴代码", "error");
       payload.html = html;
     }
 
-    const btn = view.querySelector("#submit-btn");
     btn.disabled = true;
-    btn.textContent = "正在保存…";
+    btn.textContent = state.kind === "pkg" && !editing ? "正在上传并解析…" : "正在保存…";
     try {
       if (editing) {
         delete payload.html;
+        delete payload.linkUrl;
         await resources.update(editing.id, payload);
         toast("修改已保存", "success");
         location.hash = "#/r/" + editing.id;
+      } else if (state.kind === "pkg") {
+        const fd = new FormData();
+        Object.entries(payload).forEach(([k, v]) => v != null && fd.append(k, v));
+        fd.append("file", state.zipFile, state.zipFile.name);
+        const res = await resources.createPackage(fd);
+        toast(`发布成功，已保存 ${res.files} 个文件`, "success");
+        location.hash = "#/r/" + res.id;
       } else {
         const res = await resources.create(payload);
         toast("发布成功！", "success");
@@ -273,8 +491,7 @@ export async function renderPublish(view, ctx, editId) {
       }
     } catch (err) {
       toast(err.message, "error");
-      btn.disabled = false;
-      btn.textContent = editing ? "保存修改" : "发布资源";
+      restore();
     }
   });
 }

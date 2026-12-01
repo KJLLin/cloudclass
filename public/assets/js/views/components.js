@@ -11,7 +11,7 @@ export function resourceCard(item) {
   return `
   <article class="res-card" data-res="${escapeHtml(item.id)}" tabindex="0">
     <div class="res-cover ${coverClass(item.cover)}">
-      <span class="glyph">${item.kind === "game" ? "🎮" : glyph}</span>
+      <span class="glyph">${item.kind === "game" ? "🎮" : item.kind === "pkg" ? "📦" : glyph}</span>
       <span class="res-kind">${KIND_ICONS[item.kind] || ""} ${kindLabel}</span>
       ${item.featured ? `<span class="res-featured">${icon("star", 12)} 精选</span>` : ""}
     </div>
@@ -23,6 +23,7 @@ export function resourceCard(item) {
         <span class="dot"></span>
         <span class="cat">${CATEGORY_LABELS[item.category] || "综合"}</span>
         <span class="right">
+          ${item.fileCount ? `<span>${icon("folder", 13)} ${item.fileCount}</span>` : ""}
           <span>${icon("eye", 14)} ${item.views ?? 0}</span>
           <span>${icon("heart", 14)} ${item.likes ?? 0}</span>
         </span>

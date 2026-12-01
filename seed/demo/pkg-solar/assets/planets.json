@@ -1,0 +1,10 @@
+[
+  {"key":"mercury","name":"水星","dist":"0.39 AU","year":"88 天","size":"4,879 km","moons":"0","color":"#b9b3ab","radius":2.6,"orbit":58,"speed":4.15,"note":"离太阳最近，昼夜温差超过 600℃。"},
+  {"key":"venus","name":"金星","dist":"0.72 AU","year":"225 天","size":"12,104 km","moons":"0","color":"#e8c07a","radius":4.2,"orbit":82,"speed":1.62,"note":"浓密的二氧化碳大气造成剧烈温室效应，地表约 465℃。"},
+  {"key":"earth","name":"地球","dist":"1.00 AU","year":"365 天","size":"12,742 km","moons":"1","color":"#5aa9e6","radius":4.4,"orbit":110,"speed":1.0,"note":"目前已知唯一存在生命的星球，71% 表面被海水覆盖。"},
+  {"key":"mars","name":"火星","dist":"1.52 AU","year":"687 天","size":"6,779 km","moons":"2","color":"#d1603d","radius":3.4,"orbit":140,"speed":0.53,"note":"拥有太阳系最高的火山奥林帕斯山，高约 22 km。"},
+  {"key":"jupiter","name":"木星","dist":"5.20 AU","year":"11.9 年","size":"139,820 km","moons":"95","color":"#d8b98a","radius":10,"orbit":196,"speed":0.084,"note":"质量是其余行星总和的 2.5 倍，大红斑是持续数百年的风暴。"},
+  {"key":"saturn","name":"土星","dist":"9.58 AU","year":"29.5 年","size":"116,460 km","moons":"146","color":"#e3cf9a","radius":8.6,"orbit":252,"speed":0.034,"note":"光环主要由冰粒与岩屑构成，厚度却只有几十米。"},
+  {"key":"uranus","name":"天王星","dist":"19.2 AU","year":"84 年","size":"50,724 km","moons":"28","color":"#9fe0e6","radius":6.2,"orbit":300,"speed":0.012,"note":"自转轴几乎躺倒，四季变化极端。"},
+  {"key":"neptune","name":"海王星","dist":"30.1 AU","year":"165 年","size":"49,244 km","moons":"16","color":"#5b7ff0","radius":6,"orbit":340,"speed":0.006,"note":"风速可达 2,100 km/h，是太阳系风暴最猛烈的行星。"}
+]

@@ -1,5 +1,5 @@
-import { readFile, writeFile, readdir } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { readFile, writeFile, readdir, stat } from "node:fs/promises";
+import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,6 +57,38 @@ const META = {
   },
 };
 
+const PKG_META = {
+  "pkg-solar": {
+    title: "太阳系轨道模拟",
+    summary: "多文件课件示例：点击行星查看数据，可暂停与变速。由 HTML + CSS + JS + JSON 四个文件组成。",
+    kind: "pkg",
+    category: "physics",
+    cover: "blue",
+    tags: ["太阳系", "天体运动", "多文件"],
+  },
+};
+
+async function walk(dir, base = dir) {
+  const out = [];
+  for (const entry of await readdir(dir)) {
+    const full = join(dir, entry);
+    const st = await stat(full);
+    if (st.isDirectory()) out.push(...(await walk(full, base)));
+    else out.push(relative(base, full).split(sep).join("/"));
+  }
+  return out.sort((a, b) => a.localeCompare(b));
+}
+
+const packages = [];
+for (const dir of (await readdir(demoDir)).filter((f) => f.startsWith("pkg-")).sort()) {
+  const pkgDir = join(demoDir, dir);
+  const meta = PKG_META[dir] || { title: dir, summary: "", kind: "pkg", category: "other", cover: "blue", tags: [] };
+  const paths = await walk(pkgDir);
+  const pkgFiles = [];
+  for (const p of paths) pkgFiles.push({ path: p, text: await readFile(join(pkgDir, p), "utf8") });
+  packages.push({ ...meta, files: pkgFiles });
+}
+
 const files = (await readdir(demoDir)).filter((f) => f.endsWith(".html")).sort();
 const items = [];
 for (const file of files) {
@@ -69,5 +101,11 @@ const banner = `// 本文件由 scripts/build-demo.mjs 自动生成，请勿手�
 // 源文件位于 seed/demo/*.html，新增示例资源后执行 npm run build:demo 重新生成。
 `;
 
-await writeFile(outFile, banner + "export const DEMO_RESOURCES = " + JSON.stringify(items, null, 2) + ";\n", "utf8");
-console.log(`✅ 已打包 ${items.length} 个示例资源 -> src/seed/demo-data.js`);
+await writeFile(
+  outFile,
+  banner +
+    "export const DEMO_RESOURCES = " + JSON.stringify(items, null, 2) + ";\n\n" +
+    "export const DEMO_PACKAGES = " + JSON.stringify(packages, null, 2) + ";\n",
+  "utf8"
+);
+console.log(`✅ 已打包 ${items.length} 个单文件资源、${packages.length} 个课件包 -> src/seed/demo-data.js`);

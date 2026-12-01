@@ -163,6 +163,27 @@ export default {
       return res.serveFile(env, user, fileMatch[1]);
     }
 
+    // 课件包：/pkg/:id/相对路径
+    const pkgMatch = url.pathname.match(/^\/pkg\/([A-Za-z0-9_-]+)(\/.*)?$/);
+    if (pkgMatch) {
+      const rest = pkgMatch[2];
+      if (rest === undefined) {
+        return Response.redirect(url.origin + url.pathname + "/" + url.search, 301);
+      }
+      let user = null;
+      try {
+        user = await currentUser(env, request);
+      } catch {
+        user = null;
+      }
+      const resp = await res.servePackage(env, user, pkgMatch[1], rest.replace(/^\//, ""));
+      const headers = new Headers(resp.headers);
+      for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+        if (k !== "x-frame-options") headers.set(k, v);
+      }
+      return new Response(resp.body, { status: resp.status, headers });
+    }
+
     const asset = await env.ASSETS.fetch(request);
     if ((asset.headers.get("content-type") || "").includes("text/html")) {
       const headers = new Headers(asset.headers);

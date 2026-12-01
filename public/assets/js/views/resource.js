@@ -4,6 +4,49 @@ import {
   CATEGORY_LABELS, KIND_LABELS, coverClass,
 } from "../ui.js";
 
+const FILE_TYPES = {
+  html: ["HTML", "t-html"],
+  css: ["CSS", "t-css"],
+  js: ["JS", "t-js"],
+  mjs: ["JS", "t-js"],
+  json: ["JSON", "t-json"],
+  png: ["IMG", "t-img"],
+  jpg: ["IMG", "t-img"],
+  jpeg: ["IMG", "t-img"],
+  gif: ["IMG", "t-img"],
+  svg: ["SVG", "t-img"],
+  webp: ["IMG", "t-img"],
+  md: ["MD", "t-txt"],
+  txt: ["TXT", "t-txt"],
+  woff2: ["FONT", "t-font"],
+  woff: ["FONT", "t-font"],
+  mp3: ["AUDIO", "t-media"],
+  wav: ["AUDIO", "t-media"],
+  mp4: ["VIDEO", "t-media"],
+};
+
+function extOf(path) {
+  const m = /\.([a-z0-9]+)$/i.exec(path || "");
+  return m ? m[1].toLowerCase() : "";
+}
+function encodePath(path) {
+  return (path || "").split("/").map(encodeURIComponent).join("/");
+}
+
+function fileTypeLabel(path) {
+  return (FILE_TYPES[extOf(path)] || ["FILE"])[0];
+}
+function fileTypeClass(path) {
+  return (FILE_TYPES[extOf(path)] || ["", "t-txt"])[1];
+}
+
+function fmtSize(n) {
+  if (!n) return "—";
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+
 export async function renderResource(view, ctx, id) {
   view.innerHTML = `<div class="skeleton" style="height:420px;border-radius:28px"></div>`;
 
@@ -23,6 +66,17 @@ export async function renderResource(view, ctx, id) {
     .list({ category: r.category, size: 4, sort: "popular" })
     .catch(() => ({ items: [] }));
 
+  const frameInner = (src, extra = "") =>
+    `<div class="frame-wrap">
+       <div class="frame-skeleton" aria-hidden="true">
+         <div class="fs-ring"></div>
+         <span>正在加载${KIND_LABELS[r.kind] || "课件"}…</span>
+       </div>
+       <iframe src="${src}" title="${escapeHtml(r.title)}"
+         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
+         loading="lazy" referrerpolicy="no-referrer"${extra}></iframe>
+     </div>`;
+
   const player =
     r.kind === "link"
       ? `<div style="padding:56px 24px;text-align:center">
@@ -31,9 +85,7 @@ export async function renderResource(view, ctx, id) {
            <p style="color:var(--ink-3);font-size:13px;margin:0 0 18px">${escapeHtml(r.linkUrl)}</p>
            <a class="btn" href="${escapeHtml(r.linkUrl)}" target="_blank" rel="noopener">在新窗口打开 ${icon("link", 16)}</a>
          </div>`
-      : `<iframe src="/files/${r.id}" title="${escapeHtml(r.title)}"
-            sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
-            loading="lazy" referrerpolicy="no-referrer"></iframe>`;
+      : frameInner(r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`);
 
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
@@ -50,6 +102,7 @@ export async function renderResource(view, ctx, id) {
           <p>${escapeHtml(r.summary || "这个资源还没有简介")}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <span class="tag brand">${CATEGORY_LABELS[r.category] || "综合"}</span>
+            ${r.kind === "pkg" ? `<span class="tag green">${icon("folder", 12)} ${r.files?.length || 0} 个文件</span>` : ""}
             ${(r.tags || []).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
             ${r.visibility === "class" ? `<span class="tag amber">仅 ${escapeHtml(r.className || "本班")} 可见</span>` : ""}
             <span style="font-size:12px;color:var(--ink-3);margin-left:4px">由 ${escapeHtml(r.author)} 发布于 ${timeAgo(r.createdAt)}</span>
@@ -75,9 +128,10 @@ export async function renderResource(view, ctx, id) {
             ${ctx.user.role !== "student" ? `<button class="btn outline" id="assign-btn">${icon("tasks", 17)} 作为任务发布</button>` : ""}
             ${canEdit ? `<button class="btn ghost" id="edit-btn">${icon("edit", 17)} 编辑</button>
             <button class="btn ghost" id="del-btn" style="color:var(--red)">${icon("trash", 17)} 删除</button>` : ""}
-            <span class="spacer" style="flex:1"></span>
-            <button class="btn ghost" id="copy-link">${icon("link", 17)} 复制链接</button>
-            <a class="btn ghost" href="/files/${r.id}" target="_blank" rel="noopener">${icon("play", 17)} 新窗口</a>
+            <div class="act-group">
+              <button class="btn ghost" id="copy-link">${icon("link", 17)} 复制链接</button>
+              <a class="btn ghost" href="${r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`}" target="_blank" rel="noopener">${icon("play", 17)} 新窗口</a>
+            </div>
           </div>
         </div>
 
@@ -108,9 +162,34 @@ export async function renderResource(view, ctx, id) {
             <div class="meta-row"><span class="k">所属学科</span><span class="v">${CATEGORY_LABELS[r.category] || "综合"}</span></div>
             <div class="meta-row"><span class="k">观看次数</span><span class="v">${r.views}</span></div>
             <div class="meta-row"><span class="k">点赞数</span><span class="v">${r.likes}</span></div>
-            ${r.size ? `<div class="meta-row"><span class="k">文件大小</span><span class="v">${(r.size / 1024).toFixed(1)} KB</span></div>` : ""}
+            ${r.kind === "pkg" ? `<div class="meta-row"><span class="k">文件数量</span><span class="v">${r.files?.length || 0}</span></div>` : ""}
+            ${r.size ? `<div class="meta-row"><span class="k">${r.kind === "pkg" ? "解压后大小" : "文件大小"}</span><span class="v">${fmtSize(r.size)}</span></div>` : ""}
           </div>
         </div>
+
+        ${
+          r.kind === "pkg" && r.files?.length
+            ? `<div class="card">
+                <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("folder", 17)} 包含文件</h2>
+                <div class="pkg-tree compact">
+                  ${r.files
+                    .slice()
+                    .sort((a, b) => (b.path === r.entry) - (a.path === r.entry))
+                    .slice(0, 40)
+                    .map(
+                      (f) => `<a class="pkg-row ${f.path === r.entry ? "entry" : ""}" href="/pkg/${r.id}/${encodePath(f.path)}" target="_blank" rel="noopener" title="新窗口打开 ${escapeHtml(f.path)}">
+                        <span class="ftype ${fileTypeClass(f.path)}">${fileTypeLabel(f.path)}</span>
+                        <span class="pn">${escapeHtml(f.path)}</span>
+                        ${f.path === r.entry ? '<span class="tag brand" style="height:18px">入口</span>' : ""}
+                        <span class="sz">${fmtSize(f.size)}</span>
+                      </a>`
+                    )
+                    .join("")}
+                  ${r.files.length > 40 ? `<div class="pkg-row"><span class="pn" style="color:var(--ink-3)">还有 ${r.files.length - 40} 个文件…</span></div>` : ""}
+                </div>
+              </div>`
+            : ""
+        }
 
         ${
           related.items.filter((x) => x.id !== r.id).length
@@ -142,6 +221,19 @@ export async function renderResource(view, ctx, id) {
       resources.progress(r.id, 30).catch(() => {});
     }, 30000);
     window.addEventListener("hashchange", () => clearInterval(tick), { once: true });
+  }
+
+  const frameEl = view.querySelector(".frame-wrap iframe");
+  if (frameEl) {
+    const wrap = frameEl.closest(".frame-wrap");
+    let settled = false;
+    const reveal = () => {
+      if (settled) return;
+      settled = true;
+      setTimeout(() => wrap.classList.add("loaded"), 220);
+    };
+    frameEl.addEventListener("load", reveal);
+    setTimeout(reveal, 9000); // 兜底：网络慢也要让用户看到内容
   }
 
   const fsBtn = view.querySelector("#fullscreen");

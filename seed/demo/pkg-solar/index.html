@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>太阳系轨道模拟</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <canvas id="sky"></canvas>
+
+  <header class="bar">
+    <div class="brand">
+      <span class="dot"></span>
+      <b>太阳系轨道模拟</b>
+      <span class="sub">拖动画布观察 · 点击行星查看数据</span>
+    </div>
+    <div class="ctrl">
+      <button id="toggle" class="pill">暂停</button>
+      <button id="speed" class="pill">1×</button>
+    </div>
+  </header>
+
+  <aside class="panel" id="panel">
+    <h2 id="p-name">太阳</h2>
+    <dl>
+      <div><dt>距日距离</dt><dd id="p-dist">—</dd></div>
+      <div><dt>公转周期</dt><dd id="p-year">—</dd></div>
+      <div><dt>直径</dt><dd id="p-size">—</dd></div>
+      <div><dt>卫星数量</dt><dd id="p-moons">—</dd></div>
+    </dl>
+    <p id="p-note">太阳是太阳系唯一的恒星，占系统总质量的 99.86%。</p>
+  </aside>
+
+  <footer class="hint">提示：行星大小与距离经过压缩，仅为示意</footer>
+
+  <script type="module" src="assets/app.js"></script>
+</body>
+</html>

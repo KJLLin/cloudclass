@@ -1,5 +1,6 @@
 import { hashPassword, gzipBuffer, uid } from "../lib/crypto.js";
-import { DEMO_RESOURCES } from "./demo-data.js";
+import { mimeOf } from "../lib/zip.js";
+import { DEMO_RESOURCES, DEMO_PACKAGES } from "./demo-data.js";
 
 const CLASS = "初二(3)班";
 
@@ -75,6 +76,45 @@ export async function seedDemoData(env, adminId) {
     resourceIds.push(id);
     byTitle[item.title] = id;
     i++;
+  }
+
+  // 多文件课件包
+  for (const pkg of DEMO_PACKAGES) {
+    const id = uid("r_");
+    const created = iso(-60 * 24 * 2);
+    let total = 0;
+    const rows = [];
+    for (const f of pkg.files) {
+      const raw = new TextEncoder().encode(f.text);
+      total += raw.byteLength;
+      rows.push({
+        path: f.path,
+        type: mimeOf(f.path),
+        size: raw.byteLength,
+        gz: await gzipBuffer(raw),
+      });
+    }
+    await env.DB.prepare(
+      `INSERT INTO resources (id, title, summary, kind, category, tags, cover, content, size, author_id,
+        visibility, class_name, status, views, likes, featured, created_at, updated_at)
+       VALUES (?, ?, ?, 'pkg', ?, ?, ?, NULL, ?, ?, 'public', '', 'published', ?, ?, 0, ?, ?)`
+    )
+      .bind(
+        id, pkg.title, pkg.summary, pkg.category, pkg.tags.join(","), pkg.cover,
+        total, teacherId,
+        40 + Math.floor(Math.random() * 200), Math.floor(Math.random() * 20),
+        created, created
+      )
+      .run();
+    for (const r of rows) {
+      await env.DB.prepare(
+        `INSERT INTO resource_files (id, resource_id, path, content_type, size, data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(uid("f_"), id, r.path, r.type, r.size, r.gz, created)
+        .run();
+    }
+    byTitle[pkg.title] = id;
   }
 
   // 公告
