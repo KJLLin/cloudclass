@@ -170,7 +170,7 @@ export async function renderPublish(view, ctx, editId) {
           <div style="display:flex;gap:10px;flex-wrap:wrap" id="cover-picker">
             ${COVER_LIST.map(
               (c) => `<button type="button" class="cover-dot ${coverClass(c)}" data-cover="${c}" aria-label="封面 ${c}"
-                style="width:40px;height:40px;border-radius:12px;border:2px solid ${state.cover === c ? "var(--ink)" : "transparent"};cursor:pointer"></button>`
+                aria-pressed="${state.cover === c}"></button>`
             ).join("")}
           </div>
         </div>
@@ -264,7 +264,7 @@ export async function renderPublish(view, ctx, editId) {
   view.querySelectorAll("[data-cover]").forEach((b) =>
     b.addEventListener("click", () => {
       state.cover = b.dataset.cover;
-      view.querySelectorAll("[data-cover]").forEach((x) => (x.style.borderColor = x === b ? "var(--ink)" : "transparent"));
+      view.querySelectorAll("[data-cover]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     })
   );
 

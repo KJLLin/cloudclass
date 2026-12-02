@@ -100,7 +100,7 @@ function renderShell() {
         <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
         <button class="rail-item" data-goto="#/library?sort=popular">${icon("trophy", 21)}<span>热门榜</span></button>
         <div class="rail-foot">
-          CloudClass v1.0<br />Powered by Cloudflare Workers
+          云课堂 v1.0<br />Powered by Cloudflare Workers
         </div>
       </aside>
       <main class="main">
@@ -225,26 +225,36 @@ function routeBar() {
   }
   return bar;
 }
+/* 只动 transform: scaleX，避免逐帧重排 */
+function setBar(p) {
+  routeBar().style.transform = `scaleX(${p})`;
+}
 function startBar() {
   const bar = routeBar();
   bar.classList.add("on");
-  bar.style.width = "16%";
+  setBar(0.16);
   clearTimeout(barTimer);
-  barTimer = setTimeout(() => (bar.style.width = "64%"), 240);
+  barTimer = setTimeout(() => setBar(0.62), 220);
 }
 function endBar() {
   const bar = routeBar();
   clearTimeout(barTimer);
-  bar.style.width = "100%";
+  setBar(1);
   setTimeout(() => {
     bar.classList.remove("on");
-    setTimeout(() => (bar.style.width = "0%"), 280);
-  }, 200);
+    // 淡出后再归零，归零发生在不可见状态
+    setTimeout(() => setBar(0), 260);
+  }, 170);
 }
 
 async function route() {
   if (!state.user) return;
-  const { path, params } = currentRoute();
+  let { path, params } = currentRoute();
+  // 已登录却停在登录页 / 根路径的 #/login：静默回首页
+  if (path === "/login" || path === "/auth") {
+    history.replaceState(null, "", "#/");
+    path = "/";
+  }
   const view = document.getElementById("view");
   if (!view) return;
   setActiveNav(path);
@@ -330,7 +340,10 @@ async function boot() {
       onLogin: (user) => {
         state.user = user;
         renderShell();
-        if (!location.hash || location.hash === "#") history.replaceState(null, "", "#/");
+        // 从 #/login 登录成功后必须回到首页，否则会落在未注册的路由上
+        if (!location.hash || location.hash === "#" || location.hash.startsWith("#/login")) {
+          history.replaceState(null, "", "#/");
+        }
         route();
       },
     });

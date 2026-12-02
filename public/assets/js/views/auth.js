@@ -48,8 +48,11 @@ export function renderAuth(app, { settings, onLogin }) {
             <input class="input" name="className" placeholder="例如 初二(3)班" maxlength="30" />
           </div>
           <div class="field">
-            <label>密码</label>
-            <input class="input" name="password" type="password" placeholder="输入密码" autocomplete="current-password" required />
+            <label for="auth-pwd">密码</label>
+            <div class="pwd-wrap">
+              <input class="input" id="auth-pwd" name="password" type="password" placeholder="输入密码" autocomplete="current-password" required />
+              <button type="button" class="pwd-toggle" id="pwd-toggle" aria-label="显示密码" aria-pressed="false">${icon("eye", 18)}</button>
+            </div>
           </div>
           <div class="field" data-only="register" style="display:none">
             <label>教师邀请码（选填）</label>
@@ -80,6 +83,17 @@ export function renderAuth(app, { settings, onLogin }) {
   }
 
   app.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+  const pwd = app.querySelector("#auth-pwd");
+  const pwdBtn = app.querySelector("#pwd-toggle");
+  pwdBtn?.addEventListener("click", () => {
+    const show = pwd.type === "password";
+    pwd.type = show ? "text" : "password";
+    pwdBtn.setAttribute("aria-pressed", String(show));
+    pwdBtn.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+    pwdBtn.classList.toggle("off", !show);
+    pwd.focus({ preventScroll: true });
+  });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -105,16 +105,30 @@ export function avatarHtml(name, { size = 34, cls = "" } = {}) {
 
 export function toast(message, type = "info") {
   const root = document.getElementById("toast-root");
+  if (!root) return;
+  const text = String(message ?? "");
+  // 连点同一个操作不堆叠重复提示
+  const last = root.lastElementChild;
+  if (last && last.dataset.text === text && !last.classList.contains("leaving")) {
+    clearTimeout(last._timer);
+    last._timer = setTimeout(() => dismissToast(last), 2400);
+    return;
+  }
   const node = document.createElement("div");
   node.className = "toast " + type;
-  node.textContent = message;
+  node.dataset.text = text;
+  node.textContent = text;
   root.appendChild(node);
-  setTimeout(() => {
-    node.style.transition = "opacity .25s, transform .25s";
-    node.style.opacity = "0";
-    node.style.transform = "translateY(8px)";
-    setTimeout(() => node.remove(), 260);
-  }, 2600);
+  while (root.children.length > 3) dismissToast(root.firstElementChild, true);
+  requestAnimationFrame(() => node.classList.add("in"));
+  node._timer = setTimeout(() => dismissToast(node), 2600);
+}
+
+function dismissToast(node, immediate = false) {
+  if (!node || node.classList.contains("leaving")) return;
+  clearTimeout(node._timer);
+  node.classList.add("leaving");
+  setTimeout(() => node.remove(), immediate ? 0 : 200);
 }
 
 export function confirmDialog({ title = "确认操作", message = "", okText = "确定", danger = false } = {}) {
@@ -122,7 +136,10 @@ export function confirmDialog({ title = "确认操作", message = "", okText = "
     const dlg = document.createElement("dialog");
     dlg.className = "modal";
     dlg.innerHTML = `<div class="modal-inner">
-      <div class="modal-head"><h3>${escapeHtml(title)}</h3><span class="spacer"></span></div>
+      <div class="modal-head">
+        <h3>${escapeHtml(title)}</h3><span class="spacer"></span>
+        <button class="icon-btn modal-x" data-act="cancel" aria-label="关闭">${icon("close", 18)}</button>
+      </div>
       <p style="color:var(--ink-2);font-size:13.5px;margin:0">${escapeHtml(message)}</p>
       <div class="modal-foot">
         <button class="btn ghost" data-act="cancel">取消</button>
@@ -136,7 +153,7 @@ export function confirmDialog({ title = "确认操作", message = "", okText = "
       if (act === "ok") { dlg.close(); resolve(true); }
       if (act === "cancel") { dlg.close(); resolve(false); }
     });
-    dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 50); resolve(false); });
+    dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 240); resolve(false); });
     requestAnimationFrame(() => activateRipples(dlg));
   });
 }
@@ -157,7 +174,10 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
       })
       .join("");
     dlg.innerHTML = `<div class="modal-inner">
-      <div class="modal-head"><h3>${escapeHtml(title)}</h3></div>
+      <div class="modal-head">
+        <h3>${escapeHtml(title)}</h3><span class="spacer"></span>
+        <button class="icon-btn modal-x" data-act="cancel" aria-label="关闭">${icon("close", 18)}</button>
+      </div>
       <form method="dialog" id="dlg-form">${body}
         <div class="modal-foot">
           <button type="button" class="btn ghost" data-act="cancel">取消</button>
@@ -167,7 +187,7 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
     </div>`;
     document.body.appendChild(dlg);
     dlg.showModal();
-    dlg.querySelector("[data-act=cancel]").addEventListener("click", () => dlg.close());
+    dlg.querySelectorAll("[data-act=cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
     dlg.querySelector("#dlg-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const data = {};
@@ -175,7 +195,7 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
       dlg.close();
       resolve(data);
     });
-    dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 50); resolve(null); });
+    dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 240); resolve(null); });
   });
 }
 
