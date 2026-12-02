@@ -80,6 +80,13 @@ button, [role="button"], .chip, .segmented button, .auth-tabs button, .bottom-na
 /* iOS 会为 16px 以下的输入框放大整页，改字号而不是禁缩放 */
 @media (pointer: coarse) {
   .input, .textarea, select, .search input { font-size: 16px; }
+  /* 触摸目标不小于 44px，减少误触 */
+  .icon-btn { width: 44px; height: 44px; }
+  .chip { height: 40px; padding: 0 18px; }
+  .segmented button { height: 40px; }
+  .btn.sm { height: 40px; }
+  .rail-item { min-height: 48px; }
+  .lb-row { min-height: 56px; }
 }
 
 body {
@@ -509,6 +516,9 @@ img { max-width: 100%; display: block; }
 :root[data-theme="dark"] .ftype.t-media { background: #3a1025; color: #ff8bcb; }
 
 @media (max-width: 560px) {
+  /* 两列卡片太窄：作者名让位给学科标签 */
+  .res-meta .cat, .res-meta .dot { display: none; }
+  .res-meta .author { flex: 1 1 auto; }
   .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; max-width: none; }
   .hero h1 { font-size: 26px; }
   .hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1126,6 +1136,12 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 @media (max-width: 380px) {
   .stats { grid-template-columns: 1fr; }
   .stat-card { padding: 12px 14px; }
+}
+
+@media (max-width: 430px) {
+  /* 极窄卡片：作者独占一行，计数换行右对齐 */
+  .res-meta { flex-wrap: wrap; row-gap: 6px; }
+  .res-meta .right { width: 100%; justify-content: flex-end; gap: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
