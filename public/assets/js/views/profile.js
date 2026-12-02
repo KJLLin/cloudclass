@@ -1,5 +1,5 @@
 import { social, auth } from "../api.js";
-import { escapeHtml, icon, toast, timeAgo, avatarHtml, roleLabel, coverClass, emptyState } from "../ui.js";
+import { escapeHtml, icon, toast, timeAgo, avatarHtml, roleLabel, coverClass, emptyState, BADGE_ICONS, KIND_ICONS } from "../ui.js";
 
 export async function renderProfile(view, ctx) {
   view.innerHTML = `<div class="skeleton" style="height:220px;border-radius:24px"></div>`;
@@ -14,6 +14,11 @@ export async function renderProfile(view, ctx) {
     days.push({ day: d, seconds: heatMap.get(d) || 0 });
   }
   const maxSec = Math.max(1, ...days.map((d) => d.seconds));
+  const totalMin = Math.round(days.reduce((sum, d) => sum + d.seconds, 0) / 60);
+  let runDays = 0, bestRun = 0;
+  for (const d of days) {
+    if (d.seconds > 0) { runDays += 1; bestRun = Math.max(bestRun, runDays); } else runDays = 0;
+  }
 
   view.innerHTML = `
     <div class="card" style="padding:26px">
@@ -21,8 +26,8 @@ export async function renderProfile(view, ctx) {
         ${avatarHtml(user.displayName, { size: 76, cls: "avatar-xl" })}
         <div style="flex:1;min-width:200px">
           <h1 style="margin:0;font-size:24px;letter-spacing:-.4px">${escapeHtml(user.displayName)}</h1>
-          <div style="color:var(--ink-3);font-size:13px;margin-top:4px">
-            ${roleLabel(user.role)} · ${escapeHtml(user.className || "未设置班级")} · 加入于 ${timeAgo(user.createdAt)}
+          <div class="head-meta">
+            <span>${roleLabel(user.role)}</span><i class="meta-sep"></i><span>${escapeHtml(user.className || "未设置班级")}</span><i class="meta-sep"></i><span>加入于 ${timeAgo(user.createdAt)}</span>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
             <span class="tag brand">${icon("star", 13)} ${user.points} 积分</span>
@@ -35,62 +40,39 @@ export async function renderProfile(view, ctx) {
         </div>
       </div>
 
-      <div class="stats" style="margin-top:24px">
-        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
-          <div class="stat-ico blue">${icon("clock", 20)}</div>
-          <div><div class="stat-num">${stats.minutes}</div><div class="stat-label">累计学习（分钟）</div></div>
-        </div>
-        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
-          <div class="stat-ico green">${icon("book", 20)}</div>
-          <div><div class="stat-num">${stats.views}</div><div class="stat-label">体验过的资源</div></div>
-        </div>
-        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
-          <div class="stat-ico violet">${icon("tasks", 20)}</div>
-          <div><div class="stat-num">${stats.submissions}</div><div class="stat-label">提交的作业</div></div>
-        </div>
-        <div class="stat-card" style="box-shadow:none;background:var(--surface-2)">
-          <div class="stat-ico amber">${icon("trophy", 20)}</div>
-          <div><div class="stat-num">${stats.highScores}</div><div class="stat-label">90 分以上次数</div></div>
-        </div>
+      <div class="profile-stats">
+        <div><b>${stats.minutes}</b><span>累计学习（分钟）</span></div>
+        <div><b>${stats.views}</b><span>体验过的资源</span></div>
+        <div><b>${stats.submissions}</b><span>提交的作业</span></div>
+        <div><b>${stats.highScores}</b><span>90 分以上次数</span></div>
       </div>
     </div>
 
-    <div class="split" style="margin-top:20px">
-      <div style="display:flex;flex-direction:column;gap:20px">
-        <div class="card">
-          <div class="section-head">
-            <h2 class="section-title" style="font-size:15px">${icon("flame", 17)} 最近 28 天学习热力</h2>
-            <span class="spacer"></span>
-            <span class="heat-legend">少<i style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)"></i><i style="background:#c6e0ff"></i><i style="background:#8ab4f8"></i><i style="background:#4a90e2"></i><i style="background:#1a73e8"></i>多</span>
-          </div>
-          <div class="heat">
-            ${days
-              .map((d, i) => {
-                const level = d.seconds === 0 ? 0 : Math.ceil((d.seconds / maxSec) * 4);
-                const colors = ["var(--surface-2)", "#c6e0ff", "#8ab4f8", "#4a90e2", "#1a73e8"];
-                const isToday = i === days.length - 1 ? " today" : "";
-                return `<i class="${isToday.trim()}" title="${d.day}${isToday ? "（今天）" : ""} · ${Math.round(d.seconds / 60)} 分钟" style="background:${colors[level]}"></i>`;
-              })
-              .join("")}
-          </div>
-          <div style="display:flex;justify-content:space-between;max-width:456px;font-size:11px;color:var(--ink-3);margin-top:8px">
-            <span>${days[0].day}</span><span>今天</span>
-          </div>
+    <div class="profile-split">
+      <div class="card">
+        <div class="section-head">
+          <h2 class="section-title" style="font-size:15px">${icon("flame", 17)} 最近 28 天学习热力</h2>
+          <span class="spacer"></span>
+          <span class="heat-legend">少<i style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)"></i><i style="background:#c6e0ff"></i><i style="background:#8ab4f8"></i><i style="background:#4a90e2"></i><i style="background:#1a73e8"></i>多</span>
         </div>
-
-        <div class="card">
-          <div class="section-head"><h2 class="section-title" style="font-size:15px">${icon("star", 17)} 成就徽章</h2></div>
-          <div class="badge-grid">
-            ${badges
-              .map(
-                (b) => `<div class="badge-card ${b.earned ? "" : "off"}">
-                  <div class="ico">${b.icon}</div>
-                  <div class="nm">${escapeHtml(b.name)}</div>
-                  <div class="ds">${escapeHtml(b.desc)}</div>
-                </div>`
-              )
-              .join("")}
-          </div>
+        <div class="heat-wrap">
+        <div class="heat">
+          ${days
+            .map((d, i) => {
+              const level = d.seconds === 0 ? 0 : Math.ceil((d.seconds / maxSec) * 4);
+              const colors = ["var(--surface-2)", "#c6e0ff", "#8ab4f8", "#4a90e2", "#1a73e8"];
+              const isToday = i === days.length - 1 ? " today" : "";
+              return `<i class="${isToday.trim()}" title="${d.day}${isToday ? "（今天）" : ""} · ${Math.round(d.seconds / 60)} 分钟" style="background:${colors[level]}"></i>`;
+            })
+            .join("")}
+        </div>
+        <div class="heat-aside">
+          <div><b>${totalMin}</b><span>28 天累计分钟</span></div>
+          <div><b>${bestRun}</b><span>最长连续天数</span></div>
+        </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;max-width:456px;font-size:11px;color:var(--ink-3);margin-top:8px">
+          <span>${days[0].day}</span><span>今天</span>
         </div>
       </div>
 
@@ -102,7 +84,7 @@ export async function renderProfile(view, ctx) {
             ? history
                 .map(
                   (h) => `<a href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
-                    <div class="${coverClass(h.cover)}" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none">📘</div>
+                    <div class="mini-cover ${coverClass(h.cover)}">${icon(KIND_ICONS[h.kind] || "file", 20)}</div>
                     <div style="min-width:0;flex:1">
                       <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.title)}</div>
                       <div style="font-size:11px;color:var(--ink-3)">${timeAgo(h.at)}</div>
@@ -114,7 +96,23 @@ export async function renderProfile(view, ctx) {
             : emptyState("还没有学习记录", "去资源库挑一个感兴趣的吧")
         }
       </div>
-    </div>`;
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <div class="section-head"><h2 class="section-title" style="font-size:15px">${icon("star", 17)} 成就徽章</h2></div>
+      <div class="badge-grid">
+        ${badges
+          .map(
+            (b) => `<div class="badge-card ${b.earned ? "" : "off"}">
+              <div class="ico">${icon(BADGE_ICONS[b.key] || "star", 22)}</div>
+              <div class="nm">${escapeHtml(b.name)}</div>
+              <div class="ds">${escapeHtml(b.desc)}</div>
+            </div>`
+          )
+          .join("")}
+      </div>
+    </div>
+`;
 
   view.querySelector("#edit-profile").addEventListener("click", () => openEditProfile(ctx));
   view.querySelector("#change-pwd").addEventListener("click", () => openChangePassword(ctx));

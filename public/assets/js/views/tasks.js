@@ -31,9 +31,9 @@ export async function renderTasks(view, ctx, selectedId) {
       isTeacher
         ? `<div id="task-list">${items.length ? items.map(teacherTaskCard).join("") : emptyState("还没有布置任务", "点右上角创建一个吧")}</div>`
         : `<div style="display:flex;flex-direction:column;gap:16px">
-             ${pending.length ? `<h2 class="section-title" style="font-size:15px">待完成 · ${pending.length}</h2>` : ""}
+             ${pending.length ? `<h2 class="section-title" style="font-size:15px">待完成 <span class="sec-count">${pending.length}</span></h2>` : ""}
              ${pending.map(studentTaskCard).join("")}
-             ${done.length ? `<h2 class="section-title" style="font-size:15px;margin-top:14px">已完成 · ${done.length}</h2>` : ""}
+             ${done.length ? `<h2 class="section-title" style="font-size:15px;margin-top:14px">已完成 <span class="sec-count">${done.length}</span></h2>` : ""}
              ${done.map(studentTaskCard).join("")}
              ${!items.length ? emptyState("暂时没有任务", "老师布置后会出现在这里") : ""}
            </div>`
@@ -67,14 +67,13 @@ function teacherTaskCard(t) {
       <div class="task-foot">
         <span class="tag">${t.className || "全年级"}</span>
         ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
-        <span>${icon("clock", 13)} ${countdown(t.dueAt)}</span>
-        <span>${icon("users", 13)} ${t.submitCount || 0}/${t.targetCount || 0} 已提交</span>
-        <span>${icon("check", 13)} ${t.gradedCount || 0} 已批改</span>
+        <i class="tf-sep"></i>
+        <span class="tf">${countdown(t.dueAt)}</span>
+        <span class="tf">提交 ${t.submitCount || 0}/${t.targetCount || 0}</span>
+        <span class="tf">批改 ${t.gradedCount || 0}</span>
         <span class="spacer"></span>
-        <div style="width:110px;height:6px;background:var(--surface-3);border-radius:99px;overflow:hidden">
-          <i style="display:block;height:100%;width:${rate}%;background:linear-gradient(90deg,#4285f4,#7c4dff)"></i>
-        </div>
-        <span>${rate}%</span>
+        <div class="tf-prog"><i style="width:${rate}%"></i></div>
+        <span class="tf-pct">${rate}%</span>
       </div>
     </div>
   </div>`;
@@ -95,8 +94,9 @@ function studentTaskCard(t) {
       <div class="task-foot">
         ${status}
         ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
-        <span>${icon("clock", 13)} ${countdown(t.dueAt)}</span>
-        <span>${icon("star", 13)} ${t.points} 积分</span>
+        <i class="tf-sep"></i>
+        <span class="tf">${countdown(t.dueAt)}</span>
+        <span class="tf">${t.points} 积分</span>
         <span class="spacer"></span>
         <span>${escapeHtml(t.author || "")}</span>
       </div>
@@ -110,7 +110,7 @@ async function renderTaskDetail(view, ctx, id) {
   try {
     data = await tasks.get(id);
   } catch (err) {
-    view.innerHTML = `<div class="empty"><div class="ico">📭</div><p>${escapeHtml(err.message)}</p>
+    view.innerHTML = `<div class="empty"><div class="ico">${icon("inbox", 40)}</div><p>${escapeHtml(err.message)}</p>
       <p><a class="btn tonal" href="#/tasks">返回任务列表</a></p></div>`;
     return;
   }
@@ -135,7 +135,7 @@ async function renderTaskDetail(view, ctx, id) {
       <p style="color:var(--ink-2);font-size:14px;line-height:1.8;white-space:pre-wrap;margin:0 0 18px">${escapeHtml(a.description || "老师还没有写具体要求")}</p>
       ${a.resource ? `<a class="btn tonal" href="#/r/${a.resource.id}">${icon("play", 16)} 打开配套资源：${escapeHtml(a.resource.title)}</a>` : ""}
       <div style="margin-top:18px;font-size:12px;color:var(--ink-3)">
-        ${escapeHtml(a.author)} 布置于 ${formatDate(a.createdAt)} · 截止 ${a.dueAt ? formatDate(a.dueAt) : "不限"}
+        <span>${escapeHtml(a.author)} 布置</span><i class="meta-sep"></i><span>截止 ${a.dueAt ? formatDate(a.dueAt) : "不限"}</span>
       </div>
     </div>
 

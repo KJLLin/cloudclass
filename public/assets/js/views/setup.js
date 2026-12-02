@@ -21,7 +21,7 @@ export function renderSetup(app, { onDone }) {
           <div class="auth-feat"><span class="ico">${icon("trophy", 18)}</span><div>学习时长、积分与徽章，让坚持变得更有成就感</div></div>
         </div>
       </div>
-      <div style="position:relative;font-size:12px;opacity:.75">Deployed on Cloudflare Workers · D1 · 全球边缘加速</div>
+      <div style="position:relative;font-size:12px;opacity:.75">Deployed on Cloudflare Workers + D1，全球边缘加速</div>
     </div>
 
     <div class="auth-main">

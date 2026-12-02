@@ -181,14 +181,14 @@ export async function leaderboard(env, user, url) {
 }
 
 const BADGES = [
-  { key: "newcomer", name: "新同学", desc: "加入云课堂", icon: "🌱", check: (s) => true },
-  { key: "explorer", name: "探索者", desc: "体验 10 个资源", icon: "🧭", check: (s) => s.views >= 10 },
-  { key: "marathon", name: "学习马拉松", desc: "累计学习 60 分钟", icon: "⏱️", check: (s) => s.minutes >= 60 },
-  { key: "homework", name: "作业达人", desc: "提交 5 次作业", icon: "📝", check: (s) => s.submissions >= 5 },
-  { key: "perfect", name: "满分选手", desc: "拿到 3 次 90 分以上", icon: "🏆", check: (s) => s.highScores >= 3 },
-  { key: "social", name: "热评青年", desc: "发表 5 条评论", icon: "💬", check: (s) => s.comments >= 5 },
-  { key: "streak", name: "坚持不懈", desc: "连续 5 天来学习", icon: "🔥", check: (s) => s.streak >= 5 },
-  { key: "author", name: "内容创作者", desc: "发布 3 个教学资源", icon: "✨", check: (s) => s.published >= 3 },
+  { key: "newcomer", name: "新同学", desc: "加入云课堂", check: (s) => true },
+  { key: "explorer", name: "探索者", desc: "体验 10 个资源", check: (s) => s.views >= 10 },
+  { key: "marathon", name: "学习马拉松", desc: "累计学习 60 分钟", check: (s) => s.minutes >= 60 },
+  { key: "homework", name: "作业达人", desc: "提交 5 次作业", check: (s) => s.submissions >= 5 },
+  { key: "perfect", name: "满分选手", desc: "拿到 3 次 90 分以上", check: (s) => s.highScores >= 3 },
+  { key: "social", name: "热评青年", desc: "发表 5 条评论", check: (s) => s.comments >= 5 },
+  { key: "streak", name: "坚持不懈", desc: "连续 5 天来学习", check: (s) => s.streak >= 5 },
+  { key: "author", name: "内容创作者", desc: "发布 3 个教学资源", check: (s) => s.published >= 3 },
 ];
 
 export async function profile(env, user) {
@@ -240,7 +240,7 @@ export async function profile(env, user) {
 
   return ok({
     stats,
-    badges: BADGES.map((b) => ({ key: b.key, name: b.name, desc: b.desc, icon: b.icon, earned: b.check(stats) })),
+    badges: BADGES.map((b) => ({ key: b.key, name: b.name, desc: b.desc, earned: b.check(stats) })),
     history: (history.results || []).map((r) => ({
       id: r.id,
       title: r.title,

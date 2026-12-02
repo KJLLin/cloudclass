@@ -40,6 +40,24 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.7-3.1 3.2-4.8 6-4.8s5.3 1.7 6 4.8"/><path d="M16 5.4a3 3 0 0 1 0 5.8M18 19c-.2-2.2-1-3.9-2.2-5"/>',
   folder: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
+  /* 学科：统一 1.7 线宽，与导航同一家族 */
+  setSquare: '<path d="M4 20V5.5L18.5 20z"/><path d="M8.6 20v-2.6M11.6 20v-2.6M14.6 17.4v-2.6"/>',
+  type: '<path d="M5 19 12 5l7 14"/><path d="M8.3 13.8h7.4"/>',
+  orbit: '<circle cx="12" cy="12" r="2.9"/><ellipse cx="12" cy="12" rx="9.3" ry="4" transform="rotate(-30 12 12)"/>',
+  flask: '<path d="M9.5 3.5h5M10 3.5v4.9L5.7 16.6A2.4 2.4 0 0 0 7.8 20h8.4a2.4 2.4 0 0 0 2.1-3.4L14 8.4V3.5"/><path d="M7.6 14.5h8.8"/>',
+  leaf: '<path d="M20 4c-8.2 0-14 4.4-14 11a5 5 0 0 0 5 5c6.6 0 9-6.2 9-16z"/><path d="M6 20c1.8-6 5.8-9.2 10.4-11"/>',
+  landmark: '<path d="M3.5 9.5 12 4l8.5 5.5"/><path d="M5.5 10.5v7.5M9.8 10.5v7.5M14.2 10.5v7.5M18.5 10.5v7.5"/><path d="M3 20.5h18"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.3 2.4 3.5 5.3 3.5 8.5S14.3 18.1 12 20.5c-2.3-2.4-3.5-5.3-3.5-8.5S9.7 5.9 12 3.5z"/>',
+  scale: '<path d="M12 4.5v15"/><path d="M7.5 19.5h9"/><path d="M4 8.5h16"/><path d="M4 8.5 2 13.6a2.6 2.6 0 0 0 4 0z"/><path d="M20 8.5l2 5.1a2.6 2.6 0 0 1-4 0z"/>',
+  cpu: '<rect x="7" y="7" width="10" height="10" rx="2.2"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/>',
+  palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.9 1.9-1.9 0-1.1-.8-1.7-.8-2.6 0-.9.7-1.4 1.7-1.4h1.5a4.2 4.2 0 0 0 4.2-4.2c0-3.8-3.8-6.9-8.5-6.9z"/><circle cx="8.2" cy="9.6" r=".9"/><circle cx="12" cy="7.6" r=".9"/><circle cx="15.8" cy="9.6" r=".9"/>',
+  ball: '<circle cx="12" cy="12" r="8.5"/><path d="M4.2 9.2c4.6 1.5 11 1.5 15.6 0M4.2 14.8c4.6-1.5 11-1.5 15.6 0"/><path d="M12 3.5v17"/>',
+  stack: '<path d="M12 3.8 20 7.6l-8 3.8-8-3.8z"/><path d="M4 12l8 3.8 8-3.8"/><path d="M4 16.4l8 3.8 8-3.8"/>',
+  package: '<path d="M12 3.6 20 7.5v9L12 20.4 4 16.5v-9z"/><path d="M4 7.5l8 3.9 8-3.9"/><path d="M12 11.4v9"/>',
+  compass: '<circle cx="12" cy="12" r="8.5"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/>',
+  lock: '<rect x="4.5" y="10" width="15" height="10.5" rx="2.6"/><path d="M8 10V7.6a4 4 0 0 1 8 0V10"/>',
+  inbox: '<path d="M3.5 13.5 6.2 5.5h11.6l2.7 8"/><path d="M3.5 13.5h4.8l1 2.4h5.4l1-2.4h4.8v5.4a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/>',
+  plug: '<path d="M9 3.5v5M15 3.5v5"/><path d="M6.5 8.5h11V12a5.5 5.5 0 0 1-11 0z"/><path d="M12 17.5v3"/>',
 };
 
 export function icon(name, size = 22) {
@@ -68,7 +86,19 @@ export function roleLabel(role) {
   return ROLE_LABELS[role] || role;
 }
 
-export const KIND_ICONS = { html: "📘", game: "🎮", pkg: "📦", link: "🔗" };
+export const CATEGORY_ICONS = {
+  chinese: "book", math: "setSquare", english: "type", physics: "orbit", chemistry: "flask",
+  biology: "leaf", history: "landmark", geography: "globe", politics: "scale",
+  it: "cpu", art: "palette", pe: "ball", other: "stack",
+};
+export const KIND_ICONS = { html: "code", game: "game", pkg: "package", link: "link" };
+export const BADGE_ICONS = {
+  newcomer: "leaf", explorer: "compass", marathon: "clock", homework: "edit",
+  perfect: "trophy", social: "message", streak: "flame", author: "sparkle",
+};
+export function categoryIcon(category, size = 44) {
+  return icon(CATEGORY_ICONS[category] || "stack", size);
+}
 
 const COVERS = ["blue", "indigo", "violet", "green", "cyan", "amber", "rose", "slate"];
 export const COVER_LIST = COVERS;
@@ -78,14 +108,14 @@ export function coverClass(key) {
 }
 
 const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg,#4285f4,#1a73e8)",
-  "linear-gradient(135deg,#34a853,#1e8e3e)",
-  "linear-gradient(135deg,#a06bff,#7c4dff)",
-  "linear-gradient(135deg,#fbbc04,#f29900)",
-  "linear-gradient(135deg,#ff7a8a,#e5484d)",
-  "linear-gradient(135deg,#2ec4c4,#0b9bb8)",
-  "linear-gradient(135deg,#ff9f6b,#f4762a)",
-  "linear-gradient(135deg,#5b7cfa,#3b4bd8)",
+  "#1a73e8",
+  "#1f7a4d",
+  "#3d49bd",
+  "#9d5c00",
+  "#b3261e",
+  "#0f7b93",
+  "#a04a1d",
+  "#445365",
 ];
 
 function hashCode(str) {
@@ -288,7 +318,7 @@ export function celebrate() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const wrap = document.createElement("div");
   wrap.className = "confetti";
-  const colors = ["#4285f4", "#34a853", "#fbbc04", "#ea4335", "#7c4dff", "#00bcd4"];
+  const colors = ["#1a73e8", "#34a853", "#fbbc04", "#e5484d", "#445365", "#0f7b93"];
   for (let i = 0; i < 26; i++) {
     const s = document.createElement("i");
     s.style.left = 50 + (Math.random() * 26 - 13) + "%";

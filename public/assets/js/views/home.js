@@ -1,7 +1,6 @@
 import { social } from "../api.js";
-import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo } from "../ui.js";
-import { resourceCard, bindResourceCards, announcementItem, leaderboardRow, CATEGORY_GLYPHS } from "./components.js";
-import { coverClass } from "../ui.js";
+import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS } from "../ui.js";
+import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -14,12 +13,7 @@ function greeting() {
 
 export async function renderHome(view, ctx) {
   view.innerHTML = `
-    <div class="hero skeleton" style="height:240px;border:0"></div>
-    <div class="stats">${Array.from({ length: 4 })
-      .map(() => `<div class="stat-card"><div class="skeleton" style="width:44px;height:44px;border-radius:14px"></div>
-        <div style="flex:1"><div class="skeleton" style="height:18px;width:60%;margin-bottom:6px"></div>
-        <div class="skeleton" style="height:11px;width:40%"></div></div></div>`)
-      .join("")}</div>
+    <div class="hero skeleton" style="height:212px;border:0"></div>
     <div class="section">${skeletonGrid(4)}</div>`;
 
   const [overview, board, profile] = await Promise.all([
@@ -37,11 +31,29 @@ export async function renderHome(view, ctx) {
     ? staff
       ? "这是一间全新的云课堂，发布第一个课件就能开课了。"
       : "资源库还是空的，等老师上传第一节课件就能开始上课了。"
-    : `${stats.pendingTasks > 0 ? `你还有 <b>${stats.pendingTasks}</b> 个任务没有完成，` : ""}今天也来探索一点新知识吧。云课堂已经为你准备了 ${stats.resources} 个互动资源。`;
+    : staff
+    ? `全校已有 ${stats.students} 名学生、${stats.teachers} 位老师在用云课堂，资源库里有 ${stats.resources} 个课件。`
+    : `${stats.pendingTasks > 0 ? `还有 ${stats.pendingTasks} 个任务没完成，` : ""}挑一个课件，接着上次的进度往下学。`;
+
+  // 学生关心自己的积分与任务，老师关心班级规模
+  const metrics =
+    user.role === "student"
+      ? [
+          [stats.resources, "教学资源"],
+          [user.points, "我的积分"],
+          [stats.myMinutes, "学习分钟"],
+          [stats.pendingTasks, "待完成任务", stats.pendingTasks > 0],
+        ]
+      : [
+          [stats.resources, "教学资源"],
+          [stats.students, "在校学生"],
+          [stats.teachers, "授课教师"],
+          [stats.myMinutes, "我的学习分钟"],
+        ];
 
   view.innerHTML = `
     <section class="hero">
-      <h1>${greeting()}，${escapeHtml(user.displayName)} 👋</h1>
+      <h1>${greeting()}，${escapeHtml(user.displayName)}</h1>
       <p>${intro}</p>
       <div class="hero-actions">
         ${
@@ -53,22 +65,13 @@ export async function renderHome(view, ctx) {
         }
       </div>
       <div class="hero-stats">
-        <div class="hero-stat"><b>${stats.resources}</b><span>教学资源</span></div>
-        <div class="hero-stat"><b>${stats.students}</b><span>在校学生</span></div>
-        <div class="hero-stat"><b>${stats.teachers}</b><span>授课教师</span></div>
-        <div class="hero-stat"><b>${stats.myMinutes}</b><span>我的学习分钟</span></div>
+        ${metrics
+          .map(
+            ([value, label, hot]) =>
+              `<div class="hero-stat${hot ? " hot" : ""}"><b>${value}</b><span>${label}</span></div>`
+          )
+          .join("")}
       </div>
-    </section>
-
-    <section class="stats">
-      <div class="stat-card"><div class="stat-ico blue">${icon("book", 21)}</div>
-        <div><div class="stat-num">${stats.resources}</div><div class="stat-label">可用资源</div></div></div>
-      <div class="stat-card"><div class="stat-ico amber">${icon("star", 21)}</div>
-        <div><div class="stat-num">${user.points}</div><div class="stat-label">我的积分</div></div></div>
-      <div class="stat-card"><div class="stat-ico green">${icon("clock", 21)}</div>
-        <div><div class="stat-num">${stats.myMinutes}</div><div class="stat-label">学习时长（分钟）</div></div></div>
-      <div class="stat-card"><div class="stat-ico violet">${icon("tasks", 21)}</div>
-        <div><div class="stat-num">${stats.pendingTasks}</div><div class="stat-label">待完成任务</div></div></div>
     </section>
 
     ${
@@ -83,9 +86,10 @@ export async function renderHome(view, ctx) {
               ${continueList
                 .map(
                   (h) => `<a class="card" href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:18px">
-                    <div class="${coverClass(h.cover)}" style="width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none;font-size:20px">${
-                      CATEGORY_GLYPHS[h.category] || "📘"
-                    }</div>
+                    <div class="mini-cover ${coverClass(h.cover)}">${icon(
+                      CATEGORY_ICONS[h.category] || "stack",
+                      22
+                    )}</div>
                     <div style="min-width:0">
                       <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.title)}</div>
                       <div style="font-size:11.5px;color:var(--ink-3)">${timeAgo(h.at)}学习过</div>
@@ -100,9 +104,9 @@ export async function renderHome(view, ctx) {
 
     <section class="section">
       <div class="section-head">
-        <h2 class="section-title">${icon("sparkle", 19)} 最新发布</h2>
+        <h2 class="section-title">${icon("sparkle", 19)} ${recent.length ? "最新发布" : "开始使用"}</h2>
         <span class="spacer"></span>
-        <a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>
+        ${recent.length ? `<a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>` : ""}
       </div>
       ${
         recent.length
@@ -114,7 +118,6 @@ export async function renderHome(view, ctx) {
                    <h3>三步把课堂开起来</h3>
                    <p>系统刚装好，里面还没有任何演示内容，从这里开始最省事。</p>
                  </div>
-                 <span class="tag brand">第一次使用</span>
                </div>
                <div class="sg-steps">
                  <a class="sg-step" href="#/publish">

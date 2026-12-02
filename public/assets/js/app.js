@@ -57,12 +57,12 @@ function userButton(user) {
 
 function avatarGradient(name) {
   const list = [
-    "linear-gradient(135deg,#4285f4,#1a73e8)",
-    "linear-gradient(135deg,#34a853,#1e8e3e)",
-    "linear-gradient(135deg,#a06bff,#7c4dff)",
-    "linear-gradient(135deg,#fbbc04,#f29900)",
-    "linear-gradient(135deg,#ff7a8a,#e5484d)",
-    "linear-gradient(135deg,#2ec4c4,#0b9bb8)",
+    "#1a73e8",
+    "#1f7a4d",
+    "#3d49bd",
+    "#9d5c00",
+    "#b3261e",
+    "#0f7b93",
   ];
   let h = 0;
   for (let i = 0; i < String(name).length; i++) h = (h * 31 + String(name).charCodeAt(i)) | 0;
@@ -74,15 +74,19 @@ function renderShell() {
   const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
   document.getElementById("app").className = "";
   document.getElementById("app").innerHTML = `
+    <a class="skip-link" href="#view">跳到主要内容</a>
     <header class="topbar" id="topbar">
       <a class="brand" href="#/">
         <span class="brand-mark">${icon("book", 22)}</span>
-        <span class="brand-name">${state.settings.appName || "CloudClass"}<small>SMART CLASSROOM</small></span>
+        <span class="brand-name">${state.settings.appName || "云课堂"}</span>
       </a>
-      <label class="search">
+      <div class="search">
         ${icon("search", 19)}
-        <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off" />
-      </label>
+        <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off"
+          aria-label="搜索课件、小游戏、知识点" />
+        <button type="button" class="search-clear" id="search-clear" aria-label="清除搜索" hidden>${icon("close", 15)}</button>
+        <kbd class="search-key" aria-hidden="true">/</kbd>
+      </div>
       <div class="top-actions">
         ${user.role !== "student" ? `<button class="btn tonal desktop-only" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button>` : ""}
         <button class="icon-btn" data-theme-toggle aria-label="切换主题">${icon(state.theme === "dark" ? "sun" : "moon", 20)}</button>
@@ -104,7 +108,7 @@ function renderShell() {
         </div>
       </aside>
       <main class="main">
-        <div class="container" id="view"></div>
+        <div class="container" id="view" tabindex="-1"></div>
       </main>
     </div>
     <nav class="bottom-nav">
@@ -117,12 +121,47 @@ function renderShell() {
         .join("")}
     </nav>`;
 
-  document.getElementById("global-search").addEventListener("keydown", (e) => {
+  const searchInput = document.getElementById("global-search");
+  const searchClear = document.getElementById("search-clear");
+  const syncClear = () => {
+    if (searchClear) searchClear.hidden = !searchInput.value;
+  };
+  searchInput.addEventListener("input", syncClear);
+  searchClear?.addEventListener("click", () => {
+    searchInput.value = "";
+    syncClear();
+    searchInput.focus();
+  });
+  searchInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
-      const q = e.target.value.trim();
-      navigate("#/library" + (q ? "?q=" + encodeURIComponent(q) : ""));
+      const q = searchInput.value.trim();
+      if (!q) return searchInput.blur();
+      navigate("#/library" + "?q=" + encodeURIComponent(q));
+    } else if (e.key === "Escape") {
+      if (searchInput.value) {
+        searchInput.value = "";
+        syncClear();
+      } else {
+        searchInput.blur();
+      }
     }
   });
+
+  // “/” 与 Ctrl/Cmd+K 聚焦搜索，输入框中不劫持；只绑定一次
+  if (!window.__ccSearchKeyBound) {
+    window.__ccSearchKeyBound = true;
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target.tagName || "").toLowerCase();
+      const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
+      if ((e.key === "/" && !typing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+        const input = document.getElementById("global-search");
+        if (!input) return;
+        e.preventDefault();
+        input.focus();
+        input.select();
+      }
+    });
+  }
 
   window.onscroll = () => {
     document.getElementById("topbar")?.classList.toggle("scrolled", window.scrollY > 4);
@@ -165,7 +204,7 @@ function bindUserMenu() {
       <div style="display:flex;gap:10px;align-items:center;padding:10px 12px 14px">
         ${avatarHtml(u.displayName, { size: 40 })}
         <div><div style="font-weight:600;font-size:13.5px">${u.displayName}</div>
-        <div style="font-size:11.5px;color:var(--ink-3)">${roleLabel(u.role)} · ${u.className || "未设置班级"}</div></div>
+        <div style="font-size:11.5px;color:var(--ink-3)">${roleLabel(u.role)}<span style="margin-left:6px;opacity:.8">${u.className || "未设置班级"}</span></div></div>
       </div>
       <button class="rail-item" data-menu="me" style="height:40px">${icon("user", 18)}<span>个人中心</span></button>
       ${u.role !== "student" ? `<button class="rail-item" data-menu="publish" style="height:40px">${icon("upload", 18)}<span>发布资源</span></button>` : ""}
@@ -209,7 +248,10 @@ function setActiveNav(path) {
   };
   const key = path.startsWith("/r/") ? "library" : map[path] || (path.startsWith("/tasks") ? "tasks" : "");
   document.querySelectorAll("[data-nav]").forEach((el) => {
-    el.classList.toggle("active", el.dataset.nav === key);
+    const on = el.dataset.nav === key;
+    el.classList.toggle("active", on);
+    if (on) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
   });
 }
 
@@ -306,7 +348,7 @@ async function boot() {
     state.settings = status;
   } catch (err) {
     app.className = "";
-    app.innerHTML = `<div class="empty" style="padding-top:22vh"><div class="ico">🔌</div>
+    app.innerHTML = `<div class="empty" style="padding-top:22vh"><div class="ico">${icon("plug", 40)}</div>
       <p>无法连接到服务</p><p style="font-size:12px">${err.message}</p>
       <p><button class="btn tonal" onclick="location.reload()">重试</button></p></div>`;
     return;

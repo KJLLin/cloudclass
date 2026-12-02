@@ -3,7 +3,7 @@ import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, roleLabel,
 
 export async function renderAdmin(view, ctx) {
   if (ctx.user.role !== "admin") {
-    view.innerHTML = `<div class="empty" style="padding-top:14vh"><div class="ico">🛡️</div><p>需要管理员权限</p></div>`;
+    view.innerHTML = `<div class="empty" style="padding-top:14vh"><div class="ico">${icon("shield", 40)}</div><p>需要管理员权限</p></div>`;
     return;
   }
 
@@ -42,33 +42,34 @@ export async function renderAdmin(view, ctx) {
 async function renderOverview(body) {
   const data = await api.overview();
   const t = data.totals;
-  const max = Math.max(1, ...data.daily.map((d) => d.actions));
+  const byDay = new Map(data.daily.map((d) => [d.day, d]));
+  const daily = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(0, 10);
+    const hit = byDay.get(d);
+    return { day: d, actions: hit?.actions || 0, minutes: hit?.minutes || 0 };
+  });
+  const max = Math.max(1, ...daily.map((d) => d.actions));
+  const hasData = daily.some((d) => d.actions > 0);
   body.innerHTML = `
-    <div class="stats" style="margin-top:0">
-      <div class="stat-card"><div class="stat-ico blue">${icon("users", 21)}</div>
-        <div><div class="stat-num">${t.users}</div><div class="stat-label">注册用户</div></div></div>
-      <div class="stat-card"><div class="stat-ico green">${icon("book", 21)}</div>
-        <div><div class="stat-num">${t.resources}</div><div class="stat-label">教学资源</div></div></div>
-      <div class="stat-card"><div class="stat-ico violet">${icon("tasks", 21)}</div>
-        <div><div class="stat-num">${t.submissions}</div><div class="stat-label">作业提交</div></div></div>
-      <div class="stat-card"><div class="stat-ico amber">${icon("flame", 21)}</div>
-        <div><div class="stat-num">${t.activeUsers}</div><div class="stat-label">近 7 天活跃</div></div></div>
+    <div class="metric-strip">
+      <div><b>${t.users}</b><span>注册用户</span></div>
+      <div><b>${t.resources}</b><span>教学资源</span></div>
+      <div><b>${t.submissions}</b><span>作业提交</span></div>
+      <div><b>${t.activeUsers}</b><span>近 7 天活跃</span></div>
     </div>
 
     <div class="card" style="margin-top:20px">
       <h2 class="section-title" style="font-size:15px;margin-bottom:16px">近 14 天学习行为</h2>
       ${
-        data.daily.some((d) => d.actions > 0)
-          ? ""
-          : `<div class="chart-empty">${icon("chart", 30)}<span>最近 14 天还没有学习记录，等老师上传课件、学生打开后这里就会有曲线</span></div>`
+        hasData ? "" : `<div class="chart-empty">${icon("chart", 30)}<span>最近 14 天还没有学习记录，等老师上传课件、学生打开后这里就会有曲线</span></div>`
       }
-      <div style="display:${data.daily.some((d) => d.actions > 0) ? "flex" : "none"};align-items:flex-end;gap:8px;height:160px">
-        ${data.daily
+      <div class="bars" style="display:${hasData ? "flex" : "none"}">
+        ${daily
           .map(
-            (d) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end">
-              <div style="font-size:10px;color:var(--ink-3)">${d.actions || ""}</div>
-              <div style="width:100%;max-width:38px;height:${Math.max(4, (d.actions / max) * 120)}px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,#4285f4,#1a73e8);opacity:${0.35 + (d.actions / max) * 0.65}"></div>
-              <div style="font-size:10px;color:var(--ink-3)">${d.day.slice(5)}</div>
+            (d) => `<div class="bar" title="${d.day}　${d.actions} 次打开　${d.minutes} 分钟">
+              <div class="bar-n">${d.actions || ""}</div>
+              <div class="bar-fill${d.actions ? "" : " zero"}" style="height:${d.actions ? Math.max(10, (d.actions / max) * 120) : 3}px;opacity:${d.actions ? 0.5 + (d.actions / max) * 0.5 : 1}"></div>
+              <div class="bar-x">${d.day.slice(5)}</div>
             </div>`
           )
           .join("")}
@@ -84,9 +85,9 @@ async function renderOverview(body) {
             const pct = Math.round((r.n / total) * 100);
             return `<div style="margin-bottom:12px">
               <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                <span>${roleLabel(r.role)}</span><span style="color:var(--ink-3)">${r.n} 人 · ${pct}%</span></div>
+                <span>${roleLabel(r.role)}</span><span style="color:var(--ink-3);margin-left:8px">${r.n} 人</span><span style="color:var(--ink-3);margin-left:auto">${pct}%</span></div>
               <div style="height:8px;background:var(--surface-3);border-radius:99px;overflow:hidden">
-                <i style="display:block;height:100%;width:${pct}%;background:linear-gradient(90deg,#4285f4,#7c4dff)"></i></div>
+                <i style="display:block;height:100%;width:${pct}%;background:var(--brand)"></i></div>
             </div>`;
           })
           .join("")}
@@ -259,7 +260,7 @@ async function renderSettings(body, ctx) {
         <button class="btn" type="submit">保存设置</button>
       </form>
       <div style="margin-top:24px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)">
-        系统安装于 ${escapeHtml(settings.installedAt || "未知")} · 数据存储于 Cloudflare D1
+        系统安装于 ${escapeHtml(settings.installedAt || "未知")}，数据存储于 Cloudflare D1
       </div>
     </div>`;
 

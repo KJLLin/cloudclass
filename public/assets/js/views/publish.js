@@ -1,5 +1,6 @@
 import { resources } from "../api.js";
 import { escapeHtml, icon, toast, CATEGORY_LABELS, COVER_LIST, coverClass } from "../ui.js";
+const COVER_NAMES = { blue: "蓝", indigo: "靛青", violet: "紫", green: "绿", cyan: "青", amber: "琥珀", rose: "粉", slate: "灰" };
 import { unzip, pickEntry, fileKind, formatSize } from "../unzip.js";
 
 const CATS = Object.entries(CATEGORY_LABELS);
@@ -169,7 +170,7 @@ export async function renderPublish(view, ctx, editId) {
           <h3 class="section-title" style="font-size:14px;margin-bottom:12px">封面配色</h3>
           <div style="display:flex;gap:10px;flex-wrap:wrap" id="cover-picker">
             ${COVER_LIST.map(
-              (c) => `<button type="button" class="cover-dot ${coverClass(c)}" data-cover="${c}" aria-label="封面 ${c}"
+              (c) => `<button type="button" class="cover-dot ${coverClass(c)}" data-cover="${c}" aria-label="封面配色${COVER_NAMES[c] || ""}"
                 aria-pressed="${state.cover === c}"></button>`
             ).join("")}
           </div>
@@ -189,12 +190,7 @@ export async function renderPublish(view, ctx, editId) {
 
         <div class="card" style="background:var(--surface-2)">
           <h3 class="section-title" style="font-size:14px;margin-bottom:8px">${icon("sparkle", 16)} 上传小贴士</h3>
-          <ul class="tip-list">
-            <li>单文件课件把 CSS、JS 都写进 HTML 最省事</li>
-            <li>多文件项目请打包成 zip，根目录放 <code>index.html</code></li>
-            <li>沙箱环境无法使用 Cookie / localStorage</li>
-            <li>单个文件压缩后需小于 2MB（D1 行限制）</li>
-          </ul>
+          <ul class="tip-list" id="upload-tips"></ul>
         </div>
       </div>
     </div>`;
@@ -232,8 +228,33 @@ export async function renderPublish(view, ctx, editId) {
     }
   }
 
+  const TIPS = {
+    html: [
+      "把 CSS、JS 都写进同一个 HTML 最省事",
+      "沙箱环境里不能用 Cookie、localStorage",
+      "压缩后需小于 2MB，超出请拆成课件包",
+    ],
+    game: [
+      "游戏同样跑在沙箱里，键盘和触摸事件都可用",
+      "请求外部素材时记得允许跨域",
+      "压缩后需小于 2MB，音频建议换成小体积格式",
+    ],
+    pkg: [
+      "根目录必须有 <code>index.html</code>",
+      "用相对路径引用 CSS、JS、图片",
+      "整包需小于 24MB，最多 120 个文件",
+    ],
+    link: [
+      "只支持 https 开头的地址",
+      "点击后在新标签页打开",
+      "站外页面的学习时长无法统计",
+    ],
+  };
+
   function setKind(kind) {
     state.kind = kind;
+    const tips = view.querySelector("#upload-tips");
+    if (tips) tips.innerHTML = (TIPS[kind] || TIPS.html).map((t) => `<li>${t}</li>`).join("");
     view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
     contentField.style.display = kind === "link" ? "none" : "";
     linkField.style.display = kind === "link" ? "" : "none";
@@ -276,7 +297,7 @@ export async function renderPublish(view, ctx, editId) {
     reader.onload = () => {
       state.html = String(reader.result || "");
       state.fileName = file.name + " · " + (file.size / 1024).toFixed(1) + " KB";
-      $("#file-name").textContent = "✅ 已选择：" + state.fileName;
+      $("#file-name").textContent = "已选择：" + state.fileName;
       updatePreview();
       toast("文件已读入，可以预览了", "success");
     };
@@ -343,7 +364,7 @@ export async function renderPublish(view, ctx, editId) {
           <span class="pkg-file-ico">${icon("folder", 18)}</span>
           <div style="min-width:0">
             <div class="pkg-name">${escapeHtml(state.zipFile.name)}</div>
-            <div class="pkg-sub">${files.length} 个文件 · 解压后 ${formatSize(total)}</div>
+            <div class="pkg-sub"><span>${files.length} 个文件</span><span class="muted">解压后 ${formatSize(total)}</span></div>
           </div>
         </div>
         <button type="button" class="btn text sm" id="pkg-reset">${icon("refresh", 15)} 换一个</button>

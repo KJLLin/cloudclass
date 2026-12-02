@@ -1,8 +1,5 @@
 import { resources } from "../api.js";
-import {
-  escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState,
-  CATEGORY_LABELS, KIND_LABELS, coverClass,
-} from "../ui.js";
+import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS } from "../ui.js";
 
 const FILE_TYPES = {
   html: ["HTML", "t-html"],
@@ -54,7 +51,7 @@ export async function renderResource(view, ctx, id) {
   try {
     data = await resources.get(id);
   } catch (err) {
-    view.innerHTML = `<div class="empty" style="padding-top:12vh"><div class="ico">🔒</div>
+    view.innerHTML = `<div class="empty" style="padding-top:12vh"><div class="ico">${icon("lock", 40)}</div>
       <p>${escapeHtml(err.message)}</p><p><a class="btn tonal" href="#/library">返回资源库</a></p></div>`;
     return;
   }
@@ -80,7 +77,7 @@ export async function renderResource(view, ctx, id) {
   const player =
     r.kind === "link"
       ? `<div style="padding:56px 24px;text-align:center">
-           <div style="font-size:44px;margin-bottom:10px">🔗</div>
+           <div class="link-empty-ico">${icon("link", 40)}</div>
            <h3 style="margin:0 0 6px">这是一个外部学习链接</h3>
            <p style="color:var(--ink-3);font-size:13px;margin:0 0 18px">${escapeHtml(r.linkUrl)}</p>
            <a class="btn" href="${escapeHtml(r.linkUrl)}" target="_blank" rel="noopener">在新窗口打开 ${icon("link", 16)}</a>
@@ -200,9 +197,12 @@ export async function renderResource(view, ctx, id) {
                   .slice(0, 4)
                   .map(
                     (x) => `<a href="#/r/${x.id}" style="display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">
-                      <div class="${coverClass(x.cover)}" style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none">📘</div>
+                      <div class="mini-cover ${coverClass(x.cover)}">${icon(
+                        KIND_ICONS[x.kind] || "file",
+                        20
+                      )}</div>
                       <div style="min-width:0"><div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(x.title)}</div>
-                      <div style="font-size:11px;color:var(--ink-3)">${x.views} 次观看 · ${escapeHtml(x.author)}</div></div>
+                      <div style="font-size:11px;color:var(--ink-3)">${x.views} 次观看<span style="margin:0 6px;opacity:.45">/</span>${escapeHtml(x.author)}</div></div>
                     </a>`
                   )
                   .join("")}
