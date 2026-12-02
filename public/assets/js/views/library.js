@@ -93,9 +93,25 @@ export async function renderLibrary(view, ctx) {
     state.loaded = state.loaded.concat(data.items);
 
     meta.textContent = `共 ${data.total} 个资源${state.q ? ` · 搜索「${state.q}」` : ""}`;
+    const pristine = !state.q && !state.kind && !state.category && !state.mine && data.total === 0;
     grid.innerHTML = state.loaded.length
       ? `<div class="grid">${state.loaded.map(resourceCard).join("")}</div>`
-      : emptyState(state.q ? "没有找到相关资源" : "这个分类还没有资源", "换个关键词或分类试试");
+      : pristine
+        ? `<div class="empty">
+             <div class="ico">${icon("folder", 44)}</div>
+             <p>${ctx.user.role === "student" ? "还没有可用的资源" : "资源库还是空的"}</p>
+             <p style="font-size:12px">${
+               ctx.user.role === "student"
+                 ? "等老师上传第一节课件，就能在这里点开使用"
+                 : "上传第一个课件（单个 HTML 或整个 zip 课件包），学生就能在这里点开使用"
+             }</p>
+             ${
+               ctx.user.role === "student"
+                 ? ""
+                 : `<a class="btn" href="#/publish" style="margin-top:16px;display:inline-flex">${icon("upload", 16)} 发布第一个资源</a>`
+             }
+           </div>`
+        : emptyState(state.q ? "没有找到相关资源" : "这个分类还没有资源", "换个关键词或分类试试");
 
     bindResourceCards(grid);
 

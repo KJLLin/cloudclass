@@ -31,14 +31,26 @@ export async function renderHome(view, ctx) {
   const { stats, recent, featured, announcements } = overview;
   const user = ctx.user;
   const continueList = (profile.history || []).slice(0, 4);
+  const isEmpty = stats.resources === 0;
+  const staff = user.role !== "student";
+  const intro = isEmpty
+    ? staff
+      ? "这是一间全新的云课堂，发布第一个课件就能开课了。"
+      : "资源库还是空的，等老师上传第一节课件就能开始上课了。"
+    : `${stats.pendingTasks > 0 ? `你还有 <b>${stats.pendingTasks}</b> 个任务没有完成，` : ""}今天也来探索一点新知识吧。云课堂已经为你准备了 ${stats.resources} 个互动资源。`;
 
   view.innerHTML = `
     <section class="hero">
       <h1>${greeting()}，${escapeHtml(user.displayName)} 👋</h1>
-      <p>${stats.pendingTasks > 0 ? `你还有 <b>${stats.pendingTasks}</b> 个任务没有完成，` : ""}今天也来探索一点新知识吧。云课堂已经为你准备了 ${stats.resources} 个互动资源。</p>
+      <p>${intro}</p>
       <div class="hero-actions">
-        <button class="btn" data-go="#/library">${icon("book", 18)} 进入资源库</button>
-        <button class="btn outline" data-go="#/tasks">${icon("tasks", 18)} 查看我的任务</button>
+        ${
+          isEmpty && staff
+            ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布第一个课件</button>
+               <button class="btn outline" data-go="#/admin">${icon("settings", 18)} 添加老师与学生</button>`
+            : `<button class="btn" data-go="#/library">${icon("book", 18)} 进入资源库</button>
+               <button class="btn outline" data-go="#/tasks">${icon("tasks", 18)} 查看我的任务</button>`
+        }
       </div>
       <div class="hero-stats">
         <div class="hero-stat"><b>${stats.resources}</b><span>教学资源</span></div>
@@ -92,7 +104,38 @@ export async function renderHome(view, ctx) {
         <span class="spacer"></span>
         <a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>
       </div>
-      ${recent.length ? `<div class="grid wide">${recent.slice(0, 6).map(resourceCard).join("")}</div>` : emptyState("还没有教学资源", "等老师发布第一个课件吧")}
+      ${
+        recent.length
+          ? `<div class="grid wide">${recent.slice(0, 6).map(resourceCard).join("")}</div>`
+          : staff
+          ? `<div class="card start-guide">
+               <div class="sg-head">
+                 <div>
+                   <h3>三步把课堂开起来</h3>
+                   <p>系统刚装好，里面还没有任何演示内容，从这里开始最省事。</p>
+                 </div>
+                 <span class="tag brand">第一次使用</span>
+               </div>
+               <div class="sg-steps">
+                 <a class="sg-step" href="#/publish">
+                   <span class="sg-num">1</span>
+                   <div><b>发布第一个课件</b><span>单个 HTML 或整个 zip 课件包都行，传完学生就能点开</span></div>
+                   ${icon("chevron", 16)}
+                 </a>
+                 <a class="sg-step" href="#/admin">
+                   <span class="sg-num">2</span>
+                   <div><b>添加老师与学生</b><span>在管理后台建账号，或把注册链接发给同学</span></div>
+                   ${icon("chevron", 16)}
+                 </a>
+                 <button class="sg-step" id="sg-ann">
+                   <span class="sg-num">3</span>
+                   <div><b>发一条校园公告</b><span>告诉大家云课堂已经上线</span></div>
+                   ${icon("chevron", 16)}
+                 </button>
+               </div>
+             </div>`
+          : emptyState("还没有教学资源", "等老师发布第一个课件吧")
+      }
     </section>
 
     <div class="duo section">
@@ -136,6 +179,7 @@ export async function renderHome(view, ctx) {
   view.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.go)));
 
   view.querySelector("#new-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
+  view.querySelector("#sg-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
 }
 
 function openAnnounceDialog(ctx) {

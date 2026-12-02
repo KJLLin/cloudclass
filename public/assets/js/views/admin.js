@@ -1,5 +1,5 @@
 import { admin as api } from "../api.js";
-import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, roleLabel } from "../ui.js";
+import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, roleLabel, KIND_LABELS } from "../ui.js";
 
 export async function renderAdmin(view, ctx) {
   if (ctx.user.role !== "admin") {
@@ -57,7 +57,12 @@ async function renderOverview(body) {
 
     <div class="card" style="margin-top:20px">
       <h2 class="section-title" style="font-size:15px;margin-bottom:16px">近 14 天学习行为</h2>
-      <div style="display:flex;align-items:flex-end;gap:8px;height:160px">
+      ${
+        data.daily.some((d) => d.actions > 0)
+          ? ""
+          : `<div class="chart-empty">${icon("chart", 30)}<span>最近 14 天还没有学习记录，等老师上传课件、学生打开后这里就会有曲线</span></div>`
+      }
+      <div style="display:${data.daily.some((d) => d.actions > 0) ? "flex" : "none"};align-items:flex-end;gap:8px;height:160px">
         ${data.daily
           .map(
             (d) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end">
@@ -88,12 +93,16 @@ async function renderOverview(body) {
       </div>
       <div class="card">
         <h2 class="section-title" style="font-size:15px;margin-bottom:12px">内容类型</h2>
-        ${data.byKind
-          .map(
-            (k) => `<div class="meta-row"><span class="k">${k.kind === "html" ? "互动课件" : k.kind === "game" ? "小游戏" : "外链"}</span>
+        ${
+          data.byKind.length
+            ? data.byKind
+                .map(
+                  (k) => `<div class="meta-row"><span class="k">${KIND_LABELS[k.kind] || "其他"}</span>
             <span class="v">${k.n} 个</span></div>`
-          )
-          .join("")}
+                )
+                .join("")
+            : `<div class="mini-empty">还没有发布任何内容</div>`
+        }
       </div>
     </div>`;
 }

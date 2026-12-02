@@ -16,7 +16,7 @@ export function renderSetup(app, { onDone }) {
         <h1>欢迎，<br />先把你的学校建起来</h1>
         <p>只需 30 秒完成初始化。所有数据都存放在你自己的 Cloudflare D1 数据库中，永久免费额度足够一所学校日常使用。</p>
         <div class="auth-feats">
-          <div class="auth-feat"><span class="ico">${icon("upload", 18)}</span><div>老师一键上传 HTML 课件、小游戏，学生打开即用</div></div>
+          <div class="auth-feat"><span class="ico">${icon("upload", 18)}</span><div>老师一键上传 HTML 课件、多文件课件包，学生打开即用</div></div>
           <div class="auth-feat"><span class="ico">${icon("tasks", 18)}</span><div>发布任务、在线提交、批改打分，学习进度一目了然</div></div>
           <div class="auth-feat"><span class="ico">${icon("trophy", 18)}</span><div>学习时长、积分与徽章，让坚持变得更有成就感</div></div>
         </div>
@@ -51,9 +51,9 @@ export function renderSetup(app, { onDone }) {
             <input class="input" name="password2" type="password" placeholder="再输入一次" required />
           </div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--ink-2);margin:18px 0 6px;cursor:pointer">
-            <input type="checkbox" name="demo" checked style="margin-top:3px;width:16px;height:16px;accent-color:var(--brand)" />
-            <span>填充演示数据（1 位老师、6 位学生、7 个示例资源、任务与公告）<br />
-            <span style="font-size:11.5px;color:var(--ink-3)">演示账号：wang / Teacher@123，xiaoming / Student@123</span></span>
+            <input type="checkbox" name="demo" style="margin-top:3px;width:16px;height:16px;accent-color:var(--brand)" />
+            <span>顺便生成演示数据<em style="font-style:normal;color:var(--ink-3)">（可选）</em><br />
+            <span style="font-size:11.5px;color:var(--ink-3)">1 位老师、6 位学生、7 个示例资源、任务与公告<br />演示账号 wang / Teacher@123、xiaoming / Student@123；不勾选则从空系统开始</span></span>
           </label>
           <button class="btn lg block" type="submit" style="margin-top:18px">创建我的云课堂</button>
         </form>
