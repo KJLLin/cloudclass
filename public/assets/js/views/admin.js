@@ -1,5 +1,5 @@
 import { admin as api } from "../api.js";
-import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, roleLabel, KIND_LABELS } from "../ui.js";
+import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, formDialog, roleLabel, KIND_LABELS } from "../ui.js";
 
 export async function renderAdmin(view, ctx) {
   if (ctx.user.role !== "admin") {
@@ -113,13 +113,16 @@ async function renderUsers(body, ctx) {
   body.innerHTML = `
     <div class="toolbar">
       <input class="input" id="user-search" placeholder="搜索账号 / 昵称 / 班级" style="max-width:280px;height:38px" />
+      <span class="toolbar-count" id="user-count">共 ${items.length} 位</span>
       <span class="spacer"></span>
       <button class="btn" id="add-user">${icon("plus", 17)} 新建用户</button>
     </div>
     <div class="table-wrap">
-      <table class="tbl">
+      <table class="tbl users">
         <thead><tr><th>用户</th><th>角色</th><th>班级</th><th>积分</th><th>最近活跃</th><th style="text-align:right">操作</th></tr></thead>
-        <tbody id="user-rows">${items.map(userRow).join("")}</tbody>
+        <tbody id="user-rows">${items.map(userRow).join("")}
+          <tr id="user-empty" hidden><td colspan="6"><div class="mini-empty">没有匹配的用户</div></td></tr>
+        </tbody>
       </table>
     </div>`;
 
@@ -127,9 +130,16 @@ async function renderUsers(body, ctx) {
 
   body.querySelector("#user-search").addEventListener("input", (e) => {
     const q = e.target.value.trim().toLowerCase();
-    rows.querySelectorAll("tr").forEach((tr) => {
-      tr.style.display = tr.dataset.search.includes(q) ? "" : "none";
+    let shown = 0;
+    rows.querySelectorAll("tr[data-search]").forEach((tr) => {
+      const hit = tr.dataset.search.includes(q);
+      tr.style.display = hit ? "" : "none";
+      if (hit) shown += 1;
     });
+    const empty = rows.querySelector("#user-empty");
+    if (empty) empty.hidden = shown > 0;
+    const count = body.querySelector("#user-count");
+    if (count) count.textContent = q ? `匹配 ${shown} / ${items.length}` : `共 ${items.length} 位`;
   });
 
   rows.addEventListener("change", async (e) => {
@@ -172,10 +182,18 @@ async function renderUsers(body, ctx) {
     }
     const reset = e.target.closest("[data-reset-user]");
     if (reset) {
-      const pwd = prompt("输入新密码（至少 6 位）");
-      if (!pwd) return;
+      const name = reset.closest("tr").querySelector(".cell-user b, .cell-user div div")?.textContent || "该用户";
+      const data = await formDialog({
+        title: "重置密码",
+        fields: [{
+          name: "password", type: "password", label: `为「${name}」设置新密码`, placeholder: "至少 6 位",
+          required: true, minLength: 6, autocomplete: "new-password", hint: "重置后请把新密码告诉本人，旧密码立即失效",
+        }],
+        okText: "重置",
+      });
+      if (!data) return;
       try {
-        await api.updateUser(reset.dataset.resetUser, { password: pwd });
+        await api.updateUser(reset.dataset.resetUser, { password: data.password });
         toast("密码已重置", "success");
       } catch (err) {
         toast(err.message, "error");
@@ -187,12 +205,13 @@ async function renderUsers(body, ctx) {
     const dlg = document.createElement("dialog");
     dlg.className = "modal";
     dlg.innerHTML = `<div class="modal-inner">
-      <div class="modal-head"><h3>新建用户</h3></div>
+      <div class="modal-head"><h3>新建用户</h3><span class="spacer"></span>
+        <button type="button" class="icon-btn modal-x" data-cancel aria-label="关闭">${icon("close", 18)}</button></div>
       <form id="nu-form">
         <div class="field"><label>账号</label><input class="input" name="username" required placeholder="3-20 位字母数字" /></div>
         <div class="field"><label>昵称</label><input class="input" name="displayName" required /></div>
         <div class="field"><label>初始密码</label><input class="input" name="password" required placeholder="至少 6 位" /></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-row" style="gap:12px">
           <div class="field"><label>角色</label>
             <select class="select" name="role" style="width:100%;height:44px;border-radius:14px">
               <option value="student">学生</option><option value="teacher">教师</option><option value="admin">管理员</option>
@@ -204,7 +223,7 @@ async function renderUsers(body, ctx) {
       </form></div>`;
     document.body.appendChild(dlg);
     dlg.showModal();
-    dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
+    dlg.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
     dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
     dlg.querySelector("#nu-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -242,6 +261,12 @@ function userRow(u) {
 
 async function renderSettings(body, ctx) {
   const { settings } = await api.settings();
+  const installed = (() => {
+    const d = new Date(settings.installedAt || "");
+    if (Number.isNaN(d.getTime())) return settings.installedAt || "未知";
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  })();
   body.innerHTML = `
     <div class="card" style="max-width:640px">
       <h2 class="section-title" style="font-size:15px;margin-bottom:18px">系统设置</h2>
@@ -250,23 +275,25 @@ async function renderSettings(body, ctx) {
           <input class="input" name="appName" value="${escapeHtml(settings.appName)}" maxlength="40" /></div>
         <div class="field"><label>教师邀请码</label>
           <input class="input" name="teacherCode" value="${escapeHtml(settings.teacherCode)}" placeholder="留空表示不允许自助注册教师" />
-          <div class="hint">学生使用该邀请码注册时会自动获得教师权限</div></div>
+          <div class="hint">填写该邀请码注册的账号会直接获得教师权限；留空则只能由管理员手动创建教师账号</div></div>
         <div class="field">
           <label style="display:flex;gap:10px;align-items:center;font-size:13px">
             <input type="checkbox" name="allowRegister" ${settings.allowRegister ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--brand)" />
             允许学生自助注册
           </label>
         </div>
-        <button class="btn" type="submit">保存设置</button>
+        <button class="btn" type="submit" style="margin-top:8px">保存设置</button>
       </form>
       <div style="margin-top:24px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)">
-        系统安装于 ${escapeHtml(settings.installedAt || "未知")}，数据存储于 Cloudflare D1
+        系统安装于 ${escapeHtml(installed)}，数据存储于 Cloudflare D1
       </div>
     </div>`;
 
   body.querySelector("#set-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const btn = e.submitter || e.target.querySelector("button[type=submit]");
     const data = new FormData(e.target);
+    if (btn) { btn.disabled = true; btn.textContent = "保存中…"; }
     try {
       await api.saveSettings({
         appName: data.get("appName"),
@@ -275,8 +302,13 @@ async function renderSettings(body, ctx) {
       });
       toast("设置已保存", "success");
       ctx.settings.appName = data.get("appName");
+      const brand = document.querySelector(".brand-name");
+      if (brand) brand.textContent = data.get("appName");
+      document.title = `管理后台 · ${data.get("appName")}`;
     } catch (err) {
       toast(err.message, "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "保存设置"; }
     }
   });
 }

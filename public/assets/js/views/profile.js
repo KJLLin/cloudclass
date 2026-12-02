@@ -121,9 +121,16 @@ export async function renderProfile(view, ctx) {
 function modalShell(title, inner) {
   const dlg = document.createElement("dialog");
   dlg.className = "modal";
-  dlg.innerHTML = `<div class="modal-inner"><div class="modal-head"><h3>${escapeHtml(title)}</h3></div>${inner}</div>`;
+  dlg.innerHTML = `<div class="modal-inner"><div class="modal-head"><h3>${escapeHtml(title)}</h3><span class="spacer"></span>
+    <button type="button" class="icon-btn modal-x" data-close aria-label="关闭">${icon("close", 18)}</button></div>${inner}</div>`;
   document.body.appendChild(dlg);
   dlg.showModal();
+  dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+  const first = dlg.querySelector("input, textarea");
+  if (first) {
+    first.focus();
+    if (first.value) first.select?.();
+  }
   dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
   return dlg;
 }
@@ -133,7 +140,7 @@ function openEditProfile(ctx) {
   const dlg = modalShell(
     "编辑资料",
     `<form id="pf-form">
-      <div class="field"><label>昵称</label><input class="input" name="displayName" value="${escapeHtml(u.displayName)}" maxlength="20" /></div>
+      <div class="field"><label>昵称</label><input class="input" name="displayName" value="${escapeHtml(u.displayName)}" maxlength="20" required /></div>
       <div class="field"><label>班级</label><input class="input" name="className" value="${escapeHtml(u.className || "")}" maxlength="30" /></div>
       <div class="field"><label>个性签名</label><input class="input" name="bio" value="${escapeHtml(u.bio || "")}" maxlength="120" placeholder="一句话介绍自己" /></div>
       <div class="modal-foot"><button type="button" class="btn ghost" data-cancel>取消</button>
@@ -143,6 +150,9 @@ function openEditProfile(ctx) {
   dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
   dlg.querySelector("#pf-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    btn.textContent = "保存中…";
     try {
       const res = await auth.updateMe(Object.fromEntries(new FormData(e.target)));
       ctx.setUser(res.user);
@@ -151,6 +161,8 @@ function openEditProfile(ctx) {
       ctx.refresh();
     } catch (err) {
       toast(err.message, "error");
+      btn.disabled = false;
+      btn.textContent = "保存";
     }
   });
 }
@@ -159,8 +171,8 @@ function openChangePassword(ctx) {
   const dlg = modalShell(
     "修改密码",
     `<form id="pwd-form">
-      <div class="field"><label>原密码</label><input class="input" type="password" name="oldPassword" required /></div>
-      <div class="field"><label>新密码</label><input class="input" type="password" name="newPassword" required placeholder="至少 6 位" /></div>
+      <div class="field"><label>原密码</label><input class="input" type="password" name="oldPassword" required autocomplete="current-password" /></div>
+      <div class="field"><label>新密码</label><input class="input" type="password" name="newPassword" required minlength="6" autocomplete="new-password" placeholder="至少 6 位" /></div>
       <div class="modal-foot"><button type="button" class="btn ghost" data-cancel>取消</button>
         <button class="btn" type="submit">确认修改</button></div>
     </form>`
@@ -168,12 +180,17 @@ function openChangePassword(ctx) {
   dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
   dlg.querySelector("#pwd-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    btn.textContent = "修改中…";
     try {
       await auth.password(Object.fromEntries(new FormData(e.target)));
       toast("密码已修改，其他设备已退出登录", "success");
       dlg.close();
     } catch (err) {
       toast(err.message, "error");
+      btn.disabled = false;
+      btn.textContent = "确认修改";
     }
   });
 }

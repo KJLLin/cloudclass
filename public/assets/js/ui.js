@@ -194,13 +194,23 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
     dlg.className = "modal";
     const body = fields
       .map((f) => {
+        const attrs = [
+          f.required ? "required" : "",
+          f.minLength ? `minlength="${f.minLength}"` : "",
+          f.pattern ? `pattern="${escapeHtml(f.pattern)}"` : "",
+          f.inputmode ? `inputmode="${f.inputmode}"` : "",
+          f.autocomplete ? `autocomplete="${f.autocomplete}"` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const hint = f.hint ? `<div class="hint">${escapeHtml(f.hint)}</div>` : "";
         if (f.type === "textarea") {
           return `<div class="field"><label>${escapeHtml(f.label)}</label>
-            <textarea class="textarea" name="${f.name}" placeholder="${escapeHtml(f.placeholder || "")}">${escapeHtml(f.value || "")}</textarea></div>`;
+            <textarea class="textarea" name="${f.name}" placeholder="${escapeHtml(f.placeholder || "")}" ${attrs}>${escapeHtml(f.value || "")}</textarea>${hint}</div>`;
         }
         const inputType = f.type || "text";
         return `<div class="field"><label>${escapeHtml(f.label)}</label>
-          <input class="input" type="${inputType}" name="${f.name}" value="${escapeHtml(f.value || "")}" placeholder="${escapeHtml(f.placeholder || "")}" /></div>`;
+          <input class="input" type="${inputType}" name="${f.name}" value="${escapeHtml(f.value || "")}" placeholder="${escapeHtml(f.placeholder || "")}" ${attrs} />${hint}</div>`;
       })
       .join("");
     dlg.innerHTML = `<div class="modal-inner">
@@ -217,6 +227,11 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
     </div>`;
     document.body.appendChild(dlg);
     dlg.showModal();
+    const first = dlg.querySelector("input, textarea");
+    if (first) {
+      first.focus();
+      if (first.value) first.select?.();
+    }
     dlg.querySelectorAll("[data-act=cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
     dlg.querySelector("#dlg-form").addEventListener("submit", (e) => {
       e.preventDefault();

@@ -27,14 +27,36 @@ const NAV = [
 
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
+  const color = state.theme === "dark" ? "#0d1015" : "#f7f9fd";
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.removeAttribute("media");
+    m.setAttribute("content", color);
+  });
 }
 
-function toggleTheme() {
-  state.theme = state.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("cc-theme", state.theme);
-  applyTheme();
-  const btn = document.querySelector("[data-theme-toggle]");
-  if (btn) btn.innerHTML = icon(state.theme === "dark" ? "sun" : "moon", 20);
+function toggleTheme(e) {
+  const next = state.theme === "dark" ? "light" : "dark";
+  const apply = () => {
+    state.theme = next;
+    localStorage.setItem("cc-theme", next);
+    applyTheme();
+    const btn = document.querySelector("[data-theme-toggle]");
+    if (btn) btn.innerHTML = icon(next === "dark" ? "sun" : "moon", 20);
+  };
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || reduce) return apply();
+
+  const rect = (e?.currentTarget || document.querySelector("[data-theme-toggle]"))?.getBoundingClientRect();
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 60;
+  const y = rect ? rect.top + rect.height / 2 : 40;
+  const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const vt = document.startViewTransition(apply);
+  vt.ready.then(() => {
+    document.documentElement.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+      { duration: 460, easing: "cubic-bezier(.22,1,.36,1)", pseudoElement: "::view-transition-new(root)" }
+    );
+  }).catch(() => {});
 }
 
 export function navigate(hash) {
@@ -127,9 +149,14 @@ function renderShell() {
     if (searchClear) searchClear.hidden = !searchInput.value;
   };
   searchInput.addEventListener("input", syncClear);
-  searchClear?.addEventListener("click", () => {
+  const clearSearch = () => {
     searchInput.value = "";
     syncClear();
+    const [path, qs] = location.hash.replace(/^#/, "").split("?");
+    if (path === "/library" && qs && new URLSearchParams(qs).has("q")) navigate("#/library");
+  };
+  searchClear?.addEventListener("click", () => {
+    clearSearch();
     searchInput.focus();
   });
   searchInput.addEventListener("keydown", (e) => {
@@ -138,12 +165,8 @@ function renderShell() {
       if (!q) return searchInput.blur();
       navigate("#/library" + "?q=" + encodeURIComponent(q));
     } else if (e.key === "Escape") {
-      if (searchInput.value) {
-        searchInput.value = "";
-        syncClear();
-      } else {
-        searchInput.blur();
-      }
+      if (searchInput.value) clearSearch();
+      else searchInput.blur();
     }
   });
 
@@ -231,6 +254,15 @@ export function roleLabel(role) {
   return { student: "学生", teacher: "教师", admin: "管理员" }[role] || role;
 }
 
+const PAGE_TITLES = {
+  "/": "首页",
+  "/library": "资源库",
+  "/tasks": "任务中心",
+  "/publish": "发布资源",
+  "/admin": "管理后台",
+  "/me": "个人中心",
+};
+
 function currentRoute() {
   const raw = location.hash.replace(/^#/, "") || "/";
   const [path, query] = raw.split("?");
@@ -300,6 +332,8 @@ async function route() {
   const view = document.getElementById("view");
   if (!view) return;
   setActiveNav(path);
+  const pageName = path.startsWith("/r/") ? "资源" : PAGE_TITLES[path] || "";
+  document.title = pageName ? `${pageName} · ${state.settings?.appName || "云课堂"}` : state.settings?.appName || "云课堂";
   window.scrollTo({ top: 0, behavior: "instant" });
   startBar();
 
@@ -320,8 +354,15 @@ async function route() {
     else if (path === "/publish") await renderPublish(view, ctx, params.get("id"));
     else if (path === "/admin") await renderAdmin(view, ctx);
     else if (path === "/me") await renderProfile(view, ctx);
-    else view.innerHTML = `<div class="empty"><div class="ico">${icon("search", 44)}</div><p>页面不存在</p>
-      <p><a class="btn tonal" href="#/">回到首页</a></p></div>`;
+    else view.innerHTML = `<div class="page-missing">
+      <div class="pm-ico">${icon("compass", 34)}</div>
+      <h2>这个页面走丢了</h2>
+      <p>链接可能已经失效，或者地址拼错了。</p>
+      <div class="pm-acts">
+        <a class="btn" href="#/">回到首页</a>
+        <a class="btn tonal" href="#/library">去资源库</a>
+      </div>
+    </div>`;
   } catch (err) {
     if (err.status === 401) {
       state.user = null;
@@ -331,10 +372,15 @@ async function route() {
     view.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
       <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
   }
-  view.classList.remove("page-enter");
+  const firstPaint = !document.body.dataset.painted;
+  view.classList.remove("page-enter", "enter-first");
   void view.offsetWidth;
   view.classList.add("page-enter");
-  animateCounts(view);
+  if (firstPaint) {
+    document.body.dataset.painted = "1";
+    view.classList.add("enter-first");
+    animateCounts(view);
+  }
   endBar();
 }
 

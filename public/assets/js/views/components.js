@@ -35,7 +35,10 @@ export function bindResourceCards(root) {
   root.querySelectorAll("[data-res]").forEach((el) => {
     el.addEventListener("click", () => (location.hash = "#/r/" + el.dataset.res));
     el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") location.hash = "#/r/" + el.dataset.res;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        location.hash = "#/r/" + el.dataset.res;
+      }
     });
   });
 }

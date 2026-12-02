@@ -50,10 +50,10 @@ export async function renderPublish(view, ctx, editId) {
         <p class="page-sub">单文件课件直接上传 HTML；多文件项目打包成 zip，学生照样一点即用</p>
       </div>
       <span class="spacer"></span>
-      <a class="btn ghost" href="#/library">${icon("back", 17)} 返回资源库</a>
+      <a class="btn ghost page-back" href="#/library">${icon("back", 17)} 返回资源库</a>
     </div>
 
-    <div class="split" style="grid-template-columns:minmax(0,1.35fr) minmax(280px,.9fr)">
+    <div class="split publish-split">
       <form class="card" id="pub-form" style="padding:24px">
         <div class="field">
           <label for="f-title">资源标题 *</label>
@@ -66,7 +66,7 @@ export async function renderPublish(view, ctx, editId) {
             placeholder="告诉学生这个资源能做什么">${escapeHtml(editing?.summary || "")}</textarea>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="form-row">
           <div class="field">
             <label for="f-cat">学科</label>
             <select class="select" id="f-cat" name="category" style="width:100%;height:44px;border-radius:14px">
@@ -117,7 +117,7 @@ export async function renderPublish(view, ctx, editId) {
               <div class="upload-zone" id="drop-zone" tabindex="0" role="button">
                 <div class="upz-ico">${icon("upload", 26)}</div>
                 <p><b>点击选择</b> 或把 HTML 文件拖到这里</p>
-                <p class="hint">支持 .html / .htm，单个文件不超过 4MB</p>
+                <p class="hint">支持 .html / .htm，原文件不超过 4MB，压缩后需小于 2MB</p>
                 <p id="file-name" style="color:var(--brand);font-size:12.5px;margin-top:8px">${state.fileName}</p>
               </div>
               <input type="file" id="file-input" accept=".html,.htm,text/html" hidden />

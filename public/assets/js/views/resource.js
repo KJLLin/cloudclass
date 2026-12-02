@@ -134,14 +134,16 @@ export async function renderResource(view, ctx, id) {
 
         <div class="card" style="margin-top:20px">
           <div class="section-head" style="margin-bottom:8px">
-            <h2 class="section-title" style="font-size:15px">${icon("message", 18)} 讨论 (${commentsData.items.length})</h2>
+            <h2 class="section-title" style="font-size:15px">${icon("message", 18)} 讨论 <span id="comment-count">(${commentsData.items.length})</span></h2>
           </div>
           <div id="comments">${renderComments(commentsData.items, ctx)}</div>
-          <div style="display:flex;gap:10px;margin-top:14px">
+          <div class="comment-box">
             ${avatarHtml(ctx.user.displayName, { size: 34 })}
-            <input class="input" id="comment-input" placeholder="说点什么，和同学一起讨论…" maxlength="500" />
+            <textarea class="textarea" id="comment-input" rows="1" maxlength="500"
+              placeholder="说点什么…"></textarea>
             <button class="btn" id="comment-btn">发送</button>
           </div>
+          <p class="comment-hint">Enter 发送，Shift + Enter 换行</p>
         </div>
       </div>
 
@@ -273,24 +275,47 @@ export async function renderResource(view, ctx, id) {
     likeBtn.disabled = false;
   });
 
-  view.querySelector("#comment-btn")?.addEventListener("click", async () => {
-    const input = view.querySelector("#comment-input");
-    const content = input.value.trim();
-    if (!content) return;
+  const commentInput = view.querySelector("#comment-input");
+  const commentBtn = view.querySelector("#comment-btn");
+  const autoGrow = () => {
+    if (!commentInput) return;
+    commentInput.style.height = "auto";
+    commentInput.style.height = Math.min(120, commentInput.scrollHeight) + "px";
+  };
+  commentInput?.addEventListener("input", autoGrow);
+
+  commentBtn?.addEventListener("click", async () => {
+    if (!commentInput || commentBtn.disabled) return;
+    const content = commentInput.value.trim();
+    if (!content) {
+      commentInput.focus();
+      return;
+    }
+    commentBtn.disabled = true;
+    commentBtn.textContent = "发送中…";
     try {
       await resources.comment(r.id, content);
-      input.value = "";
+      commentInput.value = "";
+      autoGrow();
       const fresh = await resources.comments(r.id);
       view.querySelector("#comments").innerHTML = renderComments(fresh.items, ctx);
       bindCommentDelete(view, ctx);
+      const count = view.querySelector("#comment-count");
+      if (count) count.textContent = `(${fresh.items.length})`;
       toast("评论成功", "success");
     } catch (err) {
       toast(err.message, "error");
+    } finally {
+      commentBtn.disabled = false;
+      commentBtn.textContent = "发送";
     }
   });
 
-  view.querySelector("#comment-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") view.querySelector("#comment-btn").click();
+  commentInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      commentBtn.click();
+    }
   });
 
   view.querySelector("#edit-btn")?.addEventListener("click", () => (location.hash = "#/publish?id=" + r.id));
@@ -336,9 +361,21 @@ function renderComments(items, ctx) {
 function bindCommentDelete(view, ctx) {
   view.querySelectorAll("[data-del-comment]").forEach((btn) => {
     btn.onclick = async () => {
+      const ok = await confirmDialog({ title: "删除评论", message: "删除后无法恢复，确定吗？", okText: "删除", danger: true });
+      if (!ok) return;
       try {
-        await fetch(`/api/comments/${btn.dataset.delComment}`, { method: "DELETE", credentials: "same-origin" });
-        btn.closest(".comment").remove();
+        const res = await fetch(`/api/comments/${btn.dataset.delComment}`, { method: "DELETE", credentials: "same-origin" });
+        if (!res.ok) throw new Error("删除失败");
+        const comment = btn.closest(".comment");
+        comment?.remove();
+        const count = view.querySelector("#comment-count");
+        if (count) {
+          const n = view.querySelectorAll("#comments .comment").length;
+          count.textContent = `(${n})`;
+        }
+        if (!view.querySelector("#comments .comment")) {
+          view.querySelector("#comments").innerHTML = renderComments([], ctx);
+        }
       } catch {
         toast("删除失败", "error");
       }

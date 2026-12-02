@@ -1,5 +1,5 @@
 import { resources } from "../api.js";
-import { escapeHtml, icon, toast, skeletonGrid, emptyState, CATEGORY_LABELS } from "../ui.js";
+import { escapeHtml, icon, toast, skeletonGrid, CATEGORY_LABELS } from "../ui.js";
 import { resourceCard, bindResourceCards } from "./components.js";
 
 const KIND_TABS = [
@@ -53,7 +53,7 @@ export async function renderLibrary(view, ctx) {
       ${user.role !== "student" ? `<button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button>` : ""}
     </div>
 
-    <div id="result-meta" style="font-size:12.5px;color:var(--ink-3);margin-bottom:14px"></div>
+    <div id="result-meta" class="result-meta"></div>
     <div id="grid">${skeletonGrid(8)}</div>
     <div style="text-align:center;margin-top:24px" id="more-wrap"></div>`;
 
@@ -92,7 +92,18 @@ export async function renderLibrary(view, ctx) {
     state.total = data.total;
     state.loaded = state.loaded.concat(data.items);
 
-    meta.textContent = `共 ${data.total} 个资源${state.q ? ` · 搜索「${state.q}」` : ""}`;
+    meta.innerHTML = `<span>共 ${data.total} 个资源</span>${
+      state.q
+        ? `<button class="search-tag" id="clear-q" title="清除搜索">搜索「${escapeHtml(state.q)}」${icon("close", 12)}</button>`
+        : ""
+    }`;
+    meta.querySelector("#clear-q")?.addEventListener("click", () => {
+      state.q = "";
+      const gs = document.querySelector("#global-search");
+      if (gs) gs.value = "";
+      syncUrl();
+      load(true).catch((e) => toast(e.message, "error"));
+    });
     const pristine = !state.q && !state.kind && !state.category && !state.mine && data.total === 0;
     grid.innerHTML = state.loaded.length
       ? `<div class="grid">${state.loaded.map(resourceCard).join("")}</div>`
@@ -111,9 +122,27 @@ export async function renderLibrary(view, ctx) {
                  : `<a class="btn" href="#/publish" style="margin-top:16px;display:inline-flex">${icon("upload", 16)} 发布第一个资源</a>`
              }
            </div>`
-        : emptyState(state.q ? "没有找到相关资源" : "这个分类还没有资源", "换个关键词或分类试试");
+        : `<div class="empty">
+             <div class="ico">${icon("search", 40)}</div>
+             <p>${state.q ? `没有找到「${escapeHtml(state.q)}」` : "这个分类还没有资源"}</p>
+             <p style="font-size:12px">换个关键词，或者清除筛选看全部</p>
+             <button class="btn tonal" id="clear-filters" style="margin-top:14px">清除筛选</button>
+           </div>`;
 
     bindResourceCards(grid);
+    grid.querySelector("#clear-filters")?.addEventListener("click", () => {
+      state.q = "";
+      state.kind = "";
+      state.category = "";
+      state.mine = false;
+      const gs = document.querySelector("#global-search");
+      if (gs) gs.value = "";
+      view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === ""));
+      view.querySelector("#cat-select").value = "";
+      view.querySelector("#mine-tab")?.classList.remove("active");
+      syncUrl();
+      load(true).catch((e) => toast(e.message, "error"));
+    });
 
     moreWrap.innerHTML =
       state.loaded.length < state.total
@@ -123,8 +152,16 @@ export async function renderLibrary(view, ctx) {
     if (moreBtn) {
       moreBtn.addEventListener("click", async () => {
         moreBtn.disabled = true;
+        moreBtn.textContent = "加载中…";
         state.page += 1;
-        await load();
+        try {
+          await load();
+        } catch (err) {
+          state.page -= 1;
+          toast(err.message, "error");
+          moreBtn.disabled = false;
+          moreBtn.textContent = `加载更多（${state.loaded.length}/${state.total}）`;
+        }
       });
     }
   }

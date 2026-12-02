@@ -65,15 +65,19 @@ function teacherTaskCard(t) {
       <h3 class="task-title">${escapeHtml(t.title)} ${t.status === "closed" ? '<span class="tag">已关闭</span>' : ""}</h3>
       <p class="task-desc">${escapeHtml(t.description || "暂无说明")}</p>
       <div class="task-foot">
-        <span class="tag">${t.className || "全年级"}</span>
-        ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
+        <div class="task-tags">
+          <span class="tag">${t.className || "全年级"}</span>
+          ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
+        </div>
         <i class="tf-sep"></i>
         <span class="tf">${countdown(t.dueAt)}</span>
         <span class="tf">提交 ${t.submitCount || 0}/${t.targetCount || 0}</span>
         <span class="tf">批改 ${t.gradedCount || 0}</span>
         <span class="spacer"></span>
-        <div class="tf-prog"><i style="width:${rate}%"></i></div>
-        <span class="tf-pct">${rate}%</span>
+        <div class="tf-meter">
+          <div class="tf-prog"><i style="width:${rate}%"></i></div>
+          <span class="tf-pct">${rate}%</span>
+        </div>
       </div>
     </div>
   </div>`;
@@ -92,8 +96,10 @@ function studentTaskCard(t) {
       <h3 class="task-title">${escapeHtml(t.title)}</h3>
       <p class="task-desc">${escapeHtml(t.description || "暂无说明")}</p>
       <div class="task-foot">
-        ${status}
-        ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
+        <div class="task-tags">
+          ${status}
+          ${t.resourceTitle ? `<span class="tag brand">${icon("book", 12)} ${escapeHtml(t.resourceTitle)}</span>` : ""}
+        </div>
         <i class="tf-sep"></i>
         <span class="tf">${countdown(t.dueAt)}</span>
         <span class="tf">${t.points} 积分</span>
@@ -235,17 +241,19 @@ async function openCreateDialog(ctx) {
   const dialog = document.createElement("dialog");
   dialog.className = "modal";
   dialog.innerHTML = `<div class="modal-inner">
-    <div class="modal-head"><h3>布置新任务</h3></div>
+    <div class="modal-head"><h3>布置新任务</h3><span class="spacer"></span>
+      <button type="button" class="icon-btn modal-x" data-cancel aria-label="关闭">${icon("close", 18)}</button></div>
     <form id="task-form">
       <div class="field"><label>任务标题</label>
         <input class="input" name="title" placeholder="例如：完成二次函数探究报告" required maxlength="60" /></div>
       <div class="field"><label>具体要求</label>
         <textarea class="textarea" name="description" placeholder="写清楚要做什么、提交什么形式"></textarea></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-row">
         <div class="field"><label>班级</label>
           <input class="input" name="className" placeholder="留空表示全年级" /></div>
         <div class="field"><label>截止日期</label>
-          <input class="input" type="date" name="dueAt" /></div>
+          <input class="input" type="date" name="dueAt" lang="zh-CN" /></div>
+        <p class="field-hint" style="grid-column:1/-1">不填表示没有截止日期，学生随时可以提交</p>
       </div>
       <div class="field"><label>关联资源（选填）</label>
         <select class="select" name="resourceId" id="res-select" style="width:100%;height:44px;border-radius:14px">
@@ -259,7 +267,8 @@ async function openCreateDialog(ctx) {
   </div>`;
   document.body.appendChild(dialog);
   dialog.showModal();
-  dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+  dialog.querySelector('input[name="title"]')?.focus();
+  dialog.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("close", () => setTimeout(() => dialog.remove(), 60));
 
   const preset = ctx.params.get("resource");
