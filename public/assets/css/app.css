@@ -16,7 +16,7 @@
   --danger-fill: #c5221f;
 
   --bg: #f6f8fc;
-  --bg-glow-1: rgba(66, 133, 244, .06);
+  --wash: rgba(66, 133, 244, .06);
   --rail-bg: #eff4fb;
   --surface: #ffffff;
   --surface-2: #f1f4f9;
@@ -47,7 +47,7 @@
   --bg: #0d1015;
   --brand: #1a73e8;
   --brand-hover: #1765cc;
-  --bg-glow-1: rgba(66, 133, 244, .10);
+  --wash: rgba(66, 133, 244, .10);
   --rail-bg: #0f141b;
   --surface: #151a22;
   --surface-2: #1c222c;
@@ -98,7 +98,7 @@ button, [role="button"], .chip, .segmented button, .auth-tabs button, .bottom-na
 body {
   margin: 0;
   background:
-    radial-gradient(1100px 620px at 12% -10%, var(--bg-glow-1), transparent 62%),
+    radial-gradient(1100px 620px at 12% -10%, var(--wash), transparent 62%),
     var(--bg);
   color: var(--ink);
   font-family: "Google Sans Text", "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -471,7 +471,6 @@ img { max-width: 100%; display: block; }
 .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .duo .card { display: flex; flex-direction: column; }
 .grid.wide .res-cover { aspect-ratio: 16 / 9; }
-.grid.wide .res-cover .glyph { font-size: 52px; }
 
 /* ---------- 公告 ---------- */
 .ann-list { display: flex; flex-direction: column; }
@@ -1230,7 +1229,6 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .hero h1 { font-size: 24px; }
   .page-title { font-size: 22px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
-  .res-cover .glyph { font-size: 34px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .stat-card { padding: 14px; gap: 10px; }
   .stat-num { font-size: 19px; }
@@ -1271,7 +1269,7 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero::before, .hero::after, .boot-bar i, .route-bar, .confetti i { animation: none !important; }
+  .boot-bar i, .route-bar, .confetti i { animation: none !important; }
   .skeleton::after { animation: none !important; opacity: .35; }
   #view.page-enter { animation: none !important; }
   * { transition-duration: 100ms !important; }

@@ -80,7 +80,7 @@ export async function renderHome(view, ctx) {
             <div class="section-head">
               <h2 class="section-title">${icon("clock", 19)} 继续学习</h2>
               <span class="spacer"></span>
-              <a class="link-more" href="#/me">学习档案 ${icon("chevron", 14)}</a>
+              <a class="link-more" href="#/me">学习档案</a>
             </div>
             <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
               ${continueList
@@ -106,7 +106,7 @@ export async function renderHome(view, ctx) {
       <div class="section-head">
         <h2 class="section-title">${icon("stack", 19)} ${recent.length ? "最新发布" : "开始使用"}</h2>
         <span class="spacer"></span>
-        ${recent.length ? `<a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>` : ""}
+        ${recent.length ? `<a class="link-more" href="#/library">全部资源</a>` : ""}
       </div>
       ${
         recent.length
@@ -170,7 +170,7 @@ export async function renderHome(view, ctx) {
             <div class="section-head">
               <h2 class="section-title">${icon("flame", 19)} 大家都在用</h2>
               <span class="spacer"></span>
-              <a class="link-more" href="#/library?sort=popular">查看热门 ${icon("chevron", 14)}</a>
+              <a class="link-more" href="#/library?sort=popular">查看热门</a>
             </div>
             <div class="grid wide">${featured.map(resourceCard).join("")}</div>
           </section>`
