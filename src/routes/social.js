@@ -1,6 +1,7 @@
 import { uid } from "../lib/crypto.js";
 import { ok, fail, parseBody, str, num, today, nowIso } from "../lib/http.js";
 import { isTeacher, isAdmin } from "../lib/session.js";
+import { normalizePrefs } from "../lib/prefs.js";
 
 export async function listAnnouncements(env, user, url) {
   const limit = Math.min(num(url.searchParams.get("limit"), 20), 50);
@@ -142,10 +143,11 @@ export async function leaderboard(env, user, url) {
   const rows =
     range === "week"
       ? await env.DB.prepare(
-          `SELECT u.id, u.display_name, u.avatar, u.class_name, u.points,
+          `SELECT u.id, u.display_name, u.avatar, u.class_name, u.points, p.data AS prefs,
                   COALESCE(SUM(a.seconds),0) AS seconds,
                   COUNT(CASE WHEN a.action = 'study' THEN 1 END) AS sessions
              FROM users u LEFT JOIN activities a ON a.user_id = u.id AND a.day >= ?
+             LEFT JOIN user_prefs p ON p.user_id = u.id
             WHERE u.role = 'student' AND u.is_active = 1 ${classSql}
             GROUP BY u.id
             ORDER BY seconds DESC, u.points DESC LIMIT 20`
@@ -153,9 +155,10 @@ export async function leaderboard(env, user, url) {
           .bind(since, ...params)
           .all()
       : await env.DB.prepare(
-          `SELECT u.id, u.display_name, u.avatar, u.class_name, u.points,
+          `SELECT u.id, u.display_name, u.avatar, u.class_name, u.points, p.data AS prefs,
                   COALESCE(SUM(a.seconds),0) AS seconds, 0 AS sessions
              FROM users u LEFT JOIN activities a ON a.user_id = u.id
+             LEFT JOIN user_prefs p ON p.user_id = u.id
             WHERE u.role = 'student' AND u.is_active = 1 ${classSql}
             GROUP BY u.id
             ORDER BY u.points DESC, seconds DESC LIMIT 20`
@@ -166,17 +169,21 @@ export async function leaderboard(env, user, url) {
   return ok({
     range,
     scope,
-    items: (rows.results || []).map((r, i) => ({
+    items: (rows.results || []).map((r, i) => {
+      const p = safePrefs(r.prefs);
+      return {
       rank: i + 1,
       id: r.id,
-      name: r.display_name,
-      avatar: r.avatar,
-      className: r.class_name,
+      name: p.anonymousBoard ? "匿名同学" : r.display_name,
+      avatar: p.anonymousBoard ? "anon" : r.avatar,
+      className: p.hideClass ? "" : r.class_name,
+      anonymous: p.anonymousBoard,
       points: r.points,
       minutes: Math.round((r.seconds || 0) / 60),
       sessions: r.sessions || 0,
       isMe: r.id === user.id,
-    })),
+      };
+    }),
   });
 }
 
@@ -278,4 +285,12 @@ export async function adminOverview(env) {
     byKind: byKind.results || [],
     daily: (daily.results || []).map((d) => ({ day: d.day, actions: d.n, minutes: Math.round((d.seconds || 0) / 60) })),
   });
+}
+
+function safePrefs(raw) {
+  try {
+    return normalizePrefs(raw || null);
+  } catch {
+    return normalizePrefs(null);
+  }
 }

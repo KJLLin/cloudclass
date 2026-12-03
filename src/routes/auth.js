@@ -4,6 +4,7 @@ import { publicUser, createSession, sessionCookie, destroySession, clearCookie }
 import { getSettings, setSetting, isInstalled } from "../lib/db.js";
 import { uid } from "../lib/crypto.js";
 import { seedDemoData } from "../seed/index.js";
+import { getUserPrefs } from "../lib/prefs.js";
 
 const loginFails = new Map();
 
@@ -125,7 +126,8 @@ export async function register(env, req) {
 
   const session = await createSession(env, id);
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
-  return new Response(JSON.stringify({ ok: true, user: publicUser(row) }), {
+  const prefs = await getUserPrefs(env, id);
+  return new Response(JSON.stringify({ ok: true, user: publicUser(row), prefs }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "set-cookie": sessionCookie(session.token, session.expires, req),
@@ -158,7 +160,8 @@ export async function login(env, req) {
   loginFails.delete(throttleKey(username));
   await env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(nowIso(), row.id).run();
   const session = await createSession(env, row.id);
-  return new Response(JSON.stringify({ ok: true, user: publicUser(row) }), {
+  const prefs = await getUserPrefs(env, row.id);
+  return new Response(JSON.stringify({ ok: true, user: publicUser(row), prefs }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "set-cookie": sessionCookie(session.token, session.expires, req),

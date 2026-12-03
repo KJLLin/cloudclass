@@ -1,6 +1,17 @@
 import { social, auth } from "../api.js";
 import { escapeHtml, icon, toast, timeAgo, avatarHtml, roleLabel, coverClass, emptyState, BADGE_ICONS, KIND_ICONS } from "../ui.js";
 
+function goalStrip(goal, weekMinutes) {
+  if (!goal) return "";
+  const pct = Math.min(100, Math.round((weekMinutes / goal) * 100));
+  const done = weekMinutes >= goal;
+  return `<div class="profile-goal">
+    <div class="pg-line"><span>本周目标 ${goal} 分钟</span><b>${done ? "已达成" : `${pct}%`}</b></div>
+    <div class="goal-bar"><i style="width:${pct}%"></i></div>
+    <div class="pg-sub">已学习 ${weekMinutes} 分钟${done ? `，超出 ${weekMinutes - goal} 分钟` : `，还差 ${goal - weekMinutes} 分钟`}</div>
+  </div>`;
+}
+
 export async function renderProfile(view, ctx) {
   view.innerHTML = `<div class="skeleton" style="height:220px;border-radius:24px"></div>`;
 
@@ -37,6 +48,7 @@ export async function renderProfile(view, ctx) {
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn outline" id="edit-profile">${icon("edit", 17)} 编辑资料</button>
           <button class="btn ghost" id="change-pwd">修改密码</button>
+          <a class="btn ghost" href="#/settings">${icon("settings", 17)} 设置</a>
         </div>
       </div>
 
@@ -46,6 +58,7 @@ export async function renderProfile(view, ctx) {
         <div><b>${stats.submissions}</b><span>提交的作业</span></div>
         <div><b>${stats.highScores}</b><span>90 分以上次数</span></div>
       </div>
+      ${goalStrip(ctx.prefs.weeklyGoal, Math.round(days.slice(-7).reduce((s, d) => s + d.seconds, 0) / 60))}
     </div>
 
     <div class="profile-split">
@@ -167,7 +180,7 @@ function openEditProfile(ctx) {
   });
 }
 
-function openChangePassword(ctx) {
+export function openChangePassword(ctx) {
   const dlg = modalShell(
     "修改密码",
     `<form id="pwd-form">

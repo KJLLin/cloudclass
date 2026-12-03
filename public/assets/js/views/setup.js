@@ -80,9 +80,9 @@ export function renderSetup(app, { onDone }) {
         password: data.password,
         demo: data.demo === "on",
       });
-      const { user } = await auth.me();
+      const { user, prefs } = await auth.me();
       toast("初始化完成，欢迎使用云课堂！", "success");
-      onDone(user);
+      onDone(user, prefs);
     } catch (err) {
       toast(err.message, "error");
       btn.disabled = false;

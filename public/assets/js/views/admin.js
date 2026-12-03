@@ -260,15 +260,13 @@ function userRow(u) {
 }
 
 async function renderSettings(body, ctx) {
-  const [{ settings }, { items: tokens }] = await Promise.all([api.settings(), api.apiTokens()]);
+  const { settings } = await api.settings();
   const installed = (() => {
     const d = new Date(settings.installedAt || "");
     if (Number.isNaN(d.getTime())) return settings.installedAt || "未知";
     const p = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   })();
-  const activeTokens = tokens.filter((t) => !t.revokedAt);
-  const connectorPrompt = `请按照 https://github.com/KJLLin/cloudclass-mcp 的文档，帮我安装并配置云课堂 MCP 连接器。我的云课堂地址是 ${location.origin}；API 令牌我会另外提供。`;
   body.innerHTML = `
     <div class="card" style="max-width:640px">
       <h2 class="section-title" style="font-size:15px;margin-bottom:18px">系统设置</h2>
@@ -292,57 +290,9 @@ async function renderSettings(body, ctx) {
     </div>
 
     <div class="card" style="max-width:640px;margin-top:18px">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
-        <h2 class="section-title" style="font-size:15px;margin:0">自动化 API</h2>
-        <span class="spacer" style="flex:1"></span>
-        <button class="btn sm" id="new-token">生成令牌</button>
-      </div>
-      <p class="hint" style="margin:0 0 14px">给脚本或 AI 用的 Bearer 令牌，权限跟随当前账号。令牌只显示一次，请立即保存。</p>
-      <div id="token-new" class="token-new" hidden>
-        <div class="token-new-head"><b>令牌已生成</b><span>关闭页面后无法再次查看</span></div>
-        <div class="token-value"><code id="token-value"></code><button class="btn sm" id="token-copy">复制</button></div>
-      </div>
-      <div class="token-list">
-        ${
-          activeTokens.length
-            ? activeTokens
-                .map(
-                  (t) => `<div class="token-row" data-token-row="${t.id}">
-                    <div class="token-main">
-                      <b>${escapeHtml(t.name)}</b>
-                      <span class="token-meta">${escapeHtml(t.prefix)} · 创建于 ${timeAgo(t.createdAt)}${t.lastUsedAt ? ` · 最近使用 ${timeAgo(t.lastUsedAt)}` : " · 尚未使用"}</span>
-                    </div>
-                    <button class="btn text sm" style="color:var(--danger-ink)" data-revoke="${t.id}">撤销</button>
-                  </div>`
-                )
-                .join("")
-            : `<div class="mini-empty">还没有令牌。生成一枚后，AI 或脚本就能通过 <code>/api/v1</code> 上传课件。</div>`
-        }
-      </div>
-
-      <div class="connector">
-        <div class="connector-head">
-          <span class="connector-icon">${icon("plug", 18)}</span>
-          <div class="connector-title">
-            <b>连接 AI 客户端</b>
-            <span>Claude、Cursor 等 MCP 客户端</span>
-          </div>
-          <a class="link-more" href="https://github.com/KJLLin/cloudclass-mcp" target="_blank" rel="noopener">安装文档 ${icon("chevron", 13)}</a>
-        </div>
-        <p class="connector-lede">生成令牌后，把下面这句话发给 AI，它会按文档安装并配置云课堂连接器。</p>
-        <div class="connector-prompt">
-          <p id="connector-prompt-text">${escapeHtml(connectorPrompt)}</p>
-          <button class="btn sm connector-copy" type="button" data-copy-connector aria-label="复制配置指令">
-            <span class="copy-label">复制这句话</span>
-            <span class="copy-done" aria-hidden="true">${icon("check", 14)}已复制</span>
-          </button>
-        </div>
-        <div class="connector-foot">
-          <span>手动安装</span>
-          <code id="connector-install">npm install -g github:KJLLin/cloudclass-mcp</code>
-          <button class="icon-btn connector-cmd-copy" type="button" data-copy-install title="复制安装命令" aria-label="复制安装命令">${icon("copy", 15)}</button>
-        </div>
-      </div>
+      <h2 class="section-title" style="font-size:15px;margin-bottom:6px">开发者 API</h2>
+      <p class="hint" style="margin:0 0 14px">令牌已改为每位用户在个人设置里自行生成，权限跟随本人账号；管理员不再集中签发或撤销别人的令牌。</p>
+      <a class="btn outline sm" href="#/settings">${icon("code", 15)} 前往「设置 → 开发者 API」</a>
     </div>`;
 
   body.querySelector("#set-form").addEventListener("submit", async (e) => {
@@ -367,121 +317,4 @@ async function renderSettings(body, ctx) {
       if (btn) { btn.disabled = false; btn.textContent = "保存设置"; }
     }
   });
-
-  body.querySelector("#new-token").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    const data = await formDialog({
-      title: "生成自动化令牌",
-      fields: [{ name: "name", label: "用途备注", placeholder: "例如：课件自动上传", value: "AI 自动化" }],
-      okText: "生成",
-    });
-    if (!data || !String(data.name || "").trim()) return;
-    btn.disabled = true;
-    btn.textContent = "生成中…";
-    try {
-      const res = await api.createApiToken({ name: String(data.name).trim() });
-      const box = body.querySelector("#token-new");
-      const code = body.querySelector("#token-value");
-      box.hidden = false;
-      code.textContent = res.token;
-      const list = body.querySelector(".token-list");
-      const empty = list.querySelector(".mini-empty");
-      if (empty) empty.remove();
-      const row = document.createElement("div");
-      row.className = "token-row";
-      row.dataset.tokenRow = res.id;
-      row.innerHTML = `<div class="token-main"><b>${escapeHtml(res.name)}</b>
-        <span class="token-meta">${escapeHtml(res.prefix)} · 刚刚创建 · 尚未使用</span></div>
-        <button class="btn text sm" style="color:var(--danger-ink)" data-revoke="${res.id}">撤销</button>`;
-      list.prepend(row);
-      bindRevoke(row);
-      toast("令牌已生成", "success");
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "生成令牌";
-    }
-  });
-
-  body.querySelector("#token-copy").addEventListener("click", async () => {
-    const code = body.querySelector("#token-value");
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      toast("已复制", "success");
-    } catch {
-      selectText(code);
-      toast("已选中，请按 Ctrl/Cmd + C", "info");
-    }
-  });
-
-  function selectText(el) {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-
-  async function copyText(text, fallbackEl) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      selectText(fallbackEl);
-      return false;
-    }
-  }
-
-  const connectorCopy = body.querySelector("[data-copy-connector]");
-  connectorCopy.addEventListener("click", async () => {
-    const prompt = body.querySelector("#connector-prompt-text");
-    const copied = await copyText(prompt.textContent.trim(), prompt);
-    if (!copied) {
-      toast("已选中，请按 Ctrl/Cmd + C", "info");
-      return;
-    }
-    connectorCopy.classList.add("is-copied");
-    connectorCopy.setAttribute("aria-label", "配置指令已复制");
-    clearTimeout(connectorCopy._copyTimer);
-    connectorCopy._copyTimer = setTimeout(() => {
-      connectorCopy.classList.remove("is-copied");
-      connectorCopy.setAttribute("aria-label", "复制配置指令");
-    }, 1600);
-    toast("配置指令已复制", "success");
-  });
-
-  body.querySelector("[data-copy-install]").addEventListener("click", async () => {
-    const command = body.querySelector("#connector-install");
-    const copied = await copyText(command.textContent.trim(), command);
-    toast(copied ? "安装命令已复制" : "已选中，请按 Ctrl/Cmd + C", copied ? "success" : "info");
-  });
-
-  function bindRevoke(row) {
-    row.querySelector("[data-revoke]").addEventListener("click", async (e) => {
-      const id = e.currentTarget.dataset.revoke;
-      const yes = await confirmDialog({
-        title: "撤销这枚令牌？",
-        message: "撤销后，使用它的脚本或 AI 会立即失去访问权限。",
-        okText: "撤销",
-        danger: true,
-      });
-      if (!yes) return;
-      try {
-        await api.revokeApiToken(id);
-        row.remove();
-        const list = body.querySelector(".token-list");
-        if (!list.querySelector("[data-token-row]") && !list.querySelector(".mini-empty")) {
-          const empty = document.createElement("div");
-          empty.className = "mini-empty";
-          empty.innerHTML = `还没有令牌。生成一枚后，AI 或脚本就能通过 <code>/api/v1</code> 上传课件。`;
-          list.appendChild(empty);
-        }
-        toast("令牌已撤销", "success");
-      } catch (err) {
-        toast(err.message, "error");
-      }
-    });
-  }
-  body.querySelectorAll("[data-token-row]").forEach(bindRevoke);
 }

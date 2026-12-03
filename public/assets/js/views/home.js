@@ -1,4 +1,4 @@
-import { social } from "../api.js";
+import { social, tasks } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 
@@ -11,16 +11,35 @@ function greeting() {
   return "晚上好";
 }
 
+function formatDue(iso) {
+  const diff = Date.parse(iso) - Date.now();
+  if (diff <= 0) return "已截止";
+  const hours = Math.floor(diff / 3600000);
+  const mins = Math.round((diff % 3600000) / 60000);
+  return hours > 0 ? `${hours} 小时 ${mins} 分后` : `${mins} 分钟后`;
+}
+
 export async function renderHome(view, ctx) {
   view.innerHTML = `
     <div class="hero skeleton" style="height:212px;border:0"></div>
     <div class="section">${skeletonGrid(4)}</div>`;
 
-  const [overview, board, profile] = await Promise.all([
+  const [overview, board, profile, myTasks] = await Promise.all([
     social.overview(),
     social.leaderboard({ range: "week" }).catch(() => ({ items: [] })),
     social.profile().catch(() => ({ history: [] })),
+    ctx.prefs.dueReminder && ctx.user.role === "student"
+      ? tasks.list().catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
   ]);
+
+  const soon = (myTasks.items || [])
+    .filter((t) => {
+      if (!t.dueAt || t.myStatus === "submitted" || t.myStatus === "graded") return false;
+      const due = Date.parse(t.dueAt);
+      return due > Date.now() && due - Date.now() <= 24 * 3600 * 1000;
+    })
+    .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
 
   const { stats, recent, featured, announcements } = overview;
   const user = ctx.user;
@@ -73,6 +92,22 @@ export async function renderHome(view, ctx) {
           .join("")}
       </div>
     </section>
+
+    ${
+      soon.length
+        ? `<a class="due-banner" href="#/tasks">
+            <span class="due-ico">${icon("clock", 18)}</span>
+            <span class="due-copy">
+              <b>${soon.length} 个任务将在 24 小时内截止</b>
+              <span>${escapeHtml(soon.slice(0, 2).map((t) => t.title).join("、"))}${
+                soon.length > 2 ? ` 等 ${soon.length} 个` : ""
+              }</span>
+            </span>
+            <span class="due-time">最近 ${formatDue(soon[0].dueAt)}</span>
+            ${icon("chevron", 16)}
+          </a>`
+        : ""
+    }
 
     ${
       continueList.length

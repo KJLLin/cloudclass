@@ -9,6 +9,8 @@ import * as tasks from "./routes/assignments.js";
 import * as social from "./routes/social.js";
 import * as admin from "./routes/admin.js";
 import * as apiTokens from "./routes/api_tokens.js";
+import * as prefs from "./routes/prefs.js";
+import { getUserPrefs } from "./lib/prefs.js";
 
 const routes = [];
 
@@ -28,12 +30,18 @@ add("POST", "/api/setup", (ctx) => auth.setup(ctx.env, ctx.req));
 add("POST", "/api/auth/register", (ctx) => auth.register(ctx.env, ctx.req));
 add("POST", "/api/auth/login", (ctx) => auth.login(ctx.env, ctx.req));
 add("POST", "/api/auth/logout", (ctx) => auth.logout(ctx.env, ctx.req));
-add("GET", "/api/auth/me", (ctx) => {
+add("GET", "/api/auth/me", async (ctx) => {
   if (!ctx.user) return json({ ok: false, error: "未登录" }, 401);
-  return ok({ user: publicUser(ctx.user) });
+  return ok({ user: publicUser(ctx.user), prefs: await getUserPrefs(ctx.env, ctx.user.id) });
 }, { auth: true });
 add("PATCH", "/api/auth/me", (ctx) => auth.updateMe(ctx.env, ctx.user, ctx.req), { auth: true });
 add("POST", "/api/auth/password", (ctx) => auth.changePassword(ctx.env, ctx.user, ctx.req), { auth: true });
+
+// ---------- 个人设置 / 数据 ----------
+add("GET", "/api/me/preferences", (ctx) => prefs.getPrefs(ctx.env, ctx.user), { auth: true });
+add("PATCH", "/api/me/preferences", (ctx) => prefs.updatePrefs(ctx.env, ctx.user, ctx.req), { auth: true });
+add("GET", "/api/me/export", (ctx) => prefs.exportData(ctx.env, ctx.user), { auth: true });
+add("DELETE", "/api/me/activity", (ctx) => prefs.clearActivity(ctx.env, ctx.user), { auth: true });
 
 // ---------- 资源 ----------
 add("GET", "/api/resources", (ctx) => res.listResources(ctx.env, ctx.user, ctx.url));
@@ -82,10 +90,10 @@ add("GET", "/api/v1/resources/:id", (ctx) => res.getResource(ctx.env, ctx.user, 
 add("PATCH", "/api/v1/resources/:id", (ctx) => res.updateResource(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
 add("DELETE", "/api/v1/resources/:id", (ctx) => res.deleteResource(ctx.env, ctx.user, ctx.params.id), { auth: true });
 
-// ---------- 自动化令牌管理（仅管理员，网页会话） ----------
-add("GET", "/api/admin/api-tokens", (ctx) => apiTokens.listApiTokens(ctx.env, ctx.user), { auth: true, role: "admin" });
-add("POST", "/api/admin/api-tokens", (ctx) => apiTokens.createApiToken(ctx.env, ctx.user, ctx.req), { auth: true, role: "admin" });
-add("DELETE", "/api/admin/api-tokens/:id", (ctx) => apiTokens.revokeApiToken(ctx.env, ctx.user, ctx.params.id), { auth: true, role: "admin" });
+// ---------- 个人 API 令牌（网页会话；令牌权限跟随创建者，不能越权管理） ----------
+add("GET", "/api/me/api-tokens", (ctx) => apiTokens.listMine(ctx.env, ctx.user), { auth: true });
+add("POST", "/api/me/api-tokens", (ctx) => apiTokens.createMine(ctx.env, ctx.user, ctx.req), { auth: true });
+add("DELETE", "/api/me/api-tokens/:id", (ctx) => apiTokens.revokeMine(ctx.env, ctx.user, ctx.params.id), { auth: true });
 
 async function adminOverview(ctx) {
   if (ctx.user.role !== "admin") return fail("需要管理员权限", 403);

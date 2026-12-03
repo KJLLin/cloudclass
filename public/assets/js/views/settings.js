@@ -1,0 +1,556 @@
+import { auth, me, social } from "../api.js";
+import { icon, escapeHtml, toast, confirmDialog, formDialog, roleLabel, timeAgo, formatDate } from "../ui.js";
+import { openChangePassword } from "./profile.js";
+
+const GOAL_MAX = 900;
+const GOAL_STEP = 30;
+
+function weekMinutes(heat) {
+  const since = Date.now() - 6 * 86400000;
+  return Math.round(
+    (heat || [])
+      .filter((h) => new Date(h.day + "T00:00:00").getTime() >= new Date(since).setHours(0, 0, 0, 0))
+      .reduce((sum, h) => sum + (h.seconds || 0), 0) / 60
+  );
+}
+
+function segmented(key, current, options) {
+  return `<div class="segmented set-seg" data-seg="${key}" role="radiogroup" aria-label="${key}">
+    ${options
+      .map(
+        (o) => `<button type="button" role="radio" data-value="${o.value}" aria-checked="${
+          current === o.value
+        }" class="${current === o.value ? "active" : ""}">${
+          o.icon ? icon(o.icon, 15) : ""
+        }<span>${o.label}</span></button>`
+      )
+      .join("")}
+  </div>`;
+}
+
+function switchRow(key, title, desc, checked) {
+  return `<div class="set-row">
+    <div class="copy"><b>${title}</b><span>${desc}</span></div>
+    <label class="switch">
+      <input type="checkbox" data-pref="${key}" ${checked ? "checked" : ""} aria-label="${title}" />
+      <span class="track" aria-hidden="true"></span>
+      <span class="thumb" aria-hidden="true"></span>
+    </label>
+  </div>`;
+}
+
+export async function renderSettings(view, ctx) {
+  view.innerHTML = `<div class="skeleton" style="height:320px;border-radius:24px"></div>`;
+  const prefs = { ...ctx.prefs };
+  const user = ctx.user;
+
+  const [profile, tokenData] = await Promise.all([
+    social.profile().catch(() => ({ heat: [] })),
+    me.apiTokens().catch(() => ({ items: [], max: 5 })),
+  ]);
+  const week = weekMinutes(profile.heat);
+  const tokens = tokenData.items || [];
+  const tokenMax = tokenData.max || 5;
+
+  const sections = [
+    { key: "appearance", label: "外观与操作", icon: "palette" },
+    { key: "focus", label: "学习提醒", icon: "clock" },
+    { key: "privacy", label: "隐私", icon: "shield" },
+    { key: "dev", label: "开发者 API", icon: "code" },
+    { key: "data", label: "数据", icon: "folder" },
+    { key: "account", label: "账号", icon: "user" },
+  ];
+
+  view.innerHTML = `
+  <div class="settings-head">
+    <div>
+      <h1 class="page-title">设置</h1>
+      <p class="page-sub">外观、提醒和数据都跟着账号走，换台电脑登录还是这一套。</p>
+    </div>
+    <span class="spacer"></span>
+    <span class="save-pill" id="save-pill" role="status" aria-live="polite">${icon("check", 13)} 已同步</span>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="settings-side" aria-label="设置分区">
+      ${sections
+        .map(
+          (s, i) =>
+            `<button type="button" data-jump="${s.key}" ${i === 0 ? 'aria-current="true"' : ""}>${icon(
+              s.icon,
+              17
+            )}<span>${s.label}</span></button>`
+        )
+        .join("")}
+    </nav>
+
+    <div class="settings-main">
+      <section class="set-card" id="s-appearance" data-section="appearance">
+        <div class="set-head">
+          <h2>外观与操作</h2>
+          <p>先让界面顺手，再谈别的。</p>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>主题</b><span>“跟随系统”会随设备的深色模式自动切换，晚上打开不刺眼。</span></div>
+          <div class="set-ctl">
+            ${segmented("theme", prefs.theme, [
+              { value: "light", label: "浅色", icon: "sun" },
+              { value: "dark", label: "深色", icon: "moon" },
+              { value: "system", label: "跟随系统", icon: "monitor" },
+            ])}
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>列表密度</b><span>紧凑模式收紧卡片与列表的留白，一屏能看到更多课件。</span></div>
+          <div class="set-ctl">
+            ${segmented("density", prefs.density, [
+              { value: "comfortable", label: "舒适" },
+              { value: "compact", label: "紧凑" },
+            ])}
+          </div>
+        </div>
+        ${switchRow(
+          "motion",
+          "减少动效",
+          "关闭入场、过渡和滚动动画，页面切换不位移；勾选开关本身的速度会变快。",
+          prefs.motion === "reduced"
+        )}
+      </section>
+
+      <section class="set-card" id="s-focus" data-section="focus">
+        <div class="set-head">
+          <h2>学习提醒</h2>
+          <p>给自己一个能完成的目标，别让提醒变成噪音。</p>
+        </div>
+        <div class="goal-block">
+          <div class="copy">
+            <b>每周学习目标</b>
+            <span>按分钟计。目标只影响这里和个人中心的进度条，不参与排名。</span>
+          </div>
+          <div class="goal-line">
+            <span id="goal-out">${prefs.weeklyGoal ? `${prefs.weeklyGoal} 分钟 / 周` : "不设目标"}</span>
+            <span id="goal-week">本周已学习 ${week} 分钟</span>
+          </div>
+          <input class="range" id="goal-range" type="range" min="0" max="${GOAL_MAX}" step="${GOAL_STEP}"
+            value="${prefs.weeklyGoal}" aria-label="每周学习目标（分钟）"
+            style="--fill:${(prefs.weeklyGoal / GOAL_MAX) * 100}%" />
+          <div class="goal-bar" aria-hidden="true"><i id="goal-bar-fill" style="width:${goalWidth(
+            prefs.weeklyGoal,
+            week
+          )}%"></i></div>
+          <div class="goal-hint" id="goal-hint">${goalHint(prefs.weeklyGoal, week)}</div>
+        </div>
+        ${switchRow(
+          "dueReminder",
+          "任务截止提醒",
+          "有任务在 24 小时内截止时，首页顶部会给出提示，并列出最近的标题。",
+          prefs.dueReminder
+        )}
+      </section>
+
+      <section class="set-card" id="s-privacy" data-section="privacy">
+        <div class="set-head">
+          <h2>隐私</h2>
+          <p>控制别人在学习榜上能看到多少。作业与成绩不受影响。</p>
+        </div>
+        ${switchRow(
+          "anonymousBoard",
+          "榜单匿名",
+          "学习榜里显示为“匿名同学”。老师批改作业、发公告仍用你的真实姓名。",
+          prefs.anonymousBoard
+        )}
+        ${switchRow("hideClass", "隐藏班级", "学习榜不再显示你所在班级，名字照常显示。", prefs.hideClass)}
+      </section>
+
+      <section class="set-card" id="s-dev" data-section="dev">
+        <div class="set-head">
+          <h2>开发者 API</h2>
+          <p>给脚本或 AI 客户端的 Bearer 令牌，权限跟随你的账号角色：${tokenScope(user.role)}</p>
+        </div>
+        <div class="token-panel">
+          <div class="set-row">
+            <div class="copy"><b>我的令牌</b><span>最多 ${tokenMax} 枚同时有效，超出需要先撤销。<span id="token-count">${tokens.length} / ${tokenMax}</span> 枚在用。令牌只在生成时完整显示一次。</span></div>
+            <div class="set-ctl">
+              <button class="btn sm" id="new-token">${icon("plus", 15)} 生成令牌</button>
+            </div>
+          </div>
+          <div id="token-new" class="token-new" hidden>
+            <div class="token-new-head"><b>令牌已生成</b><span>关闭后无法再次查看，请现在复制</span></div>
+            <div class="token-value"><code id="token-value"></code><button class="btn sm" id="token-copy">复制</button></div>
+            <p class="token-tip">请求时带上 <code>Authorization: Bearer &lt;令牌&gt;</code>。令牌不能登录网页、修改密码或进入管理后台。</p>
+          </div>
+          <div class="token-list">
+            ${
+              tokens.length
+                ? tokens.map(tokenRow).join("")
+                : `<div class="mini-empty">还没有令牌。生成一枚后，脚本或 AI 就能通过 <code>/api/v1</code> 读取和上传资源。</div>`
+            }
+          </div>
+          <div class="api-foot">
+            <span>接口基址 <code>${location.origin}/api/v1</code></span>
+            <a class="link-more" href="https://github.com/KJLLin/cloudclass/blob/main/docs/API.md" target="_blank" rel="noopener">API 文档 ${icon("chevron", 13)}</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="set-card" id="s-data" data-section="data">
+        <div class="set-head">
+          <h2>数据</h2>
+          <p>你的学习记录归你所有，随时能带走，也能清掉。</p>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>导出我的数据</b><span>下载一个 JSON：账号资料、学习记录、作业与评分、点赞、评论、发布过的资源。</span></div>
+          <div class="set-ctl">
+            <button class="btn outline" id="export-data">${icon("download", 16)} 下载 JSON</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>清空学习记录</b><span>学习时长、热力图、连续天数会归零；积分、作业成绩和已发布资源保留。清空后无法恢复。</span></div>
+          <div class="set-ctl">
+            <button class="btn danger" id="clear-activity">${icon("trash", 16)} 清空记录</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="set-card" id="s-account" data-section="account">
+        <div class="set-head">
+          <h2>账号</h2>
+          <p>登录信息与安全相关的操作。</p>
+        </div>
+        <div class="acct-grid">
+          <div><span>账号</span><b>${escapeHtml(user.username)}</b></div>
+          <div><span>姓名</span><b>${escapeHtml(user.displayName)}</b></div>
+          <div><span>角色</span><b>${roleLabel(user.role)}</b></div>
+          <div><span>班级</span><b>${escapeHtml(user.className || "未设置")}</b></div>
+          <div><span>加入时间</span><b>${formatDate(user.createdAt)}（${timeAgo(user.createdAt)}）</b></div>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>修改密码</b><span>改完会退出其他设备上的登录，这台设备保持在线。</span></div>
+          <div class="set-ctl">
+            <button class="btn outline" id="change-pwd">${icon("lock", 16)} 修改密码</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>退出登录</b><span>在这台设备上结束当前会话。</span></div>
+          <div class="set-ctl">
+            <button class="btn ghost" id="logout">${icon("logout", 16)} 退出登录</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>`;
+
+  bindSettings(view, ctx, prefs, week);
+  bindTokenPanel(view, ctx, tokenMax);
+}
+
+function tokenScope(role) {
+  if (role === "admin") return "管理员令牌与账号同权，可改任意资源，只放在可信脚本里。";
+  if (role === "teacher") return "教师令牌可读取、上传、修改和删除自己发布的资源。";
+  return "学生令牌只能读取资源列表与详情，不能上传、修改或删除。";
+}
+
+function tokenRow(t) {
+  return `<div class="token-row" data-token-row="${t.id}">
+    <div class="token-main">
+      <b>${escapeHtml(t.name)}</b>
+      <span class="token-meta"><span>${escapeHtml(t.prefix)}</span><span>${
+        timeAgo(t.createdAt) === "刚刚" ? "刚刚创建" : `创建于 ${timeAgo(t.createdAt)}`
+      }</span><span>${t.lastUsedAt ? `最近使用 ${timeAgo(t.lastUsedAt)}` : "未使用"}</span></span>
+    </div>
+    <button class="btn text sm" style="color:var(--danger-ink)" data-revoke="${t.id}">撤销</button>
+  </div>`;
+}
+
+function bindTokenPanel(view, ctx, tokenMax) {
+  const list = view.querySelector(".token-list");
+  const box = view.querySelector("#token-new");
+  const code = view.querySelector("#token-value");
+  const count = view.querySelector("#token-count");
+
+  const refreshCount = () => {
+    count.textContent = `${list.querySelectorAll("[data-token-row]").length} / ${tokenMax}`;
+  };
+
+  function bindRevoke(row) {
+    row.querySelector("[data-revoke]")?.addEventListener("click", async (e) => {
+      const id = e.currentTarget.dataset.revoke;
+      const yes = await confirmDialog({
+        title: "撤销这枚令牌？",
+        message: "使用它的脚本或 AI 会立即失去访问权限，重新生成一枚才能恢复。",
+        okText: "撤销令牌",
+        danger: true,
+      });
+      if (!yes) return;
+      try {
+        await me.revokeApiToken(id);
+        row.remove();
+        refreshCount();
+        if (!list.querySelector("[data-token-row]")) {
+          list.innerHTML = `<div class="mini-empty">还没有令牌。生成一枚后，脚本或 AI 就能通过 <code>/api/v1</code> 读取和上传资源。</div>`;
+        }
+        toast("令牌已撤销", "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  }
+
+  view.querySelectorAll("[data-token-row]").forEach(bindRevoke);
+
+  view.querySelector("#new-token").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const data = await formDialog({
+      title: "生成 API 令牌",
+      fields: [{ name: "name", label: "用途备注", placeholder: "例如：课件自动上传", value: "AI 自动化", required: true }],
+      okText: "生成",
+    });
+    if (!data) return;
+    const name = String(data.name || "").trim();
+    if (!name) return toast("请填写用途备注", "error");
+    btn.disabled = true;
+    try {
+      const res = await me.createApiToken({ name });
+      box.hidden = false;
+      code.textContent = res.token;
+      const empty = list.querySelector(".mini-empty");
+      if (empty) empty.remove();
+      const row = document.createElement("div");
+      row.className = "token-row";
+      row.dataset.tokenRow = res.id;
+      row.innerHTML = `<div class="token-main"><b>${escapeHtml(res.name)}</b>
+        <span class="token-meta"><span>${escapeHtml(res.prefix)}</span><span>刚刚创建</span><span>未使用</span></span></div>
+        <button class="btn text sm" style="color:var(--danger-ink)" data-revoke="${res.id}">撤销</button>`;
+      list.prepend(row);
+      bindRevoke(row);
+      refreshCount();
+      toast("令牌已生成", "success");
+      box.scrollIntoView({ behavior: ctx.prefs.motion === "reduced" ? "auto" : "smooth", block: "center" });
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  view.querySelector("#token-copy").addEventListener("click", async () => {
+    const text = code.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("已复制，请存到安全的地方", "success");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      toast("已选中，请按 Ctrl/Cmd + C", "info");
+    }
+  });
+}
+
+function goalWidth(goal, week) {
+  if (!goal) return 0;
+  return Math.min(100, Math.round((week / goal) * 100));
+}
+
+function goalHint(goal, week) {
+  if (!goal) return "不设目标也可以，进度条只在你设了目标后才出现。";
+  if (week >= goal) return `本周目标已达成，多学了 ${week - goal} 分钟。`;
+  const left = goal - week;
+  return `还差 ${left} 分钟，平均每天 ${Math.ceil(left / Math.max(1, 7 - new Date().getDay()))} 分钟就够。`;
+}
+
+function bindSettings(view, ctx, prefs, week) {
+  const pill = view.querySelector("#save-pill");
+  let pillTimer = null;
+
+  function setPill(state, text) {
+    clearTimeout(pillTimer);
+    pill.className = "save-pill" + (state ? " " + state : "");
+    pill.innerHTML = `${icon(state === "err" ? "info" : state === "busy" ? "clock" : "check", 13)} ${text}`;
+    if (state === "ok") {
+      pillTimer = setTimeout(() => setPill("", "已同步"), 2400);
+    }
+  }
+
+  async function persist(patch) {
+    setPill("busy", "保存中…");
+    try {
+      await ctx.savePrefs(patch);
+      setPill("ok", "已保存");
+    } catch {
+      setPill("err", "未保存");
+      syncControls();
+    }
+  }
+
+  function syncControls() {
+    const current = ctx.prefs;
+    view.querySelectorAll("[data-seg]").forEach((seg) => {
+      const key = seg.dataset.seg;
+      seg.querySelectorAll("button[data-value]").forEach((btn) => {
+        const on = btn.dataset.value === current[key];
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-checked", String(on));
+        btn.setAttribute("tabindex", on ? "0" : "-1");
+      });
+    });
+    view.querySelectorAll("[data-pref]").forEach((input) => {
+      const key = input.dataset.pref;
+      input.checked = key === "motion" ? current.motion === "reduced" : Boolean(current[key]);
+    });
+  }
+
+  view.querySelectorAll("[data-seg]").forEach((seg) => {
+    const key = seg.dataset.seg;
+    seg.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-value]");
+      if (!btn || !seg.contains(btn)) return;
+      const value = btn.dataset.value;
+      if (key === "motion") {
+        prefs.motion = value === "reduced" ? "reduced" : "full";
+        persist({ motion: prefs.motion });
+        return;
+      }
+      if (prefs[key] === value) return;
+      prefs[key] = value;
+      seg.querySelectorAll("button[data-value]").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-checked", String(on));
+        b.setAttribute("tabindex", on ? "0" : "-1");
+      });
+      persist({ [key]: value });
+    });
+    seg.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const buttons = [...seg.querySelectorAll("button[data-value]")];
+      const idx = buttons.indexOf(document.activeElement);
+      if (idx === -1) return;
+      e.preventDefault();
+      const next = buttons[(idx + (e.key === "ArrowRight" ? 1 : buttons.length - 1)) % buttons.length];
+      next.focus();
+      next.click();
+    });
+  });
+
+  view.querySelectorAll("[data-pref]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const key = input.dataset.pref;
+      const value = key === "motion" ? (input.checked ? "reduced" : "full") : input.checked;
+      prefs[key] = value;
+      persist({ [key]: value });
+    });
+  });
+
+  const slider = view.querySelector("#goal-range");
+  const out = view.querySelector("#goal-out");
+  const hint = view.querySelector("#goal-hint");
+  const bar = view.querySelector("#goal-bar-fill");
+  const weekLabel = view.querySelector("#goal-week");
+  let goalTimer = null;
+
+  function paintGoal(value) {
+    slider.style.setProperty("--fill", `${(value / GOAL_MAX) * 100}%`);
+    out.textContent = value ? `${value} 分钟 / 周` : "不设目标";
+    bar.style.width = `${goalWidth(value, week)}%`;
+    hint.textContent = goalHint(value, week);
+    weekLabel.textContent = `本周已学习 ${week} 分钟`;
+  }
+
+  slider.addEventListener("input", () => {
+    const value = Number(slider.value);
+    prefs.weeklyGoal = value;
+    paintGoal(value);
+    clearTimeout(goalTimer);
+    goalTimer = setTimeout(() => persist({ weeklyGoal: value }), 420);
+  });
+  slider.addEventListener("change", () => {
+    clearTimeout(goalTimer);
+    persist({ weeklyGoal: Number(slider.value) });
+  });
+
+  view.querySelector("#export-data").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = "正在打包…";
+    try {
+      const res = await fetch(me.exportUrl, { credentials: "same-origin" });
+      if (!res.ok) throw new Error("导出失败，请稍后再试");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cloudclass-${ctx.user.username}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast("数据已开始下载", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = label;
+    }
+  });
+
+  view.querySelector("#clear-activity").addEventListener("click", async () => {
+    const okToGo = await confirmDialog({
+      title: "清空学习记录？",
+      message: "学习时长、热力图和连续天数会归零。积分、作业成绩和已发布资源保留，清空后无法恢复。",
+      okText: "清空记录",
+      danger: true,
+    });
+    if (!okToGo) return;
+    try {
+      const res = await me.clearActivity();
+      toast(`已清空 ${res.deleted || 0} 条学习记录`, "success");
+      ctx.refresh();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  view.querySelector("#change-pwd").addEventListener("click", () => openChangePassword(ctx));
+  view.querySelector("#logout").addEventListener("click", async () => {
+    const okToGo = await confirmDialog({
+      title: "退出登录？",
+      message: "下次需要重新输入账号密码。你的设置和学习记录都已经保存在账号里。",
+      okText: "退出",
+    });
+    if (!okToGo) return;
+    await auth.logout();
+    location.hash = "";
+    location.reload();
+  });
+
+  const side = view.querySelector(".settings-side");
+  side.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-jump]");
+    if (!btn) return;
+    const target = view.querySelector(`#s-${btn.dataset.jump}`);
+    target?.scrollIntoView({ behavior: ctx.prefs.motion === "reduced" ? "auto" : "smooth", block: "start" });
+  });
+
+  if ("IntersectionObserver" in window) {
+    const buttons = new Map([...side.querySelectorAll("[data-jump]")].map((b) => [b.dataset.jump, b]));
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((en) => en.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (!visible) return;
+        const key = visible.target.dataset.section;
+        buttons.forEach((btn, k) => {
+          if (k === key) btn.setAttribute("aria-current", "true");
+          else btn.removeAttribute("aria-current");
+        });
+      },
+      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] }
+    );
+    view.querySelectorAll("[data-section]").forEach((sec) => io.observe(sec));
+  }
+}

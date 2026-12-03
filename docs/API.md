@@ -4,11 +4,12 @@
 
 ## 1. 生成令牌
 
-管理后台 → **系统设置** → **自动化 API** → **生成令牌**。
+个人中心 → **设置** → **开发者 API** → **生成令牌**。所有登录用户都可以为自己签发，管理员也不例外。
 
 - 令牌形如 `cc_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`，**只显示一次**，请立即存进密码管理器或 `.env`。
-- 令牌权限跟随创建它的账号：管理员令牌可以上传、修改、删除所有资源；教师令牌只能操作自己的资源。
-- 在同一个卡片里可以查看最近使用时间并随时撤销。撤销后立即失效。
+- 令牌权限跟随创建它的账号：管理员令牌可以上传、修改、删除所有资源；教师令牌只能操作自己的资源；学生令牌只能读取资源列表与详情。
+- 每人最多同时保留 5 枚有效令牌，超出需先撤销。可查看最近使用时间并随时撤销，撤销后立即失效。
+- 令牌只能用于 `/api/v1/*`，**不能**登录网页、修改资料或密码、进入管理后台；也不能查看或撤销别人的令牌。
 
 设置环境变量：
 
@@ -116,7 +117,7 @@ curl -s -X DELETE "$CC_URL/api/v1/resources/r_xxxxxxxxxxxx" \
 
 ## 5. 接入 AI 的推荐方式
 
-官方 MCP 连接器：[KJLLin/cloudclass-mcp](https://github.com/KJLLin/cloudclass-mcp)。在管理后台生成令牌后，把连接器文档和站点地址交给支持 MCP 的客户端即可。
+官方 MCP 连接器：[KJLLin/cloudclass-mcp](https://github.com/KJLLin/cloudclass-mcp)。在自己的「设置 → 开发者 API」里生成令牌后，把连接器文档和站点地址交给支持 MCP 的客户端即可。
 
 把下面三件事交给模型或工作流：
 
@@ -131,4 +132,5 @@ curl -s -X DELETE "$CC_URL/api/v1/resources/r_xxxxxxxxxxxx" \
 - 令牌等价于账号密码，**不要**提交到 Git、截图或前端 bundle。
 - 每个用途单独生成一枚令牌，泄漏时只撤销那一枚。
 - `POST /api/v1/resources` 会做教师/管理员角色校验；学生令牌无法上传。
+- 令牌管理接口（`/api/me/api-tokens`）只接受网页会话，Bearer 令牌访问会返回 401；撤销只对本人令牌生效，别人的令牌一律返回 404。
 - 网页端登录仍使用 `cc_session` Cookie；`/api/v1/*` 不接受 Cookie，避免 CSRF。

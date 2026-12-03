@@ -70,6 +70,16 @@ export const tasks = {
   grade: (id, body) => api(`/submissions/${id}/grade`, { method: "POST", body }),
 };
 
+export const me = {
+  prefs: () => api("/me/preferences"),
+  savePrefs: (patch) => api("/me/preferences", { method: "PATCH", body: patch }),
+  clearActivity: () => api("/me/activity", { method: "DELETE" }),
+  exportUrl: "/api/me/export",
+  apiTokens: () => api("/me/api-tokens"),
+  createApiToken: (body) => api("/me/api-tokens", { method: "POST", body }),
+  revokeApiToken: (id) => api(`/me/api-tokens/${id}`, { method: "DELETE" }),
+};
+
 export const social = {
   overview: () => api("/overview"),
   announcements: () => api("/announcements"),
@@ -86,7 +96,4 @@ export const admin = {
   removeUser: (id) => api(`/admin/users/${id}`, { method: "DELETE" }),
   settings: () => api("/admin/settings"),
   saveSettings: (body) => api("/admin/settings", { method: "POST", body }),
-  apiTokens: () => api("/admin/api-tokens"),
-  createApiToken: (body) => api("/admin/api-tokens", { method: "POST", body }),
-  revokeApiToken: (id) => api(`/admin/api-tokens/${id}`, { method: "DELETE" }),
 };

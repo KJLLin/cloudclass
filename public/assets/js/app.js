@@ -1,4 +1,4 @@
-import { auth } from "./api.js";
+import { auth, me } from "./api.js";
 import { icon, avatarHtml, activateRipples, toast } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
 import { renderAuth } from "./views/auth.js";
@@ -9,12 +9,87 @@ import { renderTasks } from "./views/tasks.js";
 import { renderPublish } from "./views/publish.js";
 import { renderAdmin } from "./views/admin.js";
 import { renderProfile } from "./views/profile.js";
+import { renderSettings } from "./views/settings.js";
+
+export const DEFAULT_PREFS = {
+  theme: "light",
+  motion: "full",
+  density: "comfortable",
+  weeklyGoal: 0,
+  dueReminder: true,
+  anonymousBoard: false,
+  hideClass: false,
+};
+
+/** 本地缓存的设置：先用它把外观铺上，等 /auth/me 返回再以服务端为准 */
+function cachedPrefs() {
+  const prefs = { ...DEFAULT_PREFS };
+  try {
+    const theme = localStorage.getItem("cc-theme-pref");
+    const legacy = localStorage.getItem("cc-theme");
+    if (theme === "light" || theme === "dark" || theme === "system") prefs.theme = theme;
+    else if (legacy === "dark" || legacy === "light") prefs.theme = legacy;
+    const motion = localStorage.getItem("cc-motion");
+    if (motion === "reduced" || motion === "full") prefs.motion = motion;
+    const density = localStorage.getItem("cc-density");
+    if (density === "compact" || density === "comfortable") prefs.density = density;
+  } catch {}
+  return prefs;
+}
 
 export const state = {
   user: null,
   settings: { appName: "云课堂", allowRegister: true },
-  theme: localStorage.getItem("cc-theme") || "light",
+  prefs: cachedPrefs(),
+  theme: "light",
 };
+
+function resolveTheme(pref) {
+  if (pref === "system") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  return pref === "dark" ? "dark" : "light";
+}
+
+/** 把设置铺到 document 上：主题、动效、列表密度 */
+export function applyPrefs(next = {}, { persist = true } = {}) {
+  state.prefs = { ...state.prefs, ...next };
+  state.theme = resolveTheme(state.prefs.theme);
+  const root = document.documentElement;
+  root.dataset.motion = state.prefs.motion === "reduced" ? "reduce" : "full";
+  root.dataset.density = state.prefs.density === "compact" ? "compact" : "comfortable";
+  if (persist) {
+    try {
+      localStorage.setItem("cc-theme-pref", state.prefs.theme);
+      localStorage.setItem("cc-theme", state.theme);
+      localStorage.setItem("cc-motion", state.prefs.motion);
+      localStorage.setItem("cc-density", state.prefs.density);
+    } catch {}
+  }
+  applyTheme();
+  syncThemeIcon();
+}
+
+/** 保存到账号：先本地生效，失败整体回滚 */
+export async function savePrefs(patch, { silent = false } = {}) {
+  const prev = { ...state.prefs };
+  applyPrefs(patch);
+  try {
+    const res = await me.savePrefs(patch);
+    applyPrefs(res.prefs);
+    return res.prefs;
+  } catch (err) {
+    applyPrefs(prev);
+    if (!silent) toast("设置没能保存，请稍后再试", "error");
+    throw err;
+  }
+}
+
+function syncThemeIcon() {
+  document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
+    btn.innerHTML = icon(state.theme === "dark" ? "sun" : "moon", 20);
+  });
+}
 
 const NAV = [
   { key: "home", label: "首页", icon: "home", hash: "#/" },
@@ -37,13 +112,10 @@ function applyTheme() {
 function toggleTheme(e) {
   const next = state.theme === "dark" ? "light" : "dark";
   const apply = () => {
-    state.theme = next;
-    localStorage.setItem("cc-theme", next);
-    applyTheme();
-    const btn = document.querySelector("[data-theme-toggle]");
-    if (btn) btn.innerHTML = icon(next === "dark" ? "sun" : "moon", 20);
+    applyPrefs({ theme: next });
+    if (state.user) savePrefs({ theme: next }, { silent: true }).catch(() => {});
   };
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = document.documentElement.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!document.startViewTransition || reduce) return apply();
 
   const rect = (e?.currentTarget || document.querySelector("[data-theme-toggle]"))?.getBoundingClientRect();
@@ -230,6 +302,7 @@ function bindUserMenu() {
         <div style="font-size:11.5px;color:var(--ink-3)">${roleLabel(u.role)}<span style="margin-left:6px;opacity:.8">${u.className || "未设置班级"}</span></div></div>
       </div>
       <button class="rail-item" data-menu="me" style="height:40px">${icon("user", 18)}<span>个人中心</span></button>
+      <button class="rail-item" data-menu="settings" style="height:40px">${icon("settings", 18)}<span>设置</span></button>
       ${u.role !== "student" ? `<button class="rail-item" data-menu="publish" style="height:40px">${icon("upload", 18)}<span>发布资源</span></button>` : ""}
       <button class="rail-item" data-menu="logout" style="height:40px;color:var(--danger-ink)">${icon("logout", 18)}<span>退出登录</span></button>`;
     document.body.appendChild(menu);
@@ -238,6 +311,7 @@ function bindUserMenu() {
       if (!act) return;
       menu.remove();
       if (act === "me") navigate("#/me");
+      if (act === "settings") navigate("#/settings");
       if (act === "publish") navigate("#/publish");
       if (act === "logout") {
         await auth.logout();
@@ -261,6 +335,7 @@ const PAGE_TITLES = {
   "/publish": "发布资源",
   "/admin": "管理后台",
   "/me": "个人中心",
+  "/settings": "设置",
 };
 
 function currentRoute() {
@@ -277,6 +352,7 @@ function setActiveNav(path) {
     "/publish": "publish",
     "/admin": "admin",
     "/me": "me",
+    "/settings": "me",
   };
   const key = path.startsWith("/r/") ? "library" : map[path] || (path.startsWith("/tasks") ? "tasks" : "");
   document.querySelectorAll("[data-nav]").forEach((el) => {
@@ -357,9 +433,11 @@ async function route() {
   const ctx = {
     user: state.user,
     settings: state.settings,
+    prefs: state.prefs,
     params,
     navigate,
     setUser,
+    savePrefs,
     refresh: route,
   };
 
@@ -371,6 +449,7 @@ async function route() {
     else if (path === "/publish") await renderPublish(stage, ctx, params.get("id"));
     else if (path === "/admin") await renderAdmin(stage, ctx);
     else if (path === "/me") await renderProfile(stage, ctx);
+    else if (path === "/settings") await renderSettings(stage, ctx);
     else stage.innerHTML = `<div class="page-missing">
       <div class="pm-ico">${icon("compass", 34)}</div>
       <h2>这个页面走丢了</h2>
@@ -402,7 +481,8 @@ async function route() {
 }
 
 async function boot() {
-  applyTheme();
+  // 先用本地缓存铺外观，避免深色用户看到浅色闪一下
+  applyPrefs(state.prefs, { persist: false });
   const app = document.getElementById("app");
 
   let status = null;
@@ -421,8 +501,9 @@ async function boot() {
 
   if (!status.installed) {
     renderSetup(app, {
-      onDone: (user) => {
+      onDone: (user, prefs) => {
         state.user = user;
+        if (prefs) applyPrefs(prefs);
         state.settings.installed = true;
         renderShell();
         navigate("#/");
@@ -433,8 +514,10 @@ async function boot() {
   }
 
   try {
-    const { user } = await auth.me();
+    const { user, prefs } = await auth.me();
     state.user = user;
+    // 服务端设置是准绳（换设备也能带走）
+    if (prefs) applyPrefs(prefs);
   } catch {
     state.user = null;
   }
@@ -442,8 +525,9 @@ async function boot() {
   if (!state.user) {
     renderAuth(app, {
       settings: state.settings,
-      onLogin: (user) => {
+      onLogin: (user, prefs) => {
         state.user = user;
+        if (prefs) applyPrefs(prefs);
         renderShell();
         // 从 #/login 登录成功后必须回到首页，否则会落在未注册的路由上
         if (!location.hash || location.hash === "#" || location.hash.startsWith("#/login")) {

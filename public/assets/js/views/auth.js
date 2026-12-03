@@ -115,7 +115,7 @@ export function renderAuth(app, { settings, onLogin }) {
         });
       }
       toast(mode === "login" ? "登录成功" : "注册成功，欢迎加入！", "success");
-      onLogin(res.user);
+      onLogin(res.user, res.prefs);
     } catch (err) {
       toast(err.message, "error");
       submit.disabled = false;

@@ -252,7 +252,7 @@ PATCH  /api/v1/resources/:id      修改资源
 DELETE /api/v1/resources/:id      删除资源
 ```
 
-自动化令牌在 **管理后台 → 系统设置 → 自动化 API** 生成。完整的 curl 示例、字段和体积限制见 [`docs/API.md`](docs/API.md)。
+自动化令牌在 **个人中心 → 设置 → 开发者 API** 生成，所有登录用户都可用，权限跟随本人账号。完整的 curl 示例、字段和体积限制见 [`docs/API.md`](docs/API.md)。
 
 ## 安全设计
 

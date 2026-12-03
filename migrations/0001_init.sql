@@ -22,6 +22,18 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  prefix      TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,
+  last_used_at TEXT,
+  created_at  TEXT NOT NULL,
+  revoked_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
+
 CREATE TABLE IF NOT EXISTS resources (
   id          TEXT PRIMARY KEY,
   title       TEXT NOT NULL,
@@ -45,6 +57,17 @@ CREATE TABLE IF NOT EXISTS resources (
 );
 CREATE INDEX IF NOT EXISTS idx_resources_created ON resources(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_resources_author ON resources(author_id);
+
+CREATE TABLE IF NOT EXISTS resource_files (
+  id          TEXT PRIMARY KEY,
+  resource_id TEXT NOT NULL,
+  path        TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size        INTEGER NOT NULL DEFAULT 0,
+  data        BLOB NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_files_resource ON resource_files(resource_id, path);
 
 CREATE TABLE IF NOT EXISTS likes (
   resource_id TEXT NOT NULL,
@@ -116,4 +139,10 @@ CREATE INDEX IF NOT EXISTS idx_activities_day ON activities(day);
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_prefs (
+  user_id    TEXT PRIMARY KEY,
+  data       TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL
 );
