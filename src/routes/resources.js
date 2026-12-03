@@ -259,16 +259,22 @@ export async function createResource(env, user, req) {
     .run();
 
   if (prepared.length) {
-    for (let i = 0; i < prepared.length; i += 15) {
-      const chunk = prepared.slice(i, i + 15);
-      await env.DB.batch(
-        chunk.map((f) =>
-          env.DB.prepare(
-            `INSERT INTO resource_files (id, resource_id, path, content_type, size, data, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
-          ).bind(uid("f_"), id, f.path, f.type, f.size, f.gz, ts)
-        )
-      );
+    // 逐个文件写入：D1 的 batch RPC 会把多个 BLOB 一起序列化，大包容易超过 32MiB。
+    // 单条写入虽然多几次往返，但能稳定容纳接近 2MB 的单文件。
+    try {
+      for (const f of prepared) {
+        await env.DB.prepare(
+          `INSERT INTO resource_files (id, resource_id, path, content_type, size, data, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).bind(uid("f_"), id, f.path, f.type, f.size, f.gz, ts).run();
+      }
+    } catch (err) {
+      // 不留下“有资源、没文件”的半成品，方便自动化直接重试
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM resource_files WHERE resource_id = ?").bind(id),
+        env.DB.prepare("DELETE FROM resources WHERE id = ?").bind(id),
+      ]).catch(() => {});
+      return fail("课件包写入失败：" + (err && err.message ? err.message : "未知错误"), 500);
     }
   }
 
