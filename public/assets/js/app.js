@@ -303,16 +303,27 @@ function routeBar() {
 function setBar(p) {
   routeBar().style.transform = `scaleX(${p})`;
 }
+let barShowTimer = null;
 function startBar() {
   const bar = routeBar();
-  bar.classList.add("on");
-  setBar(0.16);
   clearTimeout(barTimer);
-  barTimer = setTimeout(() => setBar(0.62), 220);
+  clearTimeout(barShowTimer);
+  setBar(0.12);
+  // 快速切换不闪进度条：超过 170ms 才出现
+  barShowTimer = setTimeout(() => {
+    bar.classList.add("on");
+    setBar(0.42);
+    barTimer = setTimeout(() => setBar(0.76), 260);
+  }, 170);
 }
 function endBar() {
   const bar = routeBar();
   clearTimeout(barTimer);
+  clearTimeout(barShowTimer);
+  if (!bar.classList.contains("on")) {
+    setBar(0);
+    return;
+  }
   setBar(1);
   setTimeout(() => {
     bar.classList.remove("on");
@@ -320,6 +331,8 @@ function endBar() {
     setTimeout(() => setBar(0), 260);
   }, 170);
 }
+
+let routeSeq = 0;
 
 async function route() {
   if (!state.user) return;
@@ -334,9 +347,13 @@ async function route() {
   setActiveNav(path);
   const pageName = path.startsWith("/r/") ? "资源" : PAGE_TITLES[path] || "";
   document.title = pageName ? `${pageName} · ${state.settings?.appName || "云课堂"}` : state.settings?.appName || "云课堂";
-  window.scrollTo({ top: 0, behavior: "instant" });
+  const seq = ++routeSeq;
   startBar();
 
+  // 先在离屏容器里渲染，页面就绪后再整体换入：
+  // 避免「点击 -> 整页变白/骨架 -> 再淡入」的跳变
+  const stage = document.createElement("div");
+  stage.className = "view-stage";
   const ctx = {
     user: state.user,
     settings: state.settings,
@@ -347,14 +364,14 @@ async function route() {
   };
 
   try {
-    if (path === "/" || path === "") await renderHome(view, ctx);
-    else if (path === "/library") await renderLibrary(view, ctx);
-    else if (path.startsWith("/r/")) await renderResource(view, ctx, path.slice(3));
-    else if (path === "/tasks") await renderTasks(view, ctx, params.get("id"));
-    else if (path === "/publish") await renderPublish(view, ctx, params.get("id"));
-    else if (path === "/admin") await renderAdmin(view, ctx);
-    else if (path === "/me") await renderProfile(view, ctx);
-    else view.innerHTML = `<div class="page-missing">
+    if (path === "/" || path === "") await renderHome(stage, ctx);
+    else if (path === "/library") await renderLibrary(stage, ctx);
+    else if (path.startsWith("/r/")) await renderResource(stage, ctx, path.slice(3));
+    else if (path === "/tasks") await renderTasks(stage, ctx, params.get("id"));
+    else if (path === "/publish") await renderPublish(stage, ctx, params.get("id"));
+    else if (path === "/admin") await renderAdmin(stage, ctx);
+    else if (path === "/me") await renderProfile(stage, ctx);
+    else stage.innerHTML = `<div class="page-missing">
       <div class="pm-ico">${icon("compass", 34)}</div>
       <h2>这个页面走丢了</h2>
       <p>链接可能已经失效，或者地址拼错了。</p>
@@ -369,9 +386,15 @@ async function route() {
       return boot();
     }
     endBar();
-    view.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
+    stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
       <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
   }
+  // 期间用户又跳到别的路由：丢弃这次结果，别覆盖新页面
+  if (seq !== routeSeq) return;
+  // 整体换入 stage（而不是搬走子节点）：渲染函数里闭包引用的 view 仍指向 stage，
+  // 后续异步交互（点赞、评论等）不会因为节点迁移而查不到元素
+  view.replaceChildren(stage);
+  window.scrollTo({ top: 0, behavior: "instant" });
   view.classList.remove("page-enter");
   void view.offsetWidth;
   view.classList.add("page-enter");

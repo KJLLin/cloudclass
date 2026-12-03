@@ -53,14 +53,14 @@ export async function renderProfile(view, ctx) {
         <div class="section-head">
           <h2 class="section-title" style="font-size:15px">${icon("flame", 17)} 最近 28 天学习热力</h2>
           <span class="spacer"></span>
-          <span class="heat-legend">少<i style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)"></i><i style="background:#c6e0ff"></i><i style="background:#8ab4f8"></i><i style="background:#4a90e2"></i><i style="background:#1967d2"></i>多</span>
+          <span class="heat-legend">少<i></i><i style="background:var(--heat-1)"></i><i style="background:var(--heat-2)"></i><i style="background:var(--heat-3)"></i><i style="background:var(--heat-4)"></i>多</span>
         </div>
         <div class="heat-wrap">
         <div class="heat">
           ${days
             .map((d, i) => {
               const level = d.seconds === 0 ? 0 : Math.ceil((d.seconds / maxSec) * 4);
-              const colors = ["var(--surface-2)", "#c6e0ff", "#8ab4f8", "#4a90e2", "#1967d2"];
+              const colors = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)"];
               const isToday = i === days.length - 1 ? " today" : "";
               return `<i class="${isToday.trim()}" title="${d.day}${isToday ? "（今天）" : ""} · ${Math.round(d.seconds / 60)} 分钟" style="background:${colors[level]}"></i>`;
             })
@@ -83,13 +83,13 @@ export async function renderProfile(view, ctx) {
           history.length
             ? history
                 .map(
-                  (h) => `<a href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
+                  (h) => `<a class="recent-row" href="#/r/${h.id}">
                     <div class="mini-cover ${coverClass(h.cover)}">${icon(KIND_ICONS[h.kind] || "file", 20)}</div>
                     <div style="min-width:0;flex:1">
                       <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.title)}</div>
                       <div style="font-size:11px;color:var(--ink-3)">${timeAgo(h.at)}</div>
                     </div>
-                    ${icon("chevron", 15)}
+                    <span class="chev">${icon("chevron", 15)}</span>
                   </a>`
                 )
                 .join("")

@@ -85,7 +85,7 @@ export async function renderHome(view, ctx) {
             <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
               ${continueList
                 .map(
-                  (h) => `<a class="card" href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:18px">
+                  (h) => `<a class="card course-mini" href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:18px">
                     <div class="mini-cover ${coverClass(h.cover)}">${icon(
                       CATEGORY_ICONS[h.category] || "stack",
                       22
