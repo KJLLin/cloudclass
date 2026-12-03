@@ -29,6 +29,7 @@ const ICONS = {
   message: '<path d="M21 12a8 8 0 0 1-8 8H8.2L4 22l1-4.4A8 8 0 1 1 21 12z"/>',
   game: '<rect x="2.8" y="7" width="18.4" height="10.6" rx="5.3"/><path d="M7.6 10.6v3.4M5.9 12.3h3.4"/><circle cx="16" cy="11.4" r=".9"/><circle cx="18" cy="13.6" r=".9"/>',
   sparkle: '<path d="M12 3.5 13.6 9 19 10.5 13.6 12 12 17.5 10.4 12 5 10.5 10.4 9z"/><path d="m18 16.4.7 2.2 2.3.7-2.3.7-.7 2.2-.7-2.2-2.3-.7 2.3-.7z"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><path d="M12 7.9v.1"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   chart: '<path d="M4 20V10M9.3 20V4M14.7 20v-7M20 20V7"/>',
@@ -108,7 +109,7 @@ export function coverClass(key) {
 }
 
 const AVATAR_GRADIENTS = [
-  "#1a73e8",
+  "#1967d2",
   "#1f7a4d",
   "#3d49bd",
   "#9d5c00",
@@ -308,32 +309,12 @@ export function skeletonGrid(n = 6) {
     .join("")}</div>`;
 }
 
-/* 数字滚动（统计卡 / Hero） */
-export function animateCounts(root = document) {
-  root.querySelectorAll(".stat-num, .hero-stat b").forEach((el) => {
-    const target = parseInt(String(el.textContent).replace(/[^\d]/g, ""), 10);
-    if (!Number.isFinite(target) || target <= 0) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const dur = 680;
-    const t0 = performance.now();
-    el.textContent = "0";
-    const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
-      const e = 1 - Math.pow(1 - p, 3);
-      el.textContent = String(Math.round(target * e));
-      if (p < 1) requestAnimationFrame(tick);
-      else el.textContent = String(target);
-    };
-    requestAnimationFrame(tick);
-  });
-}
-
 /* 提交成功的小彩带 */
 export function celebrate() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const wrap = document.createElement("div");
   wrap.className = "confetti";
-  const colors = ["#1a73e8", "#34a853", "#fbbc04", "#e5484d", "#445365", "#0f7b93"];
+  const colors = ["#1967d2", "#34a853", "#fbbc04", "#e5484d", "#445365", "#0f7b93"];
   for (let i = 0; i < 26; i++) {
     const s = document.createElement("i");
     s.style.left = 50 + (Math.random() * 26 - 13) + "%";

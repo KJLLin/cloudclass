@@ -18,7 +18,7 @@ export function renderAuth(app, { settings, onLogin }) {
         <h1>让每一节课，<br />都能被反复打开</h1>
         <p>老师把互动课件、小游戏发布到云课堂，学生随时随地在浏览器里打开，学习时长、任务提交与成绩全部自动记录。</p>
         <div class="auth-feats">
-          <div class="auth-feat"><span class="ico">${icon("sparkle", 18)}</span><div>开箱即用的互动课件与游戏化练习</div></div>
+          <div class="auth-feat"><span class="ico">${icon("stack", 18)}</span><div>开箱即用的互动课件与游戏化练习</div></div>
           <div class="auth-feat"><span class="ico">${icon("chart", 18)}</span><div>学习时长、积分排行、徽章成就体系</div></div>
           <div class="auth-feat"><span class="ico">${icon("shield", 18)}</span><div>基于 Cloudflare 边缘网络，全球访问加速</div></div>
         </div>

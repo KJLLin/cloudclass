@@ -104,7 +104,7 @@ export async function renderHome(view, ctx) {
 
     <section class="section">
       <div class="section-head">
-        <h2 class="section-title">${icon("sparkle", 19)} ${recent.length ? "最新发布" : "开始使用"}</h2>
+        <h2 class="section-title">${icon("stack", 19)} ${recent.length ? "最新发布" : "开始使用"}</h2>
         <span class="spacer"></span>
         ${recent.length ? `<a class="link-more" href="#/library">全部资源 ${icon("chevron", 14)}</a>` : ""}
       </div>

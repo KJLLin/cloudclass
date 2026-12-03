@@ -254,7 +254,7 @@ function userRow(u) {
     <td style="text-align:right;white-space:nowrap">
       <button class="btn text sm" data-toggle-user="${u.id}" data-active="${u.isActive ? "1" : "0"}">${u.isActive ? "停用" : "启用"}</button>
       <button class="btn text sm" data-reset-user="${u.id}">重置密码</button>
-      <button class="btn text sm" style="color:var(--red)" data-del-user="${u.id}">删除</button>
+      <button class="btn text sm" style="color:var(--danger-ink)" data-del-user="${u.id}">删除</button>
     </td>
   </tr>`;
 }

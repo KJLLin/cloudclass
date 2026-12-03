@@ -53,14 +53,14 @@ export async function renderProfile(view, ctx) {
         <div class="section-head">
           <h2 class="section-title" style="font-size:15px">${icon("flame", 17)} 最近 28 天学习热力</h2>
           <span class="spacer"></span>
-          <span class="heat-legend">少<i style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)"></i><i style="background:#c6e0ff"></i><i style="background:#8ab4f8"></i><i style="background:#4a90e2"></i><i style="background:#1a73e8"></i>多</span>
+          <span class="heat-legend">少<i style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)"></i><i style="background:#c6e0ff"></i><i style="background:#8ab4f8"></i><i style="background:#4a90e2"></i><i style="background:#1967d2"></i>多</span>
         </div>
         <div class="heat-wrap">
         <div class="heat">
           ${days
             .map((d, i) => {
               const level = d.seconds === 0 ? 0 : Math.ceil((d.seconds / maxSec) * 4);
-              const colors = ["var(--surface-2)", "#c6e0ff", "#8ab4f8", "#4a90e2", "#1a73e8"];
+              const colors = ["var(--surface-2)", "#c6e0ff", "#8ab4f8", "#4a90e2", "#1967d2"];
               const isToday = i === days.length - 1 ? " today" : "";
               return `<i class="${isToday.trim()}" title="${d.day}${isToday ? "（今天）" : ""} · ${Math.round(d.seconds / 60)} 分钟" style="background:${colors[level]}"></i>`;
             })

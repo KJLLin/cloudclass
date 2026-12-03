@@ -1,5 +1,5 @@
 import { auth } from "./api.js";
-import { icon, avatarHtml, activateRipples, toast, animateCounts } from "./ui.js";
+import { icon, avatarHtml, activateRipples, toast } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
 import { renderAuth } from "./views/auth.js";
 import { renderHome } from "./views/home.js";
@@ -27,7 +27,7 @@ const NAV = [
 
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
-  const color = state.theme === "dark" ? "#0d1015" : "#f7f9fd";
+  const color = state.theme === "dark" ? "#0d1015" : "#f6f8fc";
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.removeAttribute("media");
     m.setAttribute("content", color);
@@ -79,7 +79,7 @@ function userButton(user) {
 
 function avatarGradient(name) {
   const list = [
-    "#1a73e8",
+    "#1967d2",
     "#1f7a4d",
     "#3d49bd",
     "#9d5c00",
@@ -231,7 +231,7 @@ function bindUserMenu() {
       </div>
       <button class="rail-item" data-menu="me" style="height:40px">${icon("user", 18)}<span>个人中心</span></button>
       ${u.role !== "student" ? `<button class="rail-item" data-menu="publish" style="height:40px">${icon("upload", 18)}<span>发布资源</span></button>` : ""}
-      <button class="rail-item" data-menu="logout" style="height:40px;color:var(--red)">${icon("logout", 18)}<span>退出登录</span></button>`;
+      <button class="rail-item" data-menu="logout" style="height:40px;color:var(--danger-ink)">${icon("logout", 18)}<span>退出登录</span></button>`;
     document.body.appendChild(menu);
     menu.addEventListener("click", async (ev) => {
       const act = ev.target.closest("[data-menu]")?.dataset.menu;
@@ -372,15 +372,9 @@ async function route() {
     view.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
       <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
   }
-  const firstPaint = !document.body.dataset.painted;
-  view.classList.remove("page-enter", "enter-first");
+  view.classList.remove("page-enter");
   void view.offsetWidth;
   view.classList.add("page-enter");
-  if (firstPaint) {
-    document.body.dataset.painted = "1";
-    view.classList.add("enter-first");
-    animateCounts(view);
-  }
   endBar();
 }
 

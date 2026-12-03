@@ -124,7 +124,7 @@ export async function renderResource(view, ctx, id) {
             </button>
             ${ctx.user.role !== "student" ? `<button class="btn outline" id="assign-btn">${icon("tasks", 17)} 作为任务发布</button>` : ""}
             ${canEdit ? `<button class="btn ghost" id="edit-btn">${icon("edit", 17)} 编辑</button>
-            <button class="btn ghost" id="del-btn" style="color:var(--red)">${icon("trash", 17)} 删除</button>` : ""}
+            <button class="btn ghost" id="del-btn" style="color:var(--danger-ink)">${icon("trash", 17)} 删除</button>` : ""}
             <div class="act-group">
               <button class="btn ghost" id="copy-link">${icon("link", 17)} 复制链接</button>
               <a class="btn ghost" href="${r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`}" target="_blank" rel="noopener">${icon("play", 17)} 新窗口</a>
@@ -193,7 +193,7 @@ export async function renderResource(view, ctx, id) {
         ${
           related.items.filter((x) => x.id !== r.id).length
             ? `<div class="card">
-                <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("sparkle", 17)} 同类资源</h2>
+                <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("stack", 17)} 同类资源</h2>
                 ${related.items
                   .filter((x) => x.id !== r.id)
                   .slice(0, 4)

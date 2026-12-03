@@ -7,7 +7,7 @@ const CATS = Object.entries(CATEGORY_LABELS);
 
 const FILE_ICON = {
   html: "code",
-  css: "sparkle",
+  css: "palette",
   js: "code",
   image: "image",
   data: "file",
@@ -189,7 +189,7 @@ export async function renderPublish(view, ctx, editId) {
         </div>
 
         <div class="card" style="background:var(--surface-2)">
-          <h3 class="section-title" style="font-size:14px;margin-bottom:8px">${icon("sparkle", 16)} 上传小贴士</h3>
+          <h3 class="section-title" style="font-size:14px;margin-bottom:8px">${icon("info", 16)} 上传小贴士</h3>
           <ul class="tip-list" id="upload-tips"></ul>
         </div>
       </div>
