@@ -106,6 +106,7 @@ export async function deleteUser(env, user, id) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM api_tokens WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM submissions WHERE student_id = ?").bind(id),
     env.DB.prepare("DELETE FROM comments WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM likes WHERE user_id = ?").bind(id),

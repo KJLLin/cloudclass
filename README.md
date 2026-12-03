@@ -243,7 +243,16 @@ POST   /api/assignments/:id/submit 提交作业
 POST   /api/submissions/:id/grade  批改（教师）
 GET    /api/leaderboard           学习排行榜
 GET    /api/admin/users           用户管理（管理员）
+
+# 自动化（Bearer 令牌，详见 docs/API.md）
+POST   /api/v1/resources          上传 HTML / zip 课件包
+GET    /api/v1/resources          资源列表
+GET    /api/v1/resources/:id      资源详情
+PATCH  /api/v1/resources/:id      修改资源
+DELETE /api/v1/resources/:id      删除资源
 ```
+
+自动化令牌在 **管理后台 → 系统设置 → 自动化 API** 生成。完整的 curl 示例、字段和体积限制见 [`docs/API.md`](docs/API.md)。
 
 ## 安全设计
 

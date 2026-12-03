@@ -1,12 +1,14 @@
 import { ensureSchema, getSettings, isInstalled } from "./lib/db.js";
 import { ok, fail, json } from "./lib/http.js";
 import { currentUser, publicUser } from "./lib/session.js";
+import { apiTokenUser } from "./lib/api_token.js";
 
 import * as auth from "./routes/auth.js";
 import * as res from "./routes/resources.js";
 import * as tasks from "./routes/assignments.js";
 import * as social from "./routes/social.js";
 import * as admin from "./routes/admin.js";
+import * as apiTokens from "./routes/api_tokens.js";
 
 const routes = [];
 
@@ -72,6 +74,19 @@ add("GET", "/api/admin/settings", (ctx) => admin.settings(ctx.env, ctx.user), { 
 add("POST", "/api/admin/settings", (ctx) => admin.saveSettings(ctx.env, ctx.user, ctx.req), { auth: true, role: "admin" });
 add("GET", "/api/my/resources", (ctx) => admin.myResources(ctx.env, ctx.user), { auth: true });
 
+// ---------- 自动化 API（Bearer 令牌，权限跟随创建者账号） ----------
+add("GET", "/api/v1/me", (ctx) => ok({ user: publicUser(ctx.user) }), { auth: true });
+add("GET", "/api/v1/resources", (ctx) => res.listResources(ctx.env, ctx.user, ctx.url), { auth: true });
+add("POST", "/api/v1/resources", (ctx) => res.createResource(ctx.env, ctx.user, ctx.req), onlyTeacher);
+add("GET", "/api/v1/resources/:id", (ctx) => res.getResource(ctx.env, ctx.user, ctx.params.id), { auth: true });
+add("PATCH", "/api/v1/resources/:id", (ctx) => res.updateResource(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("DELETE", "/api/v1/resources/:id", (ctx) => res.deleteResource(ctx.env, ctx.user, ctx.params.id), { auth: true });
+
+// ---------- 自动化令牌管理（仅管理员，网页会话） ----------
+add("GET", "/api/admin/api-tokens", (ctx) => apiTokens.listApiTokens(ctx.env, ctx.user), { auth: true, role: "admin" });
+add("POST", "/api/admin/api-tokens", (ctx) => apiTokens.createApiToken(ctx.env, ctx.user, ctx.req), { auth: true, role: "admin" });
+add("DELETE", "/api/admin/api-tokens/:id", (ctx) => apiTokens.revokeApiToken(ctx.env, ctx.user, ctx.params.id), { auth: true, role: "admin" });
+
 async function adminOverview(ctx) {
   if (ctx.user.role !== "admin") return fail("需要管理员权限", 403);
   return social.adminOverview(ctx.env);
@@ -100,7 +115,9 @@ async function handleApi(req, env) {
 
   let user = null;
   try {
-    user = await currentUser(env, req);
+    user = url.pathname.startsWith("/api/v1/")
+      ? await apiTokenUser(env, req)
+      : await currentUser(env, req);
   } catch {
     user = null;
   }

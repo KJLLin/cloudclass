@@ -86,4 +86,7 @@ export const admin = {
   removeUser: (id) => api(`/admin/users/${id}`, { method: "DELETE" }),
   settings: () => api("/admin/settings"),
   saveSettings: (body) => api("/admin/settings", { method: "POST", body }),
+  apiTokens: () => api("/admin/api-tokens"),
+  createApiToken: (body) => api("/admin/api-tokens", { method: "POST", body }),
+  revokeApiToken: (id) => api(`/admin/api-tokens/${id}`, { method: "DELETE" }),
 };

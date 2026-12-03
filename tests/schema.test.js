@@ -5,7 +5,7 @@ import { SCHEMA_SQL, SCHEMA_EXEC_SQL } from "../src/lib/schema.js";
 import { DEMO_RESOURCES } from "../src/seed/demo-data.js";
 
 test("建表脚本包含所有核心表", () => {
-  for (const table of ["users", "sessions", "resources", "likes", "comments", "assignments", "submissions", "announcements", "activities", "settings"]) {
+  for (const table of ["users", "sessions", "api_tokens", "resources", "likes", "comments", "assignments", "submissions", "announcements", "activities", "settings"]) {
     assert.ok(SCHEMA_SQL.includes(`CREATE TABLE IF NOT EXISTS ${table}`), `缺少表 ${table}`);
   }
 });
