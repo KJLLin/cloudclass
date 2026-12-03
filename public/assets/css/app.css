@@ -1349,3 +1349,74 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 .token-main b { font-size: 13px; font-weight: 600; }
 .token-meta { font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
 .token-list .mini-empty { padding: 18px 0 4px; font-size: 12.5px; color: var(--ink-3); }
+
+/* ---------- AI 连接器 ---------- */
+.token-list .token-row:last-child { border-bottom: 0; }
+.connector {
+  margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line);
+}
+.connector-head { display: flex; align-items: flex-start; gap: 10px; }
+.connector-icon {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center;
+  border-radius: 9px; background: var(--brand-soft); color: var(--brand-ink);
+}
+.connector-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.connector-title b { font-size: 13px; font-weight: 600; line-height: 1.4; }
+.connector-title span { font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
+.connector-head .link-more { margin-left: auto; flex: none; padding-top: 3px; font-size: 12px; }
+.connector-lede {
+  margin: 10px 0 9px; color: var(--ink-2); font-size: 12.5px; line-height: 1.65;
+  text-wrap: pretty; overflow-wrap: anywhere;
+}
+.connector-prompt {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+}
+.connector-prompt p {
+  flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink-2);
+  font-size: 12.5px; line-height: 1.65; text-wrap: pretty; overflow-wrap: anywhere;
+}
+.connector-copy {
+  flex: none; display: inline-grid; place-items: center; min-width: 104px; min-height: 40px; padding: 0 14px;
+}
+.connector-copy .copy-label,
+.connector-copy .copy-done {
+  grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px;
+  transition: opacity .16s ease, transform .16s var(--ease-out);
+}
+.connector-copy .copy-done { opacity: 0; transform: translateY(4px); color: #fff; }
+.connector-copy.is-copied .copy-label { opacity: 0; transform: translateY(-4px); }
+.connector-copy.is-copied .copy-done { opacity: 1; transform: none; }
+.connector-foot {
+  display: flex; align-items: center; gap: 8px; margin-top: 9px;
+  font-size: 11.5px; color: var(--ink-3);
+}
+.connector-foot code {
+  min-width: 0; padding: 2px 7px; border-radius: 6px; background: var(--surface-2);
+  font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--ink-2); overflow-wrap: anywhere;
+}
+.connector-cmd-copy { width: 30px; height: 30px; flex: none; margin-left: auto; color: var(--ink-3); }
+@media (hover: hover) and (pointer: fine) {
+  .connector-cmd-copy:hover { background: var(--brand-soft); color: var(--brand-ink); }
+}
+.token-new:not([hidden]) { animation: tokenReveal var(--dur-2) var(--ease-out); }
+@keyframes tokenReveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 560px) {
+  .connector-head { flex-wrap: wrap; }
+  .connector-prompt { flex-direction: column; }
+  .connector-copy { width: 100%; }
+  .connector-foot > span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .token-new:not([hidden]) { animation: none; }
+  .connector-copy .copy-label, .connector-copy .copy-done { transition: none; }
+}
+
+@media (pointer: coarse) {
+  .connector-cmd-copy { width: 44px; height: 44px; }
+  .connector-copy { min-height: 44px; }
+}

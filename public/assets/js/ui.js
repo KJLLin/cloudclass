@@ -59,6 +59,7 @@ const ICONS = {
   lock: '<rect x="4.5" y="10" width="15" height="10.5" rx="2.6"/><path d="M8 10V7.6a4 4 0 0 1 8 0V10"/>',
   inbox: '<path d="M3.5 13.5 6.2 5.5h11.6l2.7 8"/><path d="M3.5 13.5h4.8l1 2.4h5.4l1-2.4h4.8v5.4a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/>',
   plug: '<path d="M9 3.5v5M15 3.5v5"/><path d="M6.5 8.5h11V12a5.5 5.5 0 0 1-11 0z"/><path d="M12 17.5v3"/>',
+  copy: '<rect x="8" y="8" width="11" height="11" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>',
 };
 
 export function icon(name, size = 22) {

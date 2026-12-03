@@ -116,6 +116,8 @@ curl -s -X DELETE "$CC_URL/api/v1/resources/r_xxxxxxxxxxxx" \
 
 ## 5. 接入 AI 的推荐方式
 
+官方 MCP 连接器：[KJLLin/cloudclass-mcp](https://github.com/KJLLin/cloudclass-mcp)。在管理后台生成令牌后，把连接器文档和站点地址交给支持 MCP 的客户端即可。
+
 把下面三件事交给模型或工作流：
 
 1. 产出 `index.html` 与静态资源，放进一个文件夹；
