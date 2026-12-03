@@ -158,7 +158,12 @@ export async function getResource(env, user, id) {
     files = (fr.results || []).map((f) => ({ path: f.path, type: f.content_type, size: f.size }));
     entry = pickEntry(files);
   }
-  return ok({ resource: { ...mapResource(row), liked, size: row.size, files, entry } });
+  const mapped = { ...mapResource(row), liked, size: row.size, files, entry };
+  if (row.kind === "pkg") {
+    mapped.fileCount = files.length;
+    mapped.hasFile = files.length > 0;
+  }
+  return ok({ resource: mapped });
 }
 
 async function readUpload(req) {
