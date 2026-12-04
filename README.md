@@ -264,7 +264,7 @@ PATCH  /api/v1/resources/:id      修改资源
 DELETE /api/v1/resources/:id      删除资源
 ```
 
-自动化令牌在 **个人中心 → 设置 → 开发者 API** 生成，所有登录用户都可用，权限跟随本人账号。生成后页面会同时给出一段可复制的 MCP 配置提示词，可以直接交给支持 MCP 的 AI 客户端。完整的 curl 示例、字段和体积限制见 [`docs/API.md`](docs/API.md)。
+自动化令牌在 **个人中心 → 设置 → 开发者 API** 生成，所有登录用户都可用，权限跟随本人账号。生成后页面会同时给出一段可复制的 MCP 配置提示词，可以直接交给支持 MCP 的 AI 客户端；给 AI 的完整接法见 [`docs/MCP-SETUP.md`](docs/MCP-SETUP.md)。完整的 curl 示例、字段和体积限制见 [`docs/API.md`](docs/API.md)。
 
 ## 安全设计
 

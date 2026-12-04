@@ -182,7 +182,7 @@ export async function renderSettings(view, ctx) {
               <div class="connector-head">
                 <div class="connector-icon">${icon("link", 16)}</div>
                 <div class="connector-title"><b>让 AI 帮你接上 MCP</b><span>把下面这段发给 Claude Desktop、Cursor 或其他支持 MCP 的 AI。</span></div>
-                <a class="link-more" href="https://github.com/KJLLin/cloudclass-mcp" target="_blank" rel="noopener">连接器文档 ${icon("chevron", 13)}</a>
+                <a class="link-more" href="https://github.com/KJLLin/cloudclass/blob/main/docs/MCP-SETUP.md" target="_blank" rel="noopener">配置方法 ${icon("chevron", 13)}</a>
               </div>
               <div class="connector-prompt">
                 <pre class="connector-text" id="token-prompt"></pre>
@@ -278,15 +278,14 @@ function tokenRow(t) {
 }
 
 function mcpPrompt(token) {
-  const origin = location.origin;
-  return `请帮我按官方文档把云课堂接入 MCP：
+  return `请帮我按这份配置方法文档把云课堂接入 MCP：
 
-文档：https://github.com/KJLLin/cloudclass-mcp
-站点地址：${origin}
+https://github.com/KJLLin/cloudclass/blob/main/docs/MCP-SETUP.md
+
+站点地址：${location.origin}
 自动化令牌：${token}
 
-请阅读文档，完成安装、MCP 客户端配置和连接验证。令牌只用于这台机器的配置，不要提交到 Git、写进代码注释、截图或公开聊天，也不要在解释里复述。
-如果你的环境不能直接写入客户端配置，请按文档给我完整的 mcpServers JSON 和需要执行的命令，并说明文件位置。`;
+请阅读文档后完成安装、客户端配置和连接验证。需要遵守的令牌保密与无法直接操作时的回退要求都写在文档里。`;
 }
 function bindTokenPanel(view, ctx, tokenMax) {
   const list = view.querySelector(".token-list");
