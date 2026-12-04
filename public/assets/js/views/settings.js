@@ -178,6 +178,21 @@ export async function renderSettings(view, ctx) {
             <div class="token-new-head"><b>令牌已生成</b><span>关闭后无法再次查看，请现在复制</span></div>
             <div class="token-value"><code id="token-value"></code><button class="btn sm" id="token-copy">复制</button></div>
             <p class="token-tip">请求时带上 <code>Authorization: Bearer &lt;令牌&gt;</code>。令牌不能登录网页、修改密码或进入管理后台。</p>
+            <div class="connector" id="token-connector" hidden>
+              <div class="connector-head">
+                <div class="connector-icon">${icon("link", 16)}</div>
+                <div class="connector-title"><b>让 AI 帮你接上 MCP</b><span>把下面这段发给 Claude Desktop、Cursor 或其他支持 MCP 的 AI。</span></div>
+                <a class="link-more" href="https://github.com/KJLLin/cloudclass-mcp" target="_blank" rel="noopener">连接器文档 ${icon("chevron", 13)}</a>
+              </div>
+              <div class="connector-prompt">
+                <pre class="connector-text" id="token-prompt"></pre>
+                <button class="btn tonal connector-copy" id="token-prompt-copy" type="button">
+                  <span class="copy-label">${icon("copy", 15)} 复制提示词</span>
+                  <span class="copy-done">${icon("check", 15)} 已复制</span>
+                </button>
+              </div>
+              <div class="connector-foot">${icon("shield", 13)} 令牌只用于本机 MCP 配置，别提交到 Git 或发到公开群聊。</div>
+            </div>
           </div>
           <div class="token-list">
             ${
@@ -262,11 +277,33 @@ function tokenRow(t) {
   </div>`;
 }
 
+function mcpPrompt(token) {
+  const origin = location.origin;
+  return `请帮我把云课堂接入 MCP，按下面的信息在本机完成配置：
+
+站点地址：${origin}
+自动化令牌：${token}
+
+步骤：
+1. 先确认本机 Node.js 版本 ≥ 20。
+2. 获取连接器 https://github.com/KJLLin/cloudclass-mcp，安装依赖并构建（npm install && npm run build）。
+3. 用环境变量 CLOUDCLASS_URL=${origin} 和 CLOUDCLASS_TOKEN=${token} 运行构建后的 dist/index.js --check，确认返回的账号与角色正确。
+4. 在我的 MCP 客户端（Claude Desktop / Cursor / Cherry Studio 等）的 mcpServers 里加入名为 cloudclass 的 stdio server：command 为 node，args 为构建产物 dist/index.js 的绝对路径，env 填入上面两个变量。
+5. 重连后调用 cloudclass_whoami 验证，然后告诉我配置文件路径和验证结果。
+
+注意：令牌只用于这台机器的 MCP 配置，不要提交到 Git、写进代码注释、截图或公开聊天；只在最终配置的 env 字段中使用，也不要在解释里复述。
+如果你的环境不能直接写入客户端配置，请直接给我完整的 mcpServers JSON 和逐条命令，并说明文件位置。`;
+}
+
 function bindTokenPanel(view, ctx, tokenMax) {
   const list = view.querySelector(".token-list");
   const box = view.querySelector("#token-new");
   const code = view.querySelector("#token-value");
   const count = view.querySelector("#token-count");
+  const promptEl = view.querySelector("#token-prompt");
+  const connector = view.querySelector("#token-connector");
+  const promptCopy = view.querySelector("#token-prompt-copy");
+  let shownTokenId = "";
 
   const refreshCount = () => {
     count.textContent = `${list.querySelectorAll("[data-token-row]").length} / ${tokenMax}`;
@@ -286,6 +323,12 @@ function bindTokenPanel(view, ctx, tokenMax) {
         await me.revokeApiToken(id);
         row.remove();
         refreshCount();
+        if (shownTokenId && id === shownTokenId) {
+          shownTokenId = "";
+          box.hidden = true;
+          if (connector) connector.hidden = true;
+          if (promptEl) promptEl.textContent = "";
+        }
         if (!list.querySelector("[data-token-row]")) {
           list.innerHTML = `<div class="mini-empty">还没有令牌。生成一枚后，脚本或 AI 就能通过 <code>/api/v1</code> 读取和上传资源。</div>`;
         }
@@ -312,7 +355,10 @@ function bindTokenPanel(view, ctx, tokenMax) {
     try {
       const res = await me.createApiToken({ name });
       box.hidden = false;
+      shownTokenId = res.id;
       code.textContent = res.token;
+      if (promptEl) promptEl.textContent = mcpPrompt(res.token);
+      if (connector) connector.hidden = false;
       const empty = list.querySelector(".mini-empty");
       if (empty) empty.remove();
       const row = document.createElement("div");
@@ -345,6 +391,24 @@ function bindTokenPanel(view, ctx, tokenMax) {
       sel.removeAllRanges();
       sel.addRange(range);
       toast("已选中，请按 Ctrl/Cmd + C", "info");
+    }
+  });
+
+  promptCopy?.addEventListener("click", async () => {
+    const text = promptEl?.textContent || "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      promptCopy.classList.add("is-copied");
+      setTimeout(() => promptCopy.classList.remove("is-copied"), 1800);
+      toast("MCP 提示词已复制", "success");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(promptEl);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      toast("已选中提示词，请按 Ctrl/Cmd + C", "info");
     }
   });
 }

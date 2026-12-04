@@ -1606,6 +1606,15 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink-2);
   font-size: 12.5px; line-height: 1.65; text-wrap: pretty; overflow-wrap: anywhere;
 }
+.connector-text {
+  flex: 1 1 auto; min-width: 0; margin: 0;
+  padding: 1px 2px 1px 0; white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--ink-2); font-family: inherit; font-size: 12.5px; line-height: 1.7;
+}
+.connector-copy { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.btn.tonal.connector-copy.is-copied,
+.btn.tonal.connector-copy.is-copied:hover { background: var(--brand); border-color: transparent; color: #fff; box-shadow: none; }
+.connector-copy { transition: background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease); }
 .connector-copy {
   flex: none; display: inline-grid; place-items: center; min-width: 104px; min-height: 40px; padding: 0 14px;
 }
