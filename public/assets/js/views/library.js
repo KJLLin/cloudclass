@@ -1,4 +1,4 @@
-import { resources } from "../api.js";
+import { resources, guest } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, CATEGORY_LABELS } from "../ui.js";
 import { resourceCard, bindResourceCards } from "./components.js";
 
@@ -14,6 +14,8 @@ const CATS = ["", "math", "chinese", "english", "physics", "chemistry", "biology
 
 export async function renderLibrary(view, ctx) {
   const { params, user } = ctx;
+  const isGuest = ctx.guest || !user;
+  const role = user ? user.role : "guest";
   const state = {
     q: params.get("q") || "",
     kind: params.get("kind") || "",
@@ -29,10 +31,14 @@ export async function renderLibrary(view, ctx) {
     <div class="page-head">
       <div>
         <h1 class="page-title">资源库</h1>
-        <p class="page-sub">老师上传的互动课件、多文件课件包、小游戏与学习链接，点开即用，无需下载</p>
+        <p class="page-sub">${
+          isGuest
+            ? "公开课件与小游戏，访客可以查看简介；登录后才能在浏览器里打开学习。"
+            : "老师上传的互动课件、多文件课件包、小游戏与学习链接，点开即用，无需下载"
+        }</p>
       </div>
       <span class="spacer"></span>
-      ${user.role !== "student" ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布资源</button>` : ""}
+      ${!isGuest && role !== "student" ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布资源</button>` : ""}
     </div>
 
     <div class="toolbar">
@@ -50,7 +56,7 @@ export async function renderLibrary(view, ctx) {
         <option value="popular" ${state.sort === "popular" ? "selected" : ""}>最多浏览</option>
         <option value="liked" ${state.sort === "liked" ? "selected" : ""}>最多点赞</option>
       </select>
-      ${user.role !== "student" ? `<button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button>` : ""}
+      ${!isGuest && role !== "student" ? `<button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button>` : ""}
     </div>
 
     <div id="result-meta" class="result-meta"></div>
@@ -88,7 +94,7 @@ export async function renderLibrary(view, ctx) {
     if (state.category) query.category = state.category;
     if (state.mine) query.mine = "1";
 
-    const data = await resources.list(query);
+    const data = isGuest ? await guest.resources(query) : await resources.list(query);
     state.total = data.total;
     state.loaded = state.loaded.concat(data.items);
 
@@ -110,14 +116,16 @@ export async function renderLibrary(view, ctx) {
       : pristine
         ? `<div class="empty">
              <div class="ico">${icon("folder", 44)}</div>
-             <p>${ctx.user.role === "student" ? "还没有可用的资源" : "资源库还是空的"}</p>
+             <p>${isGuest ? "还没有公开资源" : role === "student" ? "还没有可用的资源" : "资源库还是空的"}</p>
              <p style="font-size:12px">${
-               ctx.user.role === "student"
+               isGuest
+                 ? "等老师发布第一份公开课件，就能在这里预览"
+                 : role === "student"
                  ? "等老师上传第一节课件，就能在这里点开使用"
                  : "上传第一个课件（单个 HTML 或整个 zip 课件包），学生就能在这里点开使用"
              }</p>
              ${
-               ctx.user.role === "student"
+               isGuest || role === "student"
                  ? ""
                  : `<a class="btn" href="#/publish" style="margin-top:16px;display:inline-flex">${icon("upload", 16)} 发布第一个资源</a>`
              }

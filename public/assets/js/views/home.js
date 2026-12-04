@@ -1,6 +1,8 @@
-import { social, tasks } from "../api.js";
+import { social, tasks, guest } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
+import { checkinSlot, mountCheckin } from "./checkin.js";
+import { renderLoginPrompt } from "./guest.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -20,6 +22,7 @@ function formatDue(iso) {
 }
 
 export async function renderHome(view, ctx) {
+  if (ctx.guest) return renderPublicHome(view, ctx);
   view.innerHTML = `
     <div class="hero skeleton" style="height:212px;border:0"></div>
     <div class="section">${skeletonGrid(4)}</div>`;
@@ -92,6 +95,8 @@ export async function renderHome(view, ctx) {
           .join("")}
       </div>
     </section>
+
+    ${checkinSlot()}
 
     ${
       soon.length
@@ -215,9 +220,107 @@ export async function renderHome(view, ctx) {
 
   bindResourceCards(view);
   view.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.go)));
+  mountCheckin(view, ctx);
 
   view.querySelector("#new-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
   view.querySelector("#sg-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
+}
+
+async function renderPublicHome(view, ctx) {
+  view.innerHTML = `
+    <section class="hero pub-hero skeleton" style="height:200px;border:0"></section>
+    <div class="section">${skeletonGrid(4)}</div>`;
+
+  let overview, board;
+  try {
+    [overview, board] = await Promise.all([guest.overview(), guest.leaderboard("week").catch(() => ({ items: [] }))]);
+  } catch (err) {
+    if (err.code === "guest_off" || err.code === "guest_page") {
+      return renderLoginPrompt(view, ctx, { title: "这里暂时不对访客开放", message: err.message });
+    }
+    view.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div>
+      <p>${escapeHtml(err.message || "加载失败")}</p><p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
+    return;
+  }
+
+  const { stats, latest, featured, announcements } = overview;
+  const picks = (featured.length ? featured : latest).slice(0, 6);
+  const canLibrary = ctx.guestPages.includes("library");
+  const canBoard = ctx.guestPages.includes("leaderboard");
+  const canAnn = ctx.guestPages.includes("announcements");
+
+  const annCard = `<div class="card">
+    <div class="section-head" style="margin-bottom:6px">
+      <h2 class="section-title" style="font-size:15px">${icon("megaphone", 18)} 校园公告</h2>
+      <span class="spacer"></span>
+      ${canAnn ? `<a class="link-more" href="#/announcements">全部</a>` : ""}
+    </div>
+    <div class="ann-list">
+      ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
+    </div>
+    <div class="ann-foot">${icon("shield", 13)} 只展示面向全校的公告，班级公告登录后可见</div>
+  </div>`;
+
+  const boardCard = `<div class="card">
+    <div class="section-head" style="margin-bottom:6px">
+      <h2 class="section-title" style="font-size:15px">${icon("trophy", 18)} 本周学习榜</h2>
+      <span class="spacer"></span>
+      ${canBoard ? `<a class="link-more" href="#/leaderboard">完整榜单</a>` : ""}
+    </div>
+    ${
+      board.items.length
+        ? board.items.slice(0, 6).map((it, i) =>
+            leaderboardRow({ ...it, minutes: Math.round((it.seconds || 0) / 60), rank: i + 1, isMe: false })
+          ).join("")
+        : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`
+    }
+    <div class="ann-foot">${icon("shield", 13)} 访客看到的名字已匿名</div>
+  </div>`;
+
+  view.innerHTML = `
+    <section class="hero pub-hero">
+      <h1>先看看<span class="pub-title-keep">大家在学什么</span></h1>
+      <p>${canLibrary ? "老师把互动课件、小游戏和练习放进了云课堂。下面这些资源对所有人公开，点开能看到简介；登录后就能真的上课件。" : "老师把互动课件、小游戏和练习放进了云课堂。登录后就能进入资源库，打开真正的课件。"}</p>
+      <div class="hero-actions">
+        <button class="btn" data-login-cta>登录开始学习</button>
+        ${canLibrary ? `<a class="btn outline" href="#/library">浏览资源库 ${icon("chevron", 16)}</a>` : ""}
+      </div>
+      <div class="hero-stats">
+        <div class="hero-stat"><b>${stats.resources}</b><span>公开资源</span></div>
+        <div class="hero-stat"><b>${stats.students}</b><span>在校同学</span></div>
+        <div class="hero-stat"><b>${stats.teachers}</b><span>授课教师</span></div>
+        <div class="hero-stat"><b>${stats.views}</b><span>累计浏览</span></div>
+      </div>
+    </section>
+
+    ${checkinSlot()}
+
+    ${
+      canLibrary
+        ? `<section class="section">
+            <div class="section-head">
+              <h2 class="section-title">${icon("stack", 19)} ${featured.length ? "老师推荐" : "最近上传"}</h2>
+              <span class="spacer"></span>
+              <a class="link-more" href="#/library">全部资源</a>
+            </div>
+            ${
+              picks.length
+                ? `<div class="grid wide">${picks.map(resourceCard).join("")}</div>`
+                : `<div class="empty"><div class="ico">${icon("folder", 44)}</div><p>还没有公开资源</p></div>`
+            }
+          </section>`
+        : ""
+    }
+
+    ${
+      canAnn || canBoard
+        ? `<div class="${canAnn && canBoard ? "duo " : ""}section">${canAnn ? annCard : ""}${canBoard ? boardCard : ""}</div>`
+        : ""
+    }`;
+
+  bindResourceCards(view);
+  view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
+  mountCheckin(view, ctx);
 }
 
 function openAnnounceDialog(ctx) {

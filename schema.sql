@@ -136,6 +136,14 @@ CREATE TABLE IF NOT EXISTS activities (
 CREATE INDEX IF NOT EXISTS idx_activities_user ON activities(user_id, day);
 CREATE INDEX IF NOT EXISTS idx_activities_day ON activities(day);
 
+CREATE TABLE IF NOT EXISTS checkins (
+  user_id    TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_checkins_user ON checkins(user_id, day);
+
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

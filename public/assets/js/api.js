@@ -80,6 +80,11 @@ export const me = {
   revokeApiToken: (id) => api(`/me/api-tokens/${id}`, { method: "DELETE" }),
 };
 
+export const checkin = {
+  status: () => api("/checkin"),
+  checkIn: () => api("/checkin", { method: "POST" }),
+};
+
 export const guest = {
   session: () => api("/guest/session"),
   overview: () => api("/guest/overview"),

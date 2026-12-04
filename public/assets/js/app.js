@@ -1,5 +1,5 @@
 import { auth, me } from "./api.js";
-import { icon, avatarHtml, activateRipples, toast } from "./ui.js";
+import { icon, avatarHtml, activateRipples, toast, confirmDialog } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
 import { renderAuth } from "./views/auth.js";
 import { renderHome } from "./views/home.js";
@@ -10,7 +10,7 @@ import { renderPublish } from "./views/publish.js";
 import { renderAdmin } from "./views/admin.js";
 import { renderProfile } from "./views/profile.js";
 import { renderSettings } from "./views/settings.js";
-import { renderGuestShell, renderGuestPage, setGuestNav } from "./views/guest.js";
+import { GUEST_PAGE_META, renderLeaderboard, renderNotices, renderLoginPrompt } from "./views/guest.js";
 
 export const DEFAULT_PREFS = {
   theme: "light",
@@ -94,6 +94,8 @@ function syncThemeIcon() {
   });
 }
 
+const GUEST_NAV = GUEST_PAGE_META;
+
 const NAV = [
   { key: "home", label: "首页", icon: "home", hash: "#/" },
   { key: "library", label: "资源库", icon: "book", hash: "#/library" },
@@ -135,7 +137,10 @@ function toggleTheme(e) {
 }
 
 export function navigate(hash) {
-  if (location.hash === hash) (state.user ? route() : state.guestMode ? routeGuest() : route());
+  if (location.hash === hash) {
+    if (state.user || state.guestMode) route();
+    return;
+  }
   else location.hash = hash;
 }
 
@@ -168,38 +173,66 @@ function avatarGradient(name) {
 
 function renderShell() {
   const user = state.user;
-  const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
-  document.getElementById("app").className = "";
-  document.getElementById("app").innerHTML = `
+  const guest = !user;
+  const allowed = guest ? state.guest.pages : [];
+  const guestItems = GUEST_NAV.filter((n) => allowed.includes(n.key));
+  const items = guest ? [] : NAV.filter((n) => !n.roles || n.roles.includes(user.role));
+  const canSearch = !guest || allowed.includes("library");
+  const app = document.getElementById("app");
+  app.className = "";
+  app.innerHTML = `
     <a class="skip-link" href="#view">跳到主要内容</a>
     <header class="topbar" id="topbar">
       <a class="brand" href="#/">
         <span class="brand-mark">${icon("book", 22)}</span>
         <span class="brand-name">${state.settings.appName || "云课堂"}</span>
       </a>
-      <div class="search">
-        ${icon("search", 19)}
-        <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off"
-          aria-label="搜索课件、小游戏、知识点" />
-        <button type="button" class="search-clear" id="search-clear" aria-label="清除搜索" hidden>${icon("close", 15)}</button>
-        <kbd class="search-key" aria-hidden="true">/</kbd>
-      </div>
+      ${
+        canSearch
+          ? `<div class="search">
+              ${icon("search", 19)}
+              <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off"
+                aria-label="搜索课件、小游戏、知识点" />
+              <button type="button" class="search-clear" id="search-clear" aria-label="清除搜索" hidden>${icon("close", 15)}</button>
+              <kbd class="search-key" aria-hidden="true">/</kbd>
+            </div>`
+          : `<span class="search-placeholder"></span>`
+      }
       <div class="top-actions">
-        ${user.role !== "student" ? `<button class="btn tonal desktop-only" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button>` : ""}
+        ${
+          !guest && user.role !== "student"
+            ? `<button class="btn tonal desktop-only" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button>`
+            : ""
+        }
         <button class="icon-btn" data-theme-toggle aria-label="切换主题">${icon(state.theme === "dark" ? "sun" : "moon", 20)}</button>
-        <span data-user-slot>${userButton(user)}</span>
+        ${
+          guest
+            ? `<button class="btn sm" data-login-cta>登录 / 注册</button>`
+            : `<span data-user-slot>${userButton(user)}</span>`
+        }
       </div>
     </header>
     <div class="layout">
       <aside class="rail">
-        ${items
-          .map(
-            (n) => `<button class="rail-item" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
-          )
-          .join("")}
-        <div class="rail-label">学习工具</div>
-        <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
-        <button class="rail-item" data-goto="#/library?sort=popular">${icon("trophy", 21)}<span>热门榜</span></button>
+        ${
+          guest
+            ? `${guestItems
+                .map(
+                  (n) => `<button class="rail-item" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
+                )
+                .join("")}
+              <div class="rail-label">登录后可用</div>
+              <button class="rail-item locked" data-need-login="任务中心">${icon("lock", 19)}<span>任务中心</span></button>
+              <button class="rail-item locked" data-need-login="个人中心">${icon("lock", 19)}<span>个人中心</span></button>`
+            : `${items
+                .map(
+                  (n) => `<button class="rail-item" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
+                )
+                .join("")}
+              <div class="rail-label">学习工具</div>
+              <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
+              <button class="rail-item" data-goto="#/leaderboard">${icon("trophy", 21)}<span>学习排行榜</span></button>`
+        }
         <div class="rail-foot">
           云课堂 v1.0<br />Powered by Cloudflare Workers
         </div>
@@ -209,41 +242,52 @@ function renderShell() {
       </main>
     </div>
     <nav class="bottom-nav">
-      ${NAV.filter((n) => ["home", "library", "tasks", "me"].includes(n.key) || (n.roles && n.roles.includes(user.role)))
-        .slice(0, 5)
-        .map(
-          (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}">
-            <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
-        )
-        .join("")}
+      ${
+        guest
+          ? `${guestItems
+              .map(
+                (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}"><span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
+              )
+              .join("")}
+            <button class="item" data-need-login="个人中心"><span class="ico-wrap">${icon("lock", 21)}</span><span>我的</span></button>`
+          : `${NAV.filter((n) => ["home", "library", "tasks", "me"].includes(n.key) || (n.roles && n.roles.includes(user.role)))
+              .slice(0, 5)
+              .map(
+                (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}">
+                  <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
+              )
+              .join("")}`
+      }
     </nav>`;
 
   const searchInput = document.getElementById("global-search");
   const searchClear = document.getElementById("search-clear");
-  const syncClear = () => {
-    if (searchClear) searchClear.hidden = !searchInput.value;
-  };
-  searchInput.addEventListener("input", syncClear);
-  const clearSearch = () => {
-    searchInput.value = "";
-    syncClear();
-    const [path, qs] = location.hash.replace(/^#/, "").split("?");
-    if (path === "/library" && qs && new URLSearchParams(qs).has("q")) navigate("#/library");
-  };
-  searchClear?.addEventListener("click", () => {
-    clearSearch();
-    searchInput.focus();
-  });
-  searchInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      const q = searchInput.value.trim();
-      if (!q) return searchInput.blur();
-      navigate("#/library" + "?q=" + encodeURIComponent(q));
-    } else if (e.key === "Escape") {
-      if (searchInput.value) clearSearch();
-      else searchInput.blur();
-    }
-  });
+  if (searchInput) {
+    const syncClear = () => {
+      if (searchClear) searchClear.hidden = !searchInput.value;
+    };
+    searchInput.addEventListener("input", syncClear);
+    const clearSearch = () => {
+      searchInput.value = "";
+      syncClear();
+      const [path, qs] = location.hash.replace(/^#/, "").split("?");
+      if (path === "/library" && qs && new URLSearchParams(qs).has("q")) navigate("#/library");
+    };
+    searchClear?.addEventListener("click", () => {
+      clearSearch();
+      searchInput.focus();
+    });
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const q = searchInput.value.trim();
+        if (!q) return searchInput.blur();
+        navigate("#/library" + "?q=" + encodeURIComponent(q));
+      } else if (e.key === "Escape") {
+        if (searchInput.value) clearSearch();
+        else searchInput.blur();
+      }
+    });
+  }
 
   // “/” 与 Ctrl/Cmd+K 聚焦搜索，输入框中不劫持；只绑定一次
   if (!window.__ccSearchKeyBound) {
@@ -264,6 +308,16 @@ function renderShell() {
   window.onscroll = () => {
     document.getElementById("topbar")?.classList.toggle("scrolled", window.scrollY > 4);
   };
+
+  document.querySelectorAll("[data-login-cta]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      leaveGuest();
+    });
+  });
+  document.querySelectorAll("[data-need-login]").forEach((el) => {
+    el.addEventListener("click", () => promptLogin(el.dataset.needLogin));
+  });
 
   bindNav();
   bindUserMenu();
@@ -339,6 +393,8 @@ const PAGE_TITLES = {
   "/admin": "管理后台",
   "/me": "个人中心",
   "/settings": "设置",
+  "/leaderboard": "排行榜",
+  "/announcements": "公告",
 };
 
 function currentRoute() {
@@ -356,6 +412,8 @@ function setActiveNav(path) {
     "/admin": "admin",
     "/me": "me",
     "/settings": "me",
+    "/leaderboard": "leaderboard",
+    "/announcements": "announcements",
   };
   const key = path.startsWith("/r/") ? "library" : map[path] || (path.startsWith("/tasks") ? "tasks" : "");
   document.querySelectorAll("[data-nav]").forEach((el) => {
@@ -414,13 +472,25 @@ function endBar() {
 let routeSeq = 0;
 
 async function route() {
-  if (!state.user) return;
+  const guest = !state.user;
+  if (guest && !state.guestMode) return;
   let { path, params } = currentRoute();
-  // 已登录却停在登录页 / 根路径的 #/login：静默回首页
+
   if (path === "/login" || path === "/auth") {
+    if (guest) return leaveGuest();
     history.replaceState(null, "", "#/");
     path = "/";
   }
+
+  // 首页未开放时，直接落到第一个开放页面，避免访客一进来就撞提示
+  if (guest && (path === "/" || path === "") && !state.guest.pages.includes("home")) {
+    const first = state.guest.pages[0];
+    if (first) {
+      history.replaceState(null, "", "#/" + first);
+      path = "/" + first;
+    }
+  }
+
   const view = document.getElementById("view");
   if (!view) return;
   setActiveNav(path);
@@ -429,23 +499,67 @@ async function route() {
   const seq = ++routeSeq;
   startBar();
 
-  // 先在离屏容器里渲染，页面就绪后再整体换入：
-  // 避免「点击 -> 整页变白/骨架 -> 再淡入」的跳变
   const stage = document.createElement("div");
   stage.className = "view-stage";
   const ctx = {
     user: state.user,
+    guest,
+    guestPages: guest ? state.guest.pages : [],
     settings: state.settings,
     prefs: state.prefs,
     params,
     navigate,
+    login: leaveGuest,
     setUser,
     savePrefs,
     refresh: route,
+    refreshPoints(points) {
+      if (typeof points !== "number") return;
+      if (state.user) state.user.points = points;
+      document.querySelectorAll(".hero-stat").forEach((el) => {
+        if (el.querySelector("span")?.textContent.trim() === "我的积分") {
+          const num = el.querySelector("b");
+          if (num) num.textContent = points;
+        }
+      });
+    },
+  };
+
+  const NEED = {
+    "/tasks": ["任务中心需要登录", "任务、提交与成绩记录都跟着账号走，登录后就能看到老师布置的作业。"],
+    "/publish": ["发布资源需要登录", "上传课件需要教师或管理员账号，登录后右侧会多出「发布」入口。"],
+    "/admin": ["管理后台需要登录", "管理后台只对管理员开放，登录后才能管理用户和系统设置。"],
+    "/me": ["个人中心需要登录", "学习档案、积分、徽章和设置都保存在账号里，登录后即可查看。"],
+    "/settings": ["设置需要登录", "外观、提醒、隐私和开发者 API 都跟着账号保存，登录后才能修改。"],
   };
 
   try {
-    if (path === "/" || path === "") await renderHome(stage, ctx);
+    if (guest) {
+      if (path === "/" || path === "") await renderHome(stage, ctx);
+      else if (path === "/library") {
+        if (!state.guest.pages.includes("library")) {
+          renderLoginPrompt(stage, ctx, { title: "资源库没有对访客开放", message: "管理员关闭了访客浏览资源库。登录后可以正常进入。", feature: "资源库" });
+        } else await renderLibrary(stage, ctx);
+      } else if (path.startsWith("/r/")) {
+        if (!state.guest.pages.includes("library")) {
+          renderLoginPrompt(stage, ctx, { title: "资源详情需要登录", message: "管理员没有对访客开放资源库。登录后即可查看并打开这份资源。" });
+        } else await renderResource(stage, ctx, path.slice(3));
+      } else if (path === "/leaderboard") {
+        if (!state.guest.pages.includes("leaderboard")) {
+          renderLoginPrompt(stage, ctx, { title: "排行榜没有对访客开放", message: "管理员关闭了访客查看排行榜。登录后可以看到完整榜单。", feature: "排行榜" });
+        } else await renderLeaderboard(stage, ctx);
+      } else if (path === "/announcements") {
+        if (!state.guest.pages.includes("announcements")) {
+          renderLoginPrompt(stage, ctx, { title: "公告没有对访客开放", message: "管理员关闭了访客查看公告。登录后可以查看全校与班级公告。", feature: "公告" });
+        } else await renderNotices(stage, ctx);
+      } else {
+        const need = NEED[path];
+        renderLoginPrompt(stage, ctx, {
+          title: need ? need[0] : "这个页面需要登录",
+          message: need ? need[1] : "访客可以浏览首页、资源库、排行榜和公告；其他页面登录后才可用。",
+        });
+      }
+    } else if (path === "/" || path === "") await renderHome(stage, ctx);
     else if (path === "/library") await renderLibrary(stage, ctx);
     else if (path.startsWith("/r/")) await renderResource(stage, ctx, path.slice(3));
     else if (path === "/tasks") await renderTasks(stage, ctx, params.get("id"));
@@ -453,6 +567,8 @@ async function route() {
     else if (path === "/admin") await renderAdmin(stage, ctx);
     else if (path === "/me") await renderProfile(stage, ctx);
     else if (path === "/settings") await renderSettings(stage, ctx);
+    else if (path === "/leaderboard") await renderLeaderboard(stage, ctx);
+    else if (path === "/announcements") await renderNotices(stage, ctx);
     else stage.innerHTML = `<div class="page-missing">
       <div class="pm-ico">${icon("compass", 34)}</div>
       <h2>这个页面走丢了</h2>
@@ -464,17 +580,19 @@ async function route() {
     </div>`;
   } catch (err) {
     if (err.status === 401) {
-      state.user = null;
-      return boot();
+      if (guest) {
+        renderLoginPrompt(stage, ctx, { title: "登录状态已失效", message: "请重新登录后再试。" });
+      } else {
+        state.user = null;
+        return boot();
+      }
+    } else {
+      endBar();
+      stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
+        <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
     }
-    endBar();
-    stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
-      <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
   }
-  // 期间用户又跳到别的路由：丢弃这次结果，别覆盖新页面
   if (seq !== routeSeq) return;
-  // 整体换入 stage（而不是搬走子节点）：渲染函数里闭包引用的 view 仍指向 stage，
-  // 后续异步交互（点赞、评论等）不会因为节点迁移而查不到元素
   view.replaceChildren(stage);
   window.scrollTo({ top: 0, behavior: "instant" });
   view.classList.remove("page-enter");
@@ -528,9 +646,12 @@ async function boot() {
 
   if (!state.user) {
     if (state.guest.enabled) {
-      enterGuest();
+      state.guestMode = true;
+      renderShell();
+      route();
       return;
     }
+    state.guestMode = false;
     renderAuth(app, { settings: state.settings, onLogin: afterLogin });
     return;
   }
@@ -551,68 +672,52 @@ function afterLogin(user, prefs) {
   route();
 }
 
-function enterGuest() {
-  const app = document.getElementById("app");
-  if (!app || !state.guest.enabled) return;
+function resumeGuest() {
+  if (!state.guest.enabled) return;
   state.guestMode = true;
-  renderGuestShell(app, {
-    settings: state.settings,
-    pages: state.guest.pages,
-    theme: state.theme,
-    onLogin: leaveGuest,
-  });
-  bindNav();
-  document.querySelectorAll("[data-guest-login]").forEach((el) => {
-    el.addEventListener("click", (e) => {
-      e.preventDefault();
-      leaveGuest();
-    });
-  });
-  routeGuest();
+  renderShell();
+  route();
 }
 
 function leaveGuest() {
+  // 从受限页面去登录时，先把地址退回最近一个开放页，登录/随便看看都不会再撞提示
+  if (state.guestMode) {
+    const { path } = currentRoute();
+    const allowed =
+      path === "/" || path === "" ||
+      (path === "/library" && state.guest.pages.includes("library")) ||
+      (path === "/leaderboard" && state.guest.pages.includes("leaderboard")) ||
+      (path === "/announcements" && state.guest.pages.includes("announcements")) ||
+      (path.startsWith("/r/") && state.guest.pages.includes("library"));
+    if (!allowed) {
+      const first = state.guest.pages[0];
+      history.replaceState(null, "", first ? "#/" + first : "#/");
+    }
+  }
   state.guestMode = false;
   const app = document.getElementById("app");
   renderAuth(app, {
     settings: state.settings,
     onLogin: afterLogin,
-    onGuest: state.guest.enabled ? enterGuest : null,
+    onGuest: state.guest.enabled ? resumeGuest : null,
   });
 }
 
-async function routeGuest() {
-  let { path, params } = currentRoute();
-  if ((path === "/" || path === "") && !state.guest.pages.includes("home")) {
-    const first = state.guest.pages.find((k) => k !== "home");
-    if (first) {
-      history.replaceState(null, "", "#/" + first);
-      path = "/" + first;
-    }
-  }
-  const view = document.getElementById("view");
-  if (!view) return;
-  const seq = ++routeSeq;
-  setGuestNav(path);
-  const pageName =
-    path === "/" ? "首页" : path === "/library" ? "资源库" : path === "/leaderboard" ? "排行榜" : path === "/announcements" ? "公告" : path.startsWith("/r/") ? "资源" : "";
-  document.title = pageName ? `${pageName} · ${state.settings.appName || "云课堂"}` : state.settings.appName || "云课堂";
-  try {
-    await renderGuestPage(view, { path, params, config: state.guest, onLogin: leaveGuest });
-  } catch (err) {
-    view.innerHTML = `<div class="guest-gate"><div class="gg-ico">${icon("refresh", 28)}</div><h1>这一页没能加载</h1>
-      <p>${(err && err.message) || "请稍后再试"}</p></div>`;
-  }
-  if (seq !== routeSeq) return;
-  view.classList.remove("page-enter");
-  void view.offsetWidth;
-  view.classList.add("page-enter");
+async function promptLogin(feature = "这个页面") {
+  const labels = { home: "首页", library: "资源库", leaderboard: "排行榜", announcements: "公告" };
+  const pages = state.guest.pages.map((p) => labels[p]).filter(Boolean);
+  const allowed = pages.length ? `访客现在可以浏览${pages.join("、")}。` : "管理员暂时没有开放访客浏览。";
+  const yes = await confirmDialog({
+    title: "需要登录",
+    message: `${feature}需要登录后才能使用。${allowed}`,
+    okText: "去登录",
+  });
+  if (yes) leaveGuest();
 }
 
 // 路由只注册一次：登录 / 初始化完成后同样生效
 window.addEventListener("hashchange", () => {
-  if (state.user) route();
-  else if (state.guestMode) routeGuest();
+  if (state.user || state.guestMode) route();
 });
 
 boot();

@@ -11,6 +11,7 @@ import * as admin from "./routes/admin.js";
 import * as apiTokens from "./routes/api_tokens.js";
 import * as prefs from "./routes/prefs.js";
 import * as guest from "./routes/guest.js";
+import * as checkin from "./routes/checkin.js";
 import { getUserPrefs } from "./lib/prefs.js";
 
 const routes = [];
@@ -45,6 +46,10 @@ add("GET", "/api/guest/resources", (ctx) => guest.resources(ctx.env, ctx.url));
 add("GET", "/api/guest/resources/:id", (ctx) => guest.resource(ctx.env, ctx.params.id));
 add("GET", "/api/guest/announcements", (ctx) => guest.announcements(ctx.env, ctx.url));
 add("GET", "/api/guest/leaderboard", (ctx) => guest.leaderboard(ctx.env, ctx.url));
+
+// ---------- 每日签到 ----------
+add("GET", "/api/checkin", (ctx) => checkin.status(ctx.env, ctx.user), { auth: true });
+add("POST", "/api/checkin", (ctx) => checkin.checkIn(ctx.env, ctx.user), { auth: true });
 
 // ---------- 个人设置 / 数据 ----------
 add("GET", "/api/me/preferences", (ctx) => prefs.getPrefs(ctx.env, ctx.user), { auth: true });

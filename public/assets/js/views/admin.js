@@ -306,7 +306,7 @@ async function renderSettings(body, ctx) {
       <div class="ga-admin-head">
         <div>
           <h2 class="section-title" style="font-size:15px;margin-bottom:6px">访客浏览</h2>
-          <p class="hint" style="margin:0">未登录的人可以看哪些页面。访客只能读公开内容，不能交作业、点赞、评论或上传。</p>
+          <p class="hint" style="margin:0">未登录的人会看到同样的站点界面，只开放下面勾选的页面，其他页面提示登录。访客只能读公开内容，不能交作业、点赞、评论或上传。</p>
         </div>
         <label class="switch" title="允许未登录访客浏览">
           <input type="checkbox" id="guest-toggle" ${settings.guestAccess ? "checked" : ""} />
@@ -314,7 +314,7 @@ async function renderSettings(body, ctx) {
         </label>
       </div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
-        <span class="ga-state ${settings.guestAccess ? "on" : ""}" id="guest-state"><i></i>${settings.guestAccess ? `已开放 ${settings.guestPages.length} 个页面` : "未开放，访客只能看到登录页"}</span>
+        <span class="ga-state ${settings.guestAccess ? "on" : ""}" id="guest-state"><i></i>${settings.guestAccess ? `已开放 ${settings.guestPages.length} 个页面` : "未开放，未登录访问会进入登录页"}</span>
       </div>
       <div class="ga-pages ${settings.guestAccess ? "" : "off"}" id="guest-pages">
         ${GUEST_PAGE_OPTIONS.map(
@@ -365,7 +365,7 @@ async function renderSettings(body, ctx) {
     const n = selected().length;
     pagesBox.classList.toggle("off", !on);
     stateTag.classList.toggle("on", on && n > 0);
-    stateTag.innerHTML = `<i></i>${on ? (n ? `已开放 ${n} 个页面` : "已开启，但还没有选择页面") : "未开放，访客只能看到登录页"}`;
+    stateTag.innerHTML = `<i></i>${on ? (n ? `已开放 ${n} 个页面` : "已开启，但还没有选择页面") : "未开放，未登录访问会进入登录页"}`;
     hint.textContent = !on
       ? "当前关闭：未登录访问任何页面都会跳到登录页"
       : n

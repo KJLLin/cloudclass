@@ -57,6 +57,7 @@ export async function renderResource(view, ctx, id) {
   }
 
   const r = data.resource;
+  if (ctx.guest) return renderGuestResource(view, ctx, r);
   const canEdit = ctx.user.role === "admin" || r.authorId === ctx.user.id;
   const commentsData = await resources.comments(id).catch(() => ({ items: [] }));
   const related = await resources
@@ -381,4 +382,55 @@ function bindCommentDelete(view, ctx) {
       }
     };
   });
+}
+
+function renderGuestResource(view, ctx, r) {
+  const kind = KIND_LABELS[r.kind] || "资源";
+  view.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <button class="icon-btn" onclick="history.back()" aria-label="返回">${icon("back", 20)}</button>
+      <div style="font-size:12.5px;color:var(--ink-3)">
+        <a href="#/library">资源库</a> / ${CATEGORY_LABELS[r.category] || "综合"} / ${escapeHtml(r.title)}
+      </div>
+    </div>
+
+    <div class="guest-detail">
+      <div class="gd-band">
+        <span class="gd-kind">${icon(r.kind === "game" ? "game" : r.kind === "pkg" ? "folder" : r.kind === "link" ? "link" : "file", 15)} ${kind}</span>
+        <h1>${escapeHtml(r.title)}</h1>
+        <p>${escapeHtml(r.summary || "老师还没有写简介。")}</p>
+        <div class="gd-meta">
+          <span>${escapeHtml(r.author)}</span>
+          <span>${CATEGORY_LABELS[r.category] || "综合"}</span>
+          <span>${icon("eye", 14)} ${r.views}</span>
+          <span>${icon("heart", 14)} ${r.likes}</span>
+          <span>${timeAgo(r.createdAt)}发布</span>
+        </div>
+      </div>
+
+      <div class="gd-body">
+        <div class="gd-main">
+          <h2>这份资源里有什么</h2>
+          ${(r.tags || []).length ? `<div class="gd-tags">${r.tags.map((t) => `<span>${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+          ${
+            r.fileCount
+              ? `<ul class="gd-files">${(r.files || [])
+                  .slice(0, 12)
+                  .map((f) => `<li>${icon("file", 14)} <span>${escapeHtml(f.path)}</span></li>`)
+                  .join("")}</ul>
+                ${r.fileCount > 12 ? `<p class="guest-fineprint">还有 ${r.fileCount - 12} 个文件，登录后可查看完整目录。</p>` : ""}`
+              : `<p class="gd-text">${
+                  r.kind === "link" ? "这是一个外部学习链接资源，登录后可以在新窗口打开。" : "登录后即可在浏览器里直接打开这份课件。"
+                }</p>`
+          }
+        </div>
+        <aside class="gd-cta">
+          <h2>登录后打开</h2>
+          <p>访客可以看简介和文件清单；登录后才能在浏览器里直接上课件、保存学习进度，并让老师看到你的记录。</p>
+          <button class="btn" data-login-cta>登录 / 注册</button>
+          <span class="gd-safe">${icon("shield", 14)} 班级资源不会向访客开放</span>
+        </aside>
+      </div>
+    </div>`;
+  view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
 }
