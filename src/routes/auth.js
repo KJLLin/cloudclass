@@ -40,7 +40,7 @@ export async function setupStatus(env) {
     appName: settings.app_name || env.APP_NAME || "云课堂",
     allowRegister: settings.allow_register !== "0",
     guestAccess: settings.guest_access === "1",
-    guestPages: normalizeGuestPages(settings.guest_pages),
+    guestPages: settings.guest_access === "1" ? normalizeGuestPages(settings.guest_pages) : [],
   });
 }
 

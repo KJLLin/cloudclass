@@ -19,7 +19,7 @@ export async function session(env) {
   const settings = await getSettings(env);
   return ok({
     enabled: config.enabled,
-    pages: config.pages,
+    pages: config.enabled ? config.pages : [],
     appName: settings.app_name || env.APP_NAME || "云课堂",
   });
 }
