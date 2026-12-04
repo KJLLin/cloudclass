@@ -3,6 +3,8 @@ import { ok, fail, parseBody, str, num, nowIso } from "../lib/http.js";
 import { isAdmin } from "../lib/session.js";
 import { getSettings, setSetting } from "../lib/db.js";
 import { normalizeGuestPages } from "../lib/guest.js";
+import { githubConfig } from "../lib/oauth_config.js";
+import { randomAvatar } from "../lib/avatar.js";
 
 export async function listUsers(env, user, url) {
   if (!isAdmin(user)) return fail("需要管理员权限", 403);
@@ -62,7 +64,7 @@ export async function createUser(env, user, req) {
     `INSERT INTO users (id, username, display_name, password_hash, role, class_name, avatar, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(uid("u_"), username, displayName, await hashPassword(password), role, className, "grad", nowIso())
+    .bind(uid("u_"), username, displayName, await hashPassword(password), role, className, randomAvatar(), nowIso())
     .run();
   return ok();
 }
@@ -119,6 +121,7 @@ export async function deleteUser(env, user, id) {
 export async function settings(env, user) {
   if (!isAdmin(user)) return fail("需要管理员权限", 403);
   const s = await getSettings(env);
+  const cfg = githubConfig(env);
   return ok({
     settings: {
       appName: s.app_name || "云课堂",
@@ -126,6 +129,8 @@ export async function settings(env, user) {
       teacherCode: s.teacher_code || "",
       guestAccess: s.guest_access === "1",
       guestPages: normalizeGuestPages(s.guest_pages),
+      oauthGithubEnabled: s.oauth_github === "1",
+      oauthGithubConfigured: cfg.configured,
       installedAt: s.installed_at || "",
     },
   });
@@ -137,6 +142,14 @@ export async function saveSettings(env, user, req) {
   if (body.appName !== undefined) await setSetting(env, "app_name", str(body.appName, 40) || "云课堂");
   if (body.allowRegister !== undefined) await setSetting(env, "allow_register", body.allowRegister ? "1" : "0");
   if (body.teacherCode !== undefined) await setSetting(env, "teacher_code", str(body.teacherCode, 40));
+
+  if (body.oauthGithub !== undefined) {
+    const enabled = body.oauthGithub === true || body.oauthGithub === 1 || body.oauthGithub === "1";
+    if (enabled && !githubConfig(env).configured) {
+      return fail("请先在 Worker 配置 GITHUB_CLIENT_ID 与 GITHUB_CLIENT_SECRET，再开启 GitHub 登录", 400);
+    }
+    await setSetting(env, "oauth_github", enabled ? "1" : "0");
+  }
 
   if (body.guestPages !== undefined || body.guestAccess !== undefined) {
     const current = await getSettings(env);

@@ -1,9 +1,28 @@
 import { auth } from "../api.js";
 import { icon, toast, activateRipples } from "../ui.js";
 
+const GH_ICON = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.7 0 0 .84-.28 2.75 1.05a9.37 9.37 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.4.2 2.44.1 2.7.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.49C19.13 20.62 22 16.78 22 12.25 22 6.58 17.52 2 12 2z"/></svg>`;
+
+export const OAUTH_ERRORS = {
+  unbound: "这个 GitHub 账号还没有绑定本站账号。请先用账号密码登录，再到「设置 → 账号」绑定。",
+  conflict: "这个 GitHub 账号已经绑定本站其他账号，请先解绑或换一个 GitHub 账号。",
+  state: "登录请求已过期，请重新发起一次。",
+  denied: "你取消了 GitHub 授权，账号密码登录仍然可用。",
+  disabled: "站点暂未开放第三方登录。",
+  config: "站点的 GitHub 登录尚未配置完成，请联系管理员。",
+  session: "登录状态已过期，请重新登录后再绑定。",
+  failed: "GitHub 登录暂时不可用，请稍后再试。",
+  inactive: "这个账号已被停用，请联系管理员。",
+};
+
 export function renderAuth(app, { settings, onLogin, onGuest }) {
   app.className = "";
   let mode = "login";
+  const oauthGithub = settings.oauth?.github || {};
+  const oauthReady = Boolean(oauthGithub.enabled && oauthGithub.configured);
+  const oauthError = new URLSearchParams(location.search).get("oauth");
+  const oauthMessage = OAUTH_ERRORS[oauthError] || "";
+  if (oauthError) history.replaceState(null, "", location.pathname + location.hash);
 
   app.innerHTML = `
   <div class="auth-wrap">
@@ -11,7 +30,7 @@ export function renderAuth(app, { settings, onLogin, onGuest }) {
       <div>
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:38px;position:relative">
           <div style="width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center">
-            ${icon("book", 24)}
+            <img src="/favicon.svg?v=2" alt="" width="44" height="44" style="display:block;border-radius:12px" />
           </div>
           <div style="font-size:18px;font-weight:600">${settings.appName || "云课堂"}</div>
         </div>
@@ -30,6 +49,7 @@ export function renderAuth(app, { settings, onLogin, onGuest }) {
       <div class="auth-card">
         <h2 id="auth-title">欢迎回来</h2>
         <p class="sub" id="auth-sub">登录你的云课堂账号，继续上次的学习</p>
+        ${oauthMessage ? `<div class="auth-alert" role="alert">${icon("info", 16)}<span>${oauthMessage}</span></div>` : ""}
         <div class="auth-tabs">
           <button data-mode="login" class="active">登录</button>
           <button data-mode="register">注册</button>
@@ -60,6 +80,13 @@ export function renderAuth(app, { settings, onLogin, onGuest }) {
           </div>
           <button class="btn lg block" type="submit" id="auth-submit" style="margin-top:8px">登录</button>
         </form>
+        ${
+          oauthReady
+            ? `<div class="auth-or"><span>或</span></div>
+              <a class="btn outline block auth-oauth" href="/api/auth/oauth/github/start">${GH_ICON}<span>使用 GitHub 登录</span></a>
+              <p class="auth-oauth-hint">第一次用请先账号密码登录，在「设置 → 账号」里绑定</p>`
+            : ""
+        }
         ${onGuest ? `<button type="button" class="auth-peek" id="auth-peek">先随便看看，不登录 ${icon("chevron", 13)}</button>` : ""}
         <div class="auth-note" id="auth-note">还没有账号？点击上方「注册」即可加入</div>
       </div>

@@ -21,6 +21,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS oauth_accounts (
+  provider      TEXT NOT NULL,
+  provider_id   TEXT NOT NULL,
+  user_id       TEXT NOT NULL,
+  login         TEXT NOT NULL DEFAULT '',
+  display_name  TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (provider, provider_id),
+  UNIQUE (provider, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_user ON oauth_accounts(user_id);
 
 CREATE TABLE IF NOT EXISTS api_tokens (
   id          TEXT PRIMARY KEY,

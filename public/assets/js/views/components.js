@@ -57,7 +57,7 @@ export function announcementItem(a) {
 export function leaderboardRow(item) {
   return `<div class="lb-row ${item.isMe ? "me" : ""}">
     <div class="lb-rank ${item.rank <= 3 ? "g" + item.rank : ""}">${item.rank}</div>
-    ${avatarHtml(item.name, { size: 30 })}
+    ${avatarHtml(item.name, { size: 30, avatar: item.avatar })}
     <div style="min-width:0">
       <div class="lb-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}${item.isMe ? ' <span class="tag brand">我</span>' : ""}</div>
       <div class="lb-sub"><span>${item.minutes} 分钟</span><span class="muted">${item.points} 积分</span></div>

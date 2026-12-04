@@ -111,16 +111,22 @@ export function coverClass(key) {
   return "cover-" + (COVERS.includes(key) ? key : COVERS[hashCode(String(key)) % COVERS.length]);
 }
 
-const AVATAR_GRADIENTS = [
-  "#1967d2",
-  "#1f7a4d",
-  "#3d49bd",
-  "#9d5c00",
-  "#b3261e",
-  "#0f7b93",
-  "#a04a1d",
-  "#445365",
+export const AVATAR_THEMES = [
+  { key: "blue", label: "课堂蓝", bg: "#1967d2", ink: "#ffffff" },
+  { key: "leaf", label: "草叶绿", bg: "#1f7a4d", ink: "#ffffff" },
+  { key: "indigo", label: "夜读靛", bg: "#3d49bd", ink: "#ffffff" },
+  { key: "amber", label: "书签黄", bg: "#8a5100", ink: "#fff8e7" },
+  { key: "coral", label: "珊瑚红", bg: "#b3261e", ink: "#ffffff" },
+  { key: "teal", label: "湖水青", bg: "#0f7b93", ink: "#ffffff" },
+  { key: "clay", label: "陶土棕", bg: "#a04a1d", ink: "#ffffff" },
+  { key: "slate", label: "石墨灰", bg: "#445365", ink: "#ffffff" },
+  { key: "paper", label: "纸页米", bg: "#f3e8d5", ink: "#6b4a24" },
+  { key: "night", label: "夜航黑", bg: "#232936", ink: "#f8faff" },
 ];
+
+export const AVATAR_GLYPHS = ["", "🌱", "🚀", "✦", "📚", "⛅", "🎧", "🌙"];
+
+const THEME_MAP = new Map(AVATAR_THEMES.map((t) => [t.key, t]));
 
 function hashCode(str) {
   let h = 0;
@@ -128,13 +134,31 @@ function hashCode(str) {
   return Math.abs(h);
 }
 
-export function avatarGradient(name) {
-  return AVATAR_GRADIENTS[hashCode(String(name || "云")) % AVATAR_GRADIENTS.length];
+export function parseAvatar(value, name = "") {
+  const raw = String(value || "").trim();
+  const sep = raw.indexOf(":");
+  const key = sep === -1 ? raw : raw.slice(0, sep);
+  const glyph = sep === -1 ? "" : [...raw.slice(sep + 1).trim()].slice(0, 2).join("");
+  if (THEME_MAP.has(key)) return { theme: THEME_MAP.get(key), glyph };
+  return {
+    theme: AVATAR_THEMES[hashCode(String(name || "云")) % AVATAR_THEMES.length],
+    glyph: "",
+  };
 }
 
-export function avatarHtml(name, { size = 34, cls = "" } = {}) {
-  const ch = String(name || "?").trim().charAt(0) || "?";
-  return `<span class="avatar ${cls}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${avatarGradient(name)}">${escapeHtml(ch)}</span>`;
+export function composeAvatar(themeKey, glyph = "") {
+  const key = THEME_MAP.has(themeKey) ? themeKey : "blue";
+  const chars = [...String(glyph || "").trim()].slice(0, 2).join("");
+  return chars ? `${key}:${chars}` : key;
+}
+
+export function avatarHtml(name, { size = 34, cls = "", avatar = "", tag = "span", attrs = "" } = {}) {
+  const parsed = parseAvatar(avatar, name);
+  const ch = parsed.glyph || [...String(name || "?").trim()][0] || "?";
+  const open = `<${tag}${attrs ? " " + attrs : ""} class="avatar ${cls}" data-avatar-theme="${parsed.theme.key}" style="width:${size}px;height:${size}px;font-size:${Math.round(
+    size * 0.4
+  )}px;background:${parsed.theme.bg};color:${parsed.theme.ink}">`;
+  return `${open}${escapeHtml(ch)}</${tag}>`;
 }
 
 export function toast(message, type = "info") {

@@ -1,6 +1,6 @@
 import { auth, me, social } from "../api.js";
-import { icon, escapeHtml, toast, confirmDialog, formDialog, roleLabel, timeAgo, formatDate } from "../ui.js";
-import { openChangePassword } from "./profile.js";
+import { icon, escapeHtml, toast, confirmDialog, formDialog, roleLabel, timeAgo, formatDate, avatarHtml } from "../ui.js";
+import { openChangePassword, openAvatarStudio } from "./profile.js";
 
 const GOAL_MAX = 900;
 const GOAL_STEP = 30;
@@ -44,13 +44,16 @@ export async function renderSettings(view, ctx) {
   const prefs = { ...ctx.prefs };
   const user = ctx.user;
 
-  const [profile, tokenData] = await Promise.all([
+  const [profile, tokenData, oauth] = await Promise.all([
     social.profile().catch(() => ({ heat: [] })),
     me.apiTokens().catch(() => ({ items: [], max: 5 })),
+    auth.oauth().catch(() => null),
   ]);
   const week = weekMinutes(profile.heat);
   const tokens = tokenData.items || [];
   const tokenMax = tokenData.max || 5;
+  const oauthNotice = new URLSearchParams(location.hash.split("?")[1] || "").get("oauth");
+  if (oauthNotice) history.replaceState(null, "", "#/settings");
 
   const sections = [
     { key: "appearance", label: "外观与操作", icon: "palette" },
@@ -98,6 +101,15 @@ export async function renderSettings(view, ctx) {
               { value: "dark", label: "深色", icon: "moon" },
               { value: "system", label: "跟随系统", icon: "monitor" },
             ])}
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="copy"><b>头像</b><span>选一种底色，再放一个字符或表情。评论、排行榜和账号菜单都会用这一枚。</span></div>
+          <div class="set-ctl">
+            <div class="avatar-setting">
+              ${avatarHtml(user.displayName, { size: 38, avatar: user.avatar })}
+              <button class="btn sm outline" id="avatar-open">更换头像</button>
+            </div>
           </div>
         </div>
         <div class="set-row">
@@ -239,6 +251,7 @@ export async function renderSettings(view, ctx) {
           <div><span>班级</span><b>${escapeHtml(user.className || "未设置")}</b></div>
           <div><span>加入时间</span><b>${formatDate(user.createdAt)}（${timeAgo(user.createdAt)}）</b></div>
         </div>
+        ${oauthRow(oauth)}
         <div class="set-row">
           <div class="copy"><b>修改密码</b><span>改完会退出其他设备上的登录，这台设备保持在线。</span></div>
           <div class="set-ctl">
@@ -257,6 +270,31 @@ export async function renderSettings(view, ctx) {
 
   bindSettings(view, ctx, prefs, week);
   bindTokenPanel(view, ctx, tokenMax);
+  if (oauthNotice === "bound") toast("GitHub 账号已绑定", "success");
+  if (oauthNotice === "conflict") toast("这个 GitHub 账号已绑定其他账号，请先解绑", "error");
+}
+
+function oauthRow(status) {
+  if (!status) return "";
+  let desc;
+  let ctl;
+  if (!status.enabled) {
+    desc = "管理员还没有开放 GitHub 登录。开放后可以在这里绑定，登录页也会多一个入口。";
+    ctl = `<span class="tag">未开放</span>`;
+  } else if (!status.configured) {
+    desc = "站点已经开启入口，但还缺 OAuth 应用配置，暂时不能绑定。请联系管理员。";
+    ctl = `<span class="tag amber">待配置</span>`;
+  } else if (status.account) {
+    desc = `已绑定 <b>@${escapeHtml(status.account.login)}</b>，之后可以直接用 GitHub 登录这个账号。`;
+    ctl = `<button class="btn outline" id="oauth-unbind">解除绑定</button>`;
+  } else {
+    desc = "绑定后可以用 GitHub 一键登录；首次绑定会跳到 GitHub 授权页。";
+    ctl = `<button class="btn outline" id="oauth-bind">绑定 GitHub</button>`;
+  }
+  return `<div class="set-row">
+    <div class="copy"><b>GitHub 账号</b><span>${desc}</span></div>
+    <div class="set-ctl">${ctl}</div>
+  </div>`;
 }
 
 function tokenScope(role) {
@@ -570,6 +608,26 @@ function bindSettings(view, ctx, prefs, week) {
     }
   });
 
+  view.querySelector("#avatar-open").addEventListener("click", () => openAvatarStudio(ctx));
+  view.querySelector("#oauth-bind")?.addEventListener("click", () => {
+    location.href = "/api/auth/oauth/github/start?mode=bind";
+  });
+  view.querySelector("#oauth-unbind")?.addEventListener("click", async () => {
+    const okToGo = await confirmDialog({
+      title: "解除 GitHub 绑定？",
+      message: "解绑后不能再用 GitHub 登录这个账号，账号密码仍然可用。",
+      okText: "解除绑定",
+      danger: true,
+    });
+    if (!okToGo) return;
+    try {
+      await auth.unbindOauth("github");
+      toast("已解除 GitHub 绑定", "success");
+      ctx.refresh();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
   view.querySelector("#change-pwd").addEventListener("click", () => openChangePassword(ctx));
   view.querySelector("#logout").addEventListener("click", async () => {
     const okToGo = await confirmDialog({

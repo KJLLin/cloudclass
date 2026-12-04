@@ -1,7 +1,7 @@
 import { auth, me } from "./api.js";
 import { icon, avatarHtml, activateRipples, toast, confirmDialog } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
-import { renderAuth } from "./views/auth.js";
+import { renderAuth, OAUTH_ERRORS } from "./views/auth.js";
 import { renderHome } from "./views/home.js";
 import { renderLibrary } from "./views/library.js";
 import { renderResource } from "./views/resource.js";
@@ -152,23 +152,13 @@ export function setUser(user) {
 }
 
 function userButton(user) {
-  return `<button class="avatar" data-user-menu aria-label="账号菜单" style="background:${avatarGradient(user.displayName)}">
-    ${user.displayName.charAt(0)}
-  </button>`;
-}
-
-function avatarGradient(name) {
-  const list = [
-    "#1967d2",
-    "#1f7a4d",
-    "#3d49bd",
-    "#9d5c00",
-    "#b3261e",
-    "#0f7b93",
-  ];
-  let h = 0;
-  for (let i = 0; i < String(name).length; i++) h = (h * 31 + String(name).charCodeAt(i)) | 0;
-  return list[Math.abs(h) % list.length];
+  return avatarHtml(user.displayName, {
+    size: 34,
+    cls: "avatar-btn",
+    avatar: user.avatar,
+    tag: "button",
+    attrs: `type="button" data-user-menu aria-label="账号菜单"`,
+  });
 }
 
 function renderShell() {
@@ -184,7 +174,7 @@ function renderShell() {
     <a class="skip-link" href="#view">跳到主要内容</a>
     <header class="topbar" id="topbar">
       <a class="brand" href="#/">
-        <span class="brand-mark">${icon("book", 22)}</span>
+        <span class="brand-mark"><img src="/favicon.svg?v=2" alt="" width="38" height="38" /></span>
         <span class="brand-name">${state.settings.appName || "云课堂"}</span>
       </a>
       ${
@@ -354,7 +344,7 @@ function bindUserMenu() {
     const u = state.user;
     menu.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;padding:10px 12px 14px">
-        ${avatarHtml(u.displayName, { size: 40 })}
+        ${avatarHtml(u.displayName, { size: 40, avatar: u.avatar })}
         <div><div style="font-weight:600;font-size:13.5px">${u.displayName}</div>
         <div style="font-size:11.5px;color:var(--ink-3)">${roleLabel(u.role)}<span style="margin-left:6px;opacity:.8">${u.className || "未设置班级"}</span></div></div>
       </div>
@@ -649,6 +639,11 @@ async function boot() {
       state.guestMode = true;
       renderShell();
       route();
+      const oauthCode = new URLSearchParams(location.search).get("oauth");
+      if (oauthCode) {
+        toast(OAUTH_ERRORS[oauthCode] || "第三方登录没有完成，请重试", "error");
+        history.replaceState(null, "", location.pathname + location.hash);
+      }
       return;
     }
     state.guestMode = false;

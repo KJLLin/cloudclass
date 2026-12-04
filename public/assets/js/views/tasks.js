@@ -155,7 +155,7 @@ async function renderTaskDetail(view, ctx, id) {
                     .map(
                       (s) => `<div class="card" style="margin-bottom:14px">
                         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-                          ${avatarHtml(s.student, { size: 32 })}
+                          ${avatarHtml(s.student, { size: 32, avatar: s.avatar })}
                           <div><div style="font-weight:600;font-size:13.5px">${escapeHtml(s.student)}</div>
                           <div style="font-size:11px;color:var(--ink-3)">${timeAgo(s.submittedAt)} 提交</div></div>
                           <span class="spacer" style="flex:1"></span>

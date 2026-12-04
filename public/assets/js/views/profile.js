@@ -1,5 +1,20 @@
 import { social, auth } from "../api.js";
-import { escapeHtml, icon, toast, timeAgo, avatarHtml, roleLabel, coverClass, emptyState, BADGE_ICONS, KIND_ICONS } from "../ui.js";
+import {
+  escapeHtml,
+  icon,
+  toast,
+  timeAgo,
+  avatarHtml,
+  roleLabel,
+  coverClass,
+  emptyState,
+  BADGE_ICONS,
+  KIND_ICONS,
+  AVATAR_THEMES,
+  AVATAR_GLYPHS,
+  composeAvatar,
+  parseAvatar,
+} from "../ui.js";
 
 function goalStrip(goal, weekMinutes) {
   if (!goal) return "";
@@ -34,7 +49,7 @@ export async function renderProfile(view, ctx) {
   view.innerHTML = `
     <div class="card" style="padding:26px">
       <div class="profile-head">
-        ${avatarHtml(user.displayName, { size: 76, cls: "avatar-xl" })}
+        ${avatarHtml(user.displayName, { size: 76, cls: "avatar-xl", avatar: user.avatar })}
         <div style="flex:1;min-width:200px">
           <h1 style="margin:0;font-size:24px;letter-spacing:-.4px">${escapeHtml(user.displayName)}</h1>
           <div class="head-meta">
@@ -139,7 +154,7 @@ function modalShell(title, inner) {
   document.body.appendChild(dlg);
   dlg.showModal();
   dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
-  const first = dlg.querySelector("input, textarea");
+  const first = dlg.querySelector("input:not([type=hidden]), textarea");
   if (first) {
     first.focus();
     if (first.value) first.select?.();
@@ -148,11 +163,99 @@ function modalShell(title, inner) {
   return dlg;
 }
 
+function avatarEditorHtml(user) {
+  const parsed = parseAvatar(user.avatar, user.displayName);
+  const value = composeAvatar(parsed.theme.key, parsed.glyph);
+  return `<div class="avatar-editor" data-avatar-editor>
+    <input type="hidden" name="avatar" value="${escapeHtml(value)}" />
+    <div class="ae-preview" data-ae-preview>${avatarHtml(user.displayName, {
+      size: 72,
+      cls: "avatar-xl",
+      avatar: value,
+    })}</div>
+    <div class="ae-controls">
+      <span class="ae-label">底色 <small>选一个，全站同步</small></span>
+      <div class="ae-swatches" role="radiogroup" aria-label="头像底色">
+        ${AVATAR_THEMES.map(
+          (t) => `<button type="button" class="ae-swatch" data-theme="${t.key}" style="background:${t.bg};color:${t.ink}"
+            role="radio" aria-checked="${t.key === parsed.theme.key}" aria-label="${t.label}" title="${t.label}">
+            ${icon("check", 13)}
+          </button>`
+        ).join("")}
+      </div>
+      <label class="ae-label" for="ae-glyph">字符或表情 <small>最多 2 个，留空就用昵称首字</small></label>
+      <input class="input ae-glyph" id="ae-glyph" maxlength="2" value="${escapeHtml(parsed.glyph)}"
+        placeholder="例如 🌱" autocomplete="off" />
+      <div class="ae-quick" aria-label="快捷字符">
+        ${AVATAR_GLYPHS.map(
+          (g) => `<button type="button" class="ae-quick-btn ${g === parsed.glyph ? "on" : ""}" data-glyph="${escapeHtml(
+            g
+          )}" aria-pressed="${g === parsed.glyph}">${g || "首字"}</button>`
+        ).join("")}
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindAvatarEditor(root, fallbackName = "") {
+  const editor = root.querySelector("[data-avatar-editor]");
+  if (!editor || editor.dataset.bound) return;
+  editor.dataset.bound = "1";
+  const hidden = editor.querySelector('input[name="avatar"]');
+  const preview = editor.querySelector("[data-ae-preview]");
+  const glyphInput = editor.querySelector(".ae-glyph");
+  const nameInput = root.querySelector('[name="displayName"]');
+  let theme = parseAvatar(hidden.value, nameInput?.value || fallbackName).theme.key;
+  let glyph = parseAvatar(hidden.value, nameInput?.value || fallbackName).glyph;
+
+  const paint = () => {
+    const name = nameInput?.value || fallbackName;
+    hidden.value = composeAvatar(theme, glyph);
+    preview.innerHTML = avatarHtml(name, { size: 72, cls: "avatar-xl", avatar: hidden.value });
+    editor.querySelectorAll(".ae-swatch").forEach((btn) => {
+      const on = btn.dataset.theme === theme;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-checked", String(on));
+    });
+    editor.querySelectorAll(".ae-quick-btn").forEach((btn) => {
+      const on = (btn.dataset.glyph || "") === glyph;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+  };
+
+  editor.querySelectorAll(".ae-swatch").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      theme = btn.dataset.theme;
+      paint();
+    });
+  });
+  editor.querySelectorAll(".ae-quick-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      glyph = btn.dataset.glyph || "";
+      glyphInput.value = glyph;
+      paint();
+    });
+  });
+  glyphInput.addEventListener("input", () => {
+    glyph = [...glyphInput.value].slice(0, 2).join("");
+    if ([...glyphInput.value].length > 2) glyphInput.value = glyph;
+    paint();
+  });
+  if (nameInput) nameInput.addEventListener("input", paint);
+  paint();
+}
+
+function avatarValue(root) {
+  return root.querySelector("[data-avatar-editor] input[name='avatar']")?.value || "";
+}
+
 function openEditProfile(ctx) {
   const u = ctx.user;
   const dlg = modalShell(
     "编辑资料",
     `<form id="pf-form">
+      ${avatarEditorHtml(u)}
       <div class="field"><label>昵称</label><input class="input" name="displayName" value="${escapeHtml(u.displayName)}" maxlength="20" required /></div>
       <div class="field"><label>班级</label><input class="input" name="className" value="${escapeHtml(u.className || "")}" maxlength="30" /></div>
       <div class="field"><label>个性签名</label><input class="input" name="bio" value="${escapeHtml(u.bio || "")}" maxlength="120" placeholder="一句话介绍自己" /></div>
@@ -160,6 +263,7 @@ function openEditProfile(ctx) {
         <button class="btn" type="submit">保存</button></div>
     </form>`
   );
+  bindAvatarEditor(dlg, u.displayName);
   dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
   dlg.querySelector("#pf-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -167,7 +271,9 @@ function openEditProfile(ctx) {
     btn.disabled = true;
     btn.textContent = "保存中…";
     try {
-      const res = await auth.updateMe(Object.fromEntries(new FormData(e.target)));
+      const payload = Object.fromEntries(new FormData(e.target));
+      payload.avatar = avatarValue(dlg);
+      const res = await auth.updateMe(payload);
       ctx.setUser(res.user);
       toast("资料已更新", "success");
       dlg.close();
@@ -176,6 +282,40 @@ function openEditProfile(ctx) {
       toast(err.message, "error");
       btn.disabled = false;
       btn.textContent = "保存";
+    }
+  });
+}
+
+export function openAvatarStudio(ctx) {
+  const u = ctx.user;
+  const dlg = modalShell(
+    "更换头像",
+    `<form id="av-form">
+      ${avatarEditorHtml(u)}
+      <p class="ae-foot">头像会出现在账号菜单、个人主页、评论、排行榜和作业提交里。</p>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" data-cancel>取消</button>
+        <button class="btn" type="submit">保存头像</button>
+      </div>
+    </form>`
+  );
+  bindAvatarEditor(dlg, u.displayName);
+  dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
+  dlg.querySelector("#av-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    btn.textContent = "保存中…";
+    try {
+      const res = await auth.updateMe({ avatar: avatarValue(dlg) });
+      ctx.setUser(res.user);
+      toast("头像已更新", "success");
+      dlg.close();
+      ctx.refresh();
+    } catch (err) {
+      toast(err.message, "error");
+      btn.disabled = false;
+      btn.textContent = "保存头像";
     }
   });
 }

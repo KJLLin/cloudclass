@@ -4,15 +4,15 @@ import { DEMO_RESOURCES, DEMO_PACKAGES } from "./demo-data.js";
 
 const CLASS = "初二(3)班";
 
-const TEACHERS = [{ username: "wang", name: "王老师", password: "Teacher@123", avatar: "flask" }];
+const TEACHERS = [{ username: "wang", name: "王老师", password: "Teacher@123", avatar: "leaf" }];
 
 const STUDENTS = [
-  { username: "xiaoming", name: "张晓明", password: "Student@123", avatar: "rocket" },
-  { username: "xiaohong", name: "李小红", password: "Student@123", avatar: "leaf" },
-  { username: "xiaogang", name: "王小龙", password: "Student@123", avatar: "bolt" },
-  { username: "linxi", name: "林小夕", password: "Student@123", avatar: "star" },
-  { username: "chenyu", name: "陈宇", password: "Student@123", avatar: "planet" },
-  { username: "zhaolei", name: "赵磊", password: "Student@123", avatar: "grad" },
+  { username: "xiaoming", name: "张晓明", password: "Student@123", avatar: "blue:🚀" },
+  { username: "xiaohong", name: "李小红", password: "Student@123", avatar: "coral:🌱" },
+  { username: "xiaogang", name: "王小龙", password: "Student@123", avatar: "teal:⚡" },
+  { username: "linxi", name: "林小夕", password: "Student@123", avatar: "amber:✦" },
+  { username: "chenyu", name: "陈宇", password: "Student@123", avatar: "night:🌙" },
+  { username: "zhaolei", name: "赵磊", password: "Student@123", avatar: "slate" },
 ];
 
 function iso(offsetMinutes = 0) {
@@ -36,7 +36,7 @@ async function insertUser(env, { username, name, password, avatar, role }) {
       await hashPassword(password),
       role,
       role === "student" ? CLASS : "",
-      avatar || "grad",
+      avatar || "blue",
       role === "student" ? 20 + Math.floor(Math.random() * 60) : 0,
       iso(-60 * 24 * 20),
       iso(-30)

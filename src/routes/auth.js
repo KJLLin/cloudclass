@@ -6,6 +6,8 @@ import { normalizeGuestPages } from "../lib/guest.js";
 import { uid } from "../lib/crypto.js";
 import { seedDemoData } from "../seed/index.js";
 import { getUserPrefs } from "../lib/prefs.js";
+import { normalizeAvatar, randomAvatar } from "../lib/avatar.js";
+import { setupStatus as oauthSetupStatus } from "./oauth.js";
 
 const loginFails = new Map();
 
@@ -41,6 +43,7 @@ export async function setupStatus(env) {
     allowRegister: settings.allow_register !== "0",
     guestAccess: settings.guest_access === "1",
     guestPages: settings.guest_access === "1" ? normalizeGuestPages(settings.guest_pages) : [],
+    oauth: { github: await oauthSetupStatus(env) },
   });
 }
 
@@ -63,7 +66,7 @@ export async function setup(env, req) {
     `INSERT INTO users (id, username, display_name, password_hash, role, avatar, created_at)
      VALUES (?, ?, ?, ?, 'admin', ?, ?)`
   )
-    .bind(id, username, displayName, await hashPassword(password), "grad", nowIso())
+    .bind(id, username, displayName, await hashPassword(password), randomAvatar(), nowIso())
     .run();
 
   await setSetting(env, "app_name", appName);
@@ -110,7 +113,6 @@ export async function register(env, req) {
   if (inviteCode && settings.teacher_code && inviteCode === settings.teacher_code) role = "teacher";
 
   const id = uid("u_");
-  const avatars = ["grad", "leaf", "rocket", "star", "bolt", "planet", "flask", "palette"];
   await env.DB.prepare(
     `INSERT INTO users (id, username, display_name, password_hash, role, class_name, avatar, points, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, 10, ?)`
@@ -122,7 +124,7 @@ export async function register(env, req) {
       await hashPassword(password),
       role,
       className,
-      avatars[Math.floor(Math.random() * avatars.length)],
+      randomAvatar(),
       nowIso()
     )
     .run();
@@ -188,7 +190,11 @@ export async function updateMe(env, user, req) {
   const body = await parseBody(req);
   const displayName = str(body.displayName, 20) || user.display_name;
   const className = str(body.className, 30);
-  const avatar = str(body.avatar, 20) || user.avatar;
+  let avatar = user.avatar;
+  if (body.avatar !== undefined) {
+    avatar = normalizeAvatar(str(body.avatar, 20));
+    if (!avatar) return fail("头像设置不合法，请重新选择配色或字符", 400);
+  }
   const bio = str(body.bio, 120);
   await env.DB.prepare("UPDATE users SET display_name = ?, class_name = ?, avatar = ?, bio = ? WHERE id = ?")
     .bind(displayName, className, avatar, bio, user.id)

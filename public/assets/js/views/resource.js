@@ -139,7 +139,7 @@ export async function renderResource(view, ctx, id) {
           </div>
           <div id="comments">${renderComments(commentsData.items, ctx)}</div>
           <div class="comment-box">
-            ${avatarHtml(ctx.user.displayName, { size: 34 })}
+            ${avatarHtml(ctx.user.displayName, { size: 34, avatar: ctx.user.avatar })}
             <textarea class="textarea" id="comment-input" rows="1" maxlength="500"
               placeholder="说点什么…"></textarea>
             <button class="btn" id="comment-btn">发送</button>
@@ -151,7 +151,7 @@ export async function renderResource(view, ctx, id) {
       <div style="display:flex;flex-direction:column;gap:20px">
         <div class="card">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
-            ${avatarHtml(r.author, { size: 44 })}
+            ${avatarHtml(r.author, { size: 44, avatar: r.authorAvatar })}
             <div>
               <div style="font-weight:600;font-size:14px">${escapeHtml(r.author)}</div>
               <div style="font-size:11.5px;color:var(--ink-3)">发布于 ${timeAgo(r.createdAt)}</div>
@@ -345,7 +345,7 @@ function renderComments(items, ctx) {
   return items
     .map(
       (c) => `<div class="comment">
-        ${avatarHtml(c.author, { size: 32 })}
+        ${avatarHtml(c.author, { size: 32, avatar: c.avatar })}
         <div class="comment-body">
           <div class="comment-head"><b>${escapeHtml(c.author)}</b>
             ${c.role !== "student" ? '<span class="tag brand">老师</span>' : ""}

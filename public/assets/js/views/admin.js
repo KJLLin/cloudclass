@@ -242,7 +242,7 @@ async function renderUsers(body, ctx) {
 function userRow(u) {
   const search = `${u.username} ${u.displayName} ${u.className}`.toLowerCase();
   return `<tr data-search="${escapeHtml(search)}">
-    <td><div class="cell-user">${avatarHtml(u.displayName, { size: 30 })}
+    <td><div class="cell-user">${avatarHtml(u.displayName, { size: 30, avatar: u.avatar })}
       <div><div style="font-weight:500">${escapeHtml(u.displayName)}</div>
       <div style="font-size:11px;color:var(--ink-3)">@${escapeHtml(u.username)}</div></div></div></td>
     <td><select class="select" data-role="${u.id}" style="height:30px;font-size:12px">
@@ -300,6 +300,33 @@ async function renderSettings(body, ctx) {
       <h2 class="section-title" style="font-size:15px;margin-bottom:6px">开发者 API</h2>
       <p class="hint" style="margin:0 0 14px">令牌已改为每位用户在个人设置里自行生成，权限跟随本人账号；管理员不再集中签发或撤销别人的令牌。</p>
       <a class="btn outline sm" href="#/settings">${icon("code", 15)} 前往「设置 → 开发者 API」</a>
+    </div>
+
+    <div class="card" style="max-width:640px;margin-top:18px">
+      <div style="display:flex;align-items:flex-start;gap:16px">
+        <div style="min-width:0;flex:1">
+          <h2 class="section-title" style="font-size:15px;margin-bottom:6px">第三方登录</h2>
+          <p class="hint" style="margin:0">允许用户用 GitHub 账号登录。关闭时登录页不出现 GitHub 入口，已绑定的账号仍可用账号密码登录。</p>
+        </div>
+        <label class="switch" title="开放 GitHub 登录">
+          <input type="checkbox" id="oauth-toggle" ${settings.oauthGithubEnabled ? "checked" : ""} />
+          <span class="track"></span><span class="thumb"></span>
+        </label>
+      </div>
+      <div class="oauth-admin-state">
+        <span class="tag ${settings.oauthGithubConfigured ? "green" : "amber"}">${
+          settings.oauthGithubConfigured ? "OAuth 应用已配置" : "缺少 OAuth 应用配置"
+        }</span>
+        <span class="hint">${
+          settings.oauthGithubConfigured
+            ? "Worker 已读取 GITHUB_CLIENT_ID 与 GITHUB_CLIENT_SECRET。"
+            : "先在 Cloudflare 配置这两个 Secret，回调地址用本站 /api/auth/oauth/github/callback。"
+        }</span>
+      </div>
+      <div class="oauth-admin-foot">
+        <button class="btn sm" id="oauth-save">保存第三方登录设置</button>
+        <a class="link-more" href="https://github.com/KJLLin/cloudclass/blob/main/docs/OAUTH.md" target="_blank" rel="noopener">配置说明 ${icon("chevron", 13)}</a>
+      </div>
     </div>
 
     <div class="card guest-admin">
@@ -395,6 +422,26 @@ async function renderSettings(body, ctx) {
     } finally {
       saveBtn.disabled = false;
       saveBtn.textContent = label;
+    }
+  });
+
+  const oauthToggle = body.querySelector("#oauth-toggle");
+  const oauthSave = body.querySelector("#oauth-save");
+  oauthSave.addEventListener("click", async () => {
+    const on = oauthToggle.checked;
+    oauthSave.disabled = true;
+    const label = oauthSave.textContent;
+    oauthSave.textContent = "保存中…";
+    try {
+      await api.saveSettings({ oauthGithub: on });
+      ctx.settings.oauthGithubEnabled = on;
+      toast(on ? "GitHub 登录已开放" : "GitHub 登录已关闭", "success");
+    } catch (err) {
+      toast(err.message, "error");
+      oauthToggle.checked = Boolean(settings.oauthGithubEnabled);
+    } finally {
+      oauthSave.disabled = false;
+      oauthSave.textContent = label;
     }
   });
 }

@@ -12,6 +12,7 @@ import * as apiTokens from "./routes/api_tokens.js";
 import * as prefs from "./routes/prefs.js";
 import * as guest from "./routes/guest.js";
 import * as checkin from "./routes/checkin.js";
+import * as oauth from "./routes/oauth.js";
 import { getUserPrefs } from "./lib/prefs.js";
 
 const routes = [];
@@ -38,6 +39,10 @@ add("GET", "/api/auth/me", async (ctx) => {
 }, { auth: true });
 add("PATCH", "/api/auth/me", (ctx) => auth.updateMe(ctx.env, ctx.user, ctx.req), { auth: true });
 add("POST", "/api/auth/password", (ctx) => auth.changePassword(ctx.env, ctx.user, ctx.req), { auth: true });
+add("GET", "/api/auth/oauth/github/start", (ctx) => oauth.start(ctx.env, ctx.user, ctx.req));
+add("GET", "/api/auth/oauth/github/callback", (ctx) => oauth.callback(ctx.env, ctx.user, ctx.req));
+add("GET", "/api/me/oauth", (ctx) => oauth.status(ctx.env, ctx.user), { auth: true });
+add("DELETE", "/api/me/oauth/github", (ctx) => oauth.unbind(ctx.env, ctx.user), { auth: true });
 
 // ---------- 访客浏览（管理员可关闭，只暴露公开只读数据） ----------
 add("GET", "/api/guest/session", (ctx) => guest.session(ctx.env));

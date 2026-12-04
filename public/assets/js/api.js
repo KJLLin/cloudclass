@@ -43,6 +43,8 @@ export const auth = {
   logout: () => api("/auth/logout", { method: "POST" }),
   updateMe: (body) => api("/auth/me", { method: "PATCH", body }),
   password: (body) => api("/auth/password", { method: "POST", body }),
+  oauth: () => api("/me/oauth"),
+  unbindOauth: (provider) => api(`/me/oauth/${provider}`, { method: "DELETE" }),
 };
 
 export const resources = {
