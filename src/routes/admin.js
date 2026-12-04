@@ -2,6 +2,7 @@ import { hashPassword, uid } from "../lib/crypto.js";
 import { ok, fail, parseBody, str, num, nowIso } from "../lib/http.js";
 import { isAdmin } from "../lib/session.js";
 import { getSettings, setSetting } from "../lib/db.js";
+import { normalizeGuestPages } from "../lib/guest.js";
 
 export async function listUsers(env, user, url) {
   if (!isAdmin(user)) return fail("需要管理员权限", 403);
@@ -123,6 +124,8 @@ export async function settings(env, user) {
       appName: s.app_name || "云课堂",
       allowRegister: s.allow_register !== "0",
       teacherCode: s.teacher_code || "",
+      guestAccess: s.guest_access === "1",
+      guestPages: normalizeGuestPages(s.guest_pages),
       installedAt: s.installed_at || "",
     },
   });
@@ -134,6 +137,18 @@ export async function saveSettings(env, user, req) {
   if (body.appName !== undefined) await setSetting(env, "app_name", str(body.appName, 40) || "云课堂");
   if (body.allowRegister !== undefined) await setSetting(env, "allow_register", body.allowRegister ? "1" : "0");
   if (body.teacherCode !== undefined) await setSetting(env, "teacher_code", str(body.teacherCode, 40));
+
+  if (body.guestPages !== undefined || body.guestAccess !== undefined) {
+    const current = await getSettings(env);
+    const pages = body.guestPages === undefined ? normalizeGuestPages(current.guest_pages) : normalizeGuestPages(body.guestPages);
+    const enabled =
+      body.guestAccess === undefined
+        ? current.guest_access === "1"
+        : body.guestAccess === true || body.guestAccess === 1 || body.guestAccess === "1";
+    if (enabled && pages.length === 0) return fail("开放访客浏览前，至少选择一个页面");
+    await setSetting(env, "guest_pages", JSON.stringify(pages));
+    await setSetting(env, "guest_access", enabled ? "1" : "0");
+  }
   return ok();
 }
 

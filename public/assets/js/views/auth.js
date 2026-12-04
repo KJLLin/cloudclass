@@ -1,7 +1,7 @@
 import { auth } from "../api.js";
 import { icon, toast, activateRipples } from "../ui.js";
 
-export function renderAuth(app, { settings, onLogin }) {
+export function renderAuth(app, { settings, onLogin, onGuest }) {
   app.className = "";
   let mode = "login";
 
@@ -60,6 +60,7 @@ export function renderAuth(app, { settings, onLogin }) {
           </div>
           <button class="btn lg block" type="submit" id="auth-submit" style="margin-top:8px">登录</button>
         </form>
+        ${onGuest ? `<button type="button" class="auth-peek" id="auth-peek">先随便看看，不登录 ${icon("chevron", 13)}</button>` : ""}
         <div class="auth-note" id="auth-note">还没有账号？点击上方「注册」即可加入</div>
       </div>
     </div>
@@ -123,5 +124,6 @@ export function renderAuth(app, { settings, onLogin }) {
     }
   });
 
+  app.querySelector("#auth-peek")?.addEventListener("click", () => onGuest && onGuest());
   activateRipples(app);
 }

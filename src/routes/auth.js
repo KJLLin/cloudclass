@@ -2,6 +2,7 @@ import { hashPassword, verifyPassword } from "../lib/crypto.js";
 import { ok, fail, parseBody, str, nowIso } from "../lib/http.js";
 import { publicUser, createSession, sessionCookie, destroySession, clearCookie } from "../lib/session.js";
 import { getSettings, setSetting, isInstalled } from "../lib/db.js";
+import { normalizeGuestPages } from "../lib/guest.js";
 import { uid } from "../lib/crypto.js";
 import { seedDemoData } from "../seed/index.js";
 import { getUserPrefs } from "../lib/prefs.js";
@@ -38,6 +39,8 @@ export async function setupStatus(env) {
     installed: isInstalled(settings),
     appName: settings.app_name || env.APP_NAME || "云课堂",
     allowRegister: settings.allow_register !== "0",
+    guestAccess: settings.guest_access === "1",
+    guestPages: normalizeGuestPages(settings.guest_pages),
   });
 }
 

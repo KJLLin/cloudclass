@@ -10,6 +10,7 @@ import * as social from "./routes/social.js";
 import * as admin from "./routes/admin.js";
 import * as apiTokens from "./routes/api_tokens.js";
 import * as prefs from "./routes/prefs.js";
+import * as guest from "./routes/guest.js";
 import { getUserPrefs } from "./lib/prefs.js";
 
 const routes = [];
@@ -36,6 +37,14 @@ add("GET", "/api/auth/me", async (ctx) => {
 }, { auth: true });
 add("PATCH", "/api/auth/me", (ctx) => auth.updateMe(ctx.env, ctx.user, ctx.req), { auth: true });
 add("POST", "/api/auth/password", (ctx) => auth.changePassword(ctx.env, ctx.user, ctx.req), { auth: true });
+
+// ---------- 访客浏览（管理员可关闭，只暴露公开只读数据） ----------
+add("GET", "/api/guest/session", (ctx) => guest.session(ctx.env));
+add("GET", "/api/guest/overview", (ctx) => guest.overview(ctx.env));
+add("GET", "/api/guest/resources", (ctx) => guest.resources(ctx.env, ctx.url));
+add("GET", "/api/guest/resources/:id", (ctx) => guest.resource(ctx.env, ctx.params.id));
+add("GET", "/api/guest/announcements", (ctx) => guest.announcements(ctx.env, ctx.url));
+add("GET", "/api/guest/leaderboard", (ctx) => guest.leaderboard(ctx.env, ctx.url));
 
 // ---------- 个人设置 / 数据 ----------
 add("GET", "/api/me/preferences", (ctx) => prefs.getPrefs(ctx.env, ctx.user), { auth: true });

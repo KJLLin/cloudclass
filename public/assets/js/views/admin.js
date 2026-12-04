@@ -259,6 +259,13 @@ function userRow(u) {
   </tr>`;
 }
 
+const GUEST_PAGE_OPTIONS = [
+  { key: "home", label: "首页概览", hint: "学校数据、最新资源和全校公告" },
+  { key: "library", label: "资源库", hint: "仅公开资源，可搜索筛选；不能上传或打开学习" },
+  { key: "leaderboard", label: "排行榜", hint: "只显示匿名同学与积分，不显示班级和真实姓名" },
+  { key: "announcements", label: "公告", hint: "只展示全校公告，班级公告不对外" },
+];
+
 async function renderSettings(body, ctx) {
   const { settings } = await api.settings();
   const installed = (() => {
@@ -293,6 +300,35 @@ async function renderSettings(body, ctx) {
       <h2 class="section-title" style="font-size:15px;margin-bottom:6px">开发者 API</h2>
       <p class="hint" style="margin:0 0 14px">令牌已改为每位用户在个人设置里自行生成，权限跟随本人账号；管理员不再集中签发或撤销别人的令牌。</p>
       <a class="btn outline sm" href="#/settings">${icon("code", 15)} 前往「设置 → 开发者 API」</a>
+    </div>
+
+    <div class="card guest-admin">
+      <div class="ga-admin-head">
+        <div>
+          <h2 class="section-title" style="font-size:15px;margin-bottom:6px">访客浏览</h2>
+          <p class="hint" style="margin:0">未登录的人可以看哪些页面。访客只能读公开内容，不能交作业、点赞、评论或上传。</p>
+        </div>
+        <label class="switch" title="允许未登录访客浏览">
+          <input type="checkbox" id="guest-toggle" ${settings.guestAccess ? "checked" : ""} />
+          <span class="track"></span><span class="thumb"></span>
+        </label>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+        <span class="ga-state ${settings.guestAccess ? "on" : ""}" id="guest-state"><i></i>${settings.guestAccess ? `已开放 ${settings.guestPages.length} 个页面` : "未开放，访客只能看到登录页"}</span>
+      </div>
+      <div class="ga-pages ${settings.guestAccess ? "" : "off"}" id="guest-pages">
+        ${GUEST_PAGE_OPTIONS.map(
+          (p) => `<label class="gp-row">
+            <input type="checkbox" name="guestPage" value="${p.key}" ${settings.guestPages.includes(p.key) ? "checked" : ""} />
+            <span class="gp-check">${icon("check", 12)}</span>
+            <span class="gp-copy"><b>${p.label}</b><span>${p.hint}</span></span>
+          </label>`
+        ).join("")}
+      </div>
+      <div class="ga-save">
+        <button class="btn" id="guest-save">保存访客设置</button>
+        <span class="hint" id="guest-hint">${settings.guestAccess ? "改动会立即对未登录访问生效" : "打开总开关并至少选择一个页面后才能保存为开放"}</span>
+      </div>
     </div>`;
 
   body.querySelector("#set-form").addEventListener("submit", async (e) => {
@@ -315,6 +351,50 @@ async function renderSettings(body, ctx) {
       toast(err.message, "error");
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = "保存设置"; }
+    }
+  });
+
+  const toggle = body.querySelector("#guest-toggle");
+  const pagesBox = body.querySelector("#guest-pages");
+  const stateTag = body.querySelector("#guest-state");
+  const hint = body.querySelector("#guest-hint");
+  const saveBtn = body.querySelector("#guest-save");
+  const selected = () => [...body.querySelectorAll('input[name="guestPage"]:checked')].map((i) => i.value);
+  const syncGuestUi = () => {
+    const on = toggle.checked;
+    const n = selected().length;
+    pagesBox.classList.toggle("off", !on);
+    stateTag.classList.toggle("on", on && n > 0);
+    stateTag.innerHTML = `<i></i>${on ? (n ? `已开放 ${n} 个页面` : "已开启，但还没有选择页面") : "未开放，访客只能看到登录页"}`;
+    hint.textContent = !on
+      ? "当前关闭：未登录访问任何页面都会跳到登录页"
+      : n
+        ? "改动会立即对未登录访问生效"
+        : "至少选择一个页面，否则保存会失败";
+    saveBtn.disabled = on && n === 0;
+  };
+  toggle.addEventListener("change", syncGuestUi);
+  body.querySelectorAll('input[name="guestPage"]').forEach((i) => i.addEventListener("change", syncGuestUi));
+  syncGuestUi();
+
+  saveBtn.addEventListener("click", async () => {
+    const pages = selected();
+    const on = toggle.checked;
+    if (on && pages.length === 0) return toast("请至少选择一个开放页面", "error");
+    saveBtn.disabled = true;
+    const label = saveBtn.textContent;
+    saveBtn.textContent = "保存中…";
+    try {
+      await api.saveSettings({ guestAccess: on, guestPages: pages });
+      ctx.settings.guestAccess = on;
+      ctx.settings.guestPages = pages;
+      toast(on ? `访客浏览已开放（${pages.length} 个页面）` : "已关闭访客浏览", "success");
+      syncGuestUi();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = label;
     }
   });
 }

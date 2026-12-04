@@ -41,6 +41,7 @@
 - 数据概览：用户数、资源数、提交量、近 14 天学习行为曲线
 - 用户管理：新建、改角色、重置密码、停用、删除
 - 系统设置：平台名称、是否开放注册、教师邀请码
+- 访客浏览：决定未登录的人能看哪些页面（首页 / 资源库 / 排行榜 / 公告），默认关闭；访客只能读公开内容
 
 ### 多文件课件包
 
@@ -244,6 +245,13 @@ POST   /api/submissions/:id/grade  批改（教师）
 GET    /api/leaderboard           学习排行榜
 GET    /api/admin/users           用户管理（管理员）
 
+# 访客浏览（管理员开放后可用，只读）
+GET    /api/guest/session         访客开关与已开放页面
+GET    /api/guest/overview        公开统计、推荐资源、全校公告
+GET    /api/guest/resources       公开资源列表
+GET    /api/guest/leaderboard     匿名排行榜
+GET    /api/guest/announcements   全校公告
+
 # 自动化（Bearer 令牌，详见 docs/API.md）
 POST   /api/v1/resources          上传 HTML / zip 课件包
 GET    /api/v1/resources          资源列表
@@ -261,6 +269,7 @@ DELETE /api/v1/resources/:id      删除资源
 - 上传的 HTML 通过 **CSP `sandbox`** 与独立 iframe 双重隔离：拿不到站点 Cookie、调不到同源接口
 - 登录失败 8 次锁定 10 分钟；所有写接口都做角色校验与资源归属校验
 - 因为沙箱隔离，课件里**无法使用 `localStorage`**（这是有意的取舍），需要保存进度请引导学生用账号体系
+- 访客页面只调用 `/api/guest/*`：仅公开资源、全校公告和匿名排行榜，不返回班级、真实姓名、用户 ID 或任何个人学习数据；关闭开关后接口立即返回 403
 
 ## 常见问题
 

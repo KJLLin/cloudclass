@@ -80,6 +80,15 @@ export const me = {
   revokeApiToken: (id) => api(`/me/api-tokens/${id}`, { method: "DELETE" }),
 };
 
+export const guest = {
+  session: () => api("/guest/session"),
+  overview: () => api("/guest/overview"),
+  resources: (params = {}) => api("/guest/resources?" + new URLSearchParams(params)),
+  resource: (id) => api(`/guest/resources/${id}`),
+  leaderboard: (range = "week") => api("/guest/leaderboard?range=" + (range === "all" ? "all" : "week")),
+  announcements: (limit = 20) => api("/guest/announcements?limit=" + limit),
+};
+
 export const social = {
   overview: () => api("/overview"),
   announcements: () => api("/announcements"),

@@ -10,6 +10,7 @@ import { renderPublish } from "./views/publish.js";
 import { renderAdmin } from "./views/admin.js";
 import { renderProfile } from "./views/profile.js";
 import { renderSettings } from "./views/settings.js";
+import { renderGuestShell, renderGuestPage, setGuestNav } from "./views/guest.js";
 
 export const DEFAULT_PREFS = {
   theme: "light",
@@ -40,6 +41,8 @@ function cachedPrefs() {
 export const state = {
   user: null,
   settings: { appName: "云课堂", allowRegister: true },
+  guest: { enabled: false, pages: [] },
+  guestMode: false,
   prefs: cachedPrefs(),
   theme: "light",
 };
@@ -132,7 +135,7 @@ function toggleTheme(e) {
 }
 
 export function navigate(hash) {
-  if (location.hash === hash) route();
+  if (location.hash === hash) (state.user ? route() : state.guestMode ? routeGuest() : route());
   else location.hash = hash;
 }
 
@@ -498,6 +501,7 @@ async function boot() {
   }
 
   document.title = state.settings.appName || "云课堂";
+  state.guest = { enabled: Boolean(status.guestAccess), pages: Array.isArray(status.guestPages) ? status.guestPages : [] };
 
   if (!status.installed) {
     renderSetup(app, {
@@ -523,19 +527,11 @@ async function boot() {
   }
 
   if (!state.user) {
-    renderAuth(app, {
-      settings: state.settings,
-      onLogin: (user, prefs) => {
-        state.user = user;
-        if (prefs) applyPrefs(prefs);
-        renderShell();
-        // 从 #/login 登录成功后必须回到首页，否则会落在未注册的路由上
-        if (!location.hash || location.hash === "#" || location.hash.startsWith("#/login")) {
-          history.replaceState(null, "", "#/");
-        }
-        route();
-      },
-    });
+    if (state.guest.enabled) {
+      enterGuest();
+      return;
+    }
+    renderAuth(app, { settings: state.settings, onLogin: afterLogin });
     return;
   }
 
@@ -543,9 +539,80 @@ async function boot() {
   route();
 }
 
+function afterLogin(user, prefs) {
+  state.user = user;
+  state.guestMode = false;
+  if (prefs) applyPrefs(prefs);
+  renderShell();
+  // 从 #/login 登录成功后必须回到首页，否则会落在未注册的路由上
+  if (!location.hash || location.hash === "#" || location.hash.startsWith("#/login")) {
+    history.replaceState(null, "", "#/");
+  }
+  route();
+}
+
+function enterGuest() {
+  const app = document.getElementById("app");
+  if (!app || !state.guest.enabled) return;
+  state.guestMode = true;
+  renderGuestShell(app, {
+    settings: state.settings,
+    pages: state.guest.pages,
+    theme: state.theme,
+    onLogin: leaveGuest,
+  });
+  bindNav();
+  document.querySelectorAll("[data-guest-login]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      leaveGuest();
+    });
+  });
+  routeGuest();
+}
+
+function leaveGuest() {
+  state.guestMode = false;
+  const app = document.getElementById("app");
+  renderAuth(app, {
+    settings: state.settings,
+    onLogin: afterLogin,
+    onGuest: state.guest.enabled ? enterGuest : null,
+  });
+}
+
+async function routeGuest() {
+  let { path, params } = currentRoute();
+  if ((path === "/" || path === "") && !state.guest.pages.includes("home")) {
+    const first = state.guest.pages.find((k) => k !== "home");
+    if (first) {
+      history.replaceState(null, "", "#/" + first);
+      path = "/" + first;
+    }
+  }
+  const view = document.getElementById("view");
+  if (!view) return;
+  const seq = ++routeSeq;
+  setGuestNav(path);
+  const pageName =
+    path === "/" ? "首页" : path === "/library" ? "资源库" : path === "/leaderboard" ? "排行榜" : path === "/announcements" ? "公告" : path.startsWith("/r/") ? "资源" : "";
+  document.title = pageName ? `${pageName} · ${state.settings.appName || "云课堂"}` : state.settings.appName || "云课堂";
+  try {
+    await renderGuestPage(view, { path, params, config: state.guest, onLogin: leaveGuest });
+  } catch (err) {
+    view.innerHTML = `<div class="guest-gate"><div class="gg-ico">${icon("refresh", 28)}</div><h1>这一页没能加载</h1>
+      <p>${(err && err.message) || "请稍后再试"}</p></div>`;
+  }
+  if (seq !== routeSeq) return;
+  view.classList.remove("page-enter");
+  void view.offsetWidth;
+  view.classList.add("page-enter");
+}
+
 // 路由只注册一次：登录 / 初始化完成后同样生效
 window.addEventListener("hashchange", () => {
   if (state.user) route();
+  else if (state.guestMode) routeGuest();
 });
 
 boot();
