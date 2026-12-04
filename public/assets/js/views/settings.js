@@ -285,7 +285,7 @@ https://github.com/KJLLin/cloudclass/blob/main/docs/MCP-SETUP.md
 站点地址：${location.origin}
 自动化令牌：${token}
 
-请阅读文档后完成安装、客户端配置和连接验证。需要遵守的令牌保密与无法直接操作时的回退要求都写在文档里。`;
+请阅读文档后完成安装、客户端配置和连接验证。`;
 }
 function bindTokenPanel(view, ctx, tokenMax) {
   const list = view.querySelector(".token-list");
