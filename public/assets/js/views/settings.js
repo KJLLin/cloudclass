@@ -279,22 +279,15 @@ function tokenRow(t) {
 
 function mcpPrompt(token) {
   const origin = location.origin;
-  return `请帮我把云课堂接入 MCP，按下面的信息在本机完成配置：
+  return `请帮我按官方文档把云课堂接入 MCP：
 
+文档：https://github.com/KJLLin/cloudclass-mcp
 站点地址：${origin}
 自动化令牌：${token}
 
-步骤：
-1. 先确认本机 Node.js 版本 ≥ 20。
-2. 获取连接器 https://github.com/KJLLin/cloudclass-mcp，安装依赖并构建（npm install && npm run build）。
-3. 用环境变量 CLOUDCLASS_URL=${origin} 和 CLOUDCLASS_TOKEN=${token} 运行构建后的 dist/index.js --check，确认返回的账号与角色正确。
-4. 在我的 MCP 客户端（Claude Desktop / Cursor / Cherry Studio 等）的 mcpServers 里加入名为 cloudclass 的 stdio server：command 为 node，args 为构建产物 dist/index.js 的绝对路径，env 填入上面两个变量。
-5. 重连后调用 cloudclass_whoami 验证，然后告诉我配置文件路径和验证结果。
-
-注意：令牌只用于这台机器的 MCP 配置，不要提交到 Git、写进代码注释、截图或公开聊天；只在最终配置的 env 字段中使用，也不要在解释里复述。
-如果你的环境不能直接写入客户端配置，请直接给我完整的 mcpServers JSON 和逐条命令，并说明文件位置。`;
+请阅读文档，完成安装、MCP 客户端配置和连接验证。令牌只用于这台机器的配置，不要提交到 Git、写进代码注释、截图或公开聊天，也不要在解释里复述。
+如果你的环境不能直接写入客户端配置，请按文档给我完整的 mcpServers JSON 和需要执行的命令，并说明文件位置。`;
 }
-
 function bindTokenPanel(view, ctx, tokenMax) {
   const list = view.querySelector(".token-list");
   const box = view.querySelector("#token-new");
