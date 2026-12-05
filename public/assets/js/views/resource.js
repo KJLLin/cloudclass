@@ -54,7 +54,7 @@ function cacheFallbackText(reason) {
   return "本地空间不足或文件不可用，已改为在线播放";
 }
 
-async function startResourceFrame(frameEl, wrap, resource, { ownerId, canCache, armFallback, pill }) {
+async function startResourceFrame(frameEl, wrap, resource, { ownerId, canCache, armFallback, pill, onPlay }) {
   const label = wrap.querySelector("[data-cache-label]");
   const track = wrap.querySelector(".cache-track");
   const bar = wrap.querySelector("[data-cache-bar]");
@@ -82,6 +82,7 @@ async function startResourceFrame(frameEl, wrap, resource, { ownerId, canCache, 
       frameEl.removeAttribute("srcdoc");
       frameEl.src = frameEl.dataset.src;
     }
+    onPlay?.(mode, localHtml || "");
     armFallback?.();
   };
 
@@ -184,7 +185,7 @@ export async function renderResource(view, ctx, id) {
        </div>
        <iframe data-src="${escapeHtml(src)}" title="${escapeHtml(r.title)}"
          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
-         loading="lazy" referrerpolicy="no-referrer"></iframe>
+         allow="fullscreen" allowfullscreen loading="lazy" referrerpolicy="no-referrer"></iframe>
      </div>`;
 
   const player =
@@ -340,6 +341,86 @@ export async function renderResource(view, ctx, id) {
   }
 
   const frameEl = view.querySelector(".frame-wrap iframe");
+  let localHtml = "";
+  let overlay = null;
+  let overlayFrame = null;
+
+  const showOverlay = (html, src) => {
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.className = "cc-fs";
+      overlay.innerHTML = `<div class="cc-fs-bar">
+          <span class="cc-fs-dot"></span>
+          <span class="cc-fs-title"></span>
+          <span class="cc-fs-state"></span>
+          <span class="cc-fs-spacer"></span>
+          <button type="button" class="cc-fs-exit">退出全屏</button>
+        </div>
+        <iframe allow="fullscreen" allowfullscreen
+          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
+          referrerpolicy="no-referrer"></iframe>`;
+      document.body.appendChild(overlay);
+      overlayFrame = overlay.querySelector("iframe");
+      overlayFrame.addEventListener("message", onLocalNav);
+      overlay.querySelector(".cc-fs-exit").addEventListener("click", () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        closeOverlay();
+      });
+    }
+    overlay.querySelector(".cc-fs-title").textContent = r.title;
+    overlay.querySelector(".cc-fs-state").textContent = html ? "本地缓存" : "在线播放";
+    overlay.querySelector(".cc-fs-state").classList.toggle("on", Boolean(html));
+    if (html) {
+      overlayFrame.removeAttribute("src");
+      overlayFrame.srcdoc = html;
+    } else {
+      overlayFrame.removeAttribute("srcdoc");
+      overlayFrame.src = src || (r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`);
+    }
+    overlay.classList.add("on");
+  };
+
+  const closeOverlay = () => {
+    if (!overlay) return;
+    overlay.classList.remove("on");
+    overlayFrame?.removeAttribute("srcdoc");
+    overlayFrame?.removeAttribute("src");
+  };
+
+  const onLocalNav = async (event) => {
+    const path = event?.data?.ccLocalNav;
+    if (!path || typeof path !== "string") return;
+    const html = await buildLocalDocument(r, path).catch(() => null);
+    if (!html) {
+      toast("这个页面没有缓存，需要联网打开", "error");
+      return;
+    }
+    localHtml = html;
+    if (frameEl) {
+      frameEl.removeAttribute("src");
+      frameEl.srcdoc = html;
+    }
+    if (overlayFrame && overlay?.classList.contains("on")) {
+      overlayFrame.removeAttribute("src");
+      overlayFrame.srcdoc = html;
+    }
+  };
+
+  const onFullscreenChange = () => {
+    if (!document.fullscreenElement && overlay) closeOverlay();
+  };
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+  window.addEventListener("message", onLocalNav);
+  window.addEventListener(
+    "hashchange",
+    () => {
+      window.removeEventListener("message", onLocalNav);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      overlay?.remove();
+    },
+    { once: true }
+  );
+
   if (frameEl) {
     const wrap = frameEl.closest(".frame-wrap");
     let settled = false;
@@ -357,6 +438,9 @@ export async function renderResource(view, ctx, id) {
         canCache: Boolean(entryUrl),
         armFallback,
         pill: view.querySelector("#cache-pill"),
+        onPlay: (mode, html) => {
+          if (mode === "cache" && html) localHtml = html;
+        },
       });
     } else {
       armFallback();
@@ -366,8 +450,14 @@ export async function renderResource(view, ctx, id) {
   const fsBtn = view.querySelector("#fullscreen");
   if (fsBtn) {
     fsBtn.addEventListener("click", () => {
-      const frame = view.querySelector("iframe");
-      if (frame && frame.requestFullscreen) frame.requestFullscreen();
+      if (r.kind === "link") return;
+      const html = localHtml || (frameEl?.srcdoc ?? "");
+      if (!html && !frameEl?.dataset.src) {
+        toast("课件还在准备，稍等一下再全屏", "info");
+        return;
+      }
+      showOverlay(html, frameEl?.dataset.src);
+      overlay?.requestFullscreen?.().catch(() => {});
     });
   }
 

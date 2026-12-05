@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261205t";
+const SW_URL = "/sw.js?v=20261205u";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -160,7 +160,7 @@ function rewriteCssUrls(css, cssPath, assets, used) {
   });
 }
 
-function localDocumentFromPackage(html, entry, resource, assets, texts) {
+function localDocumentFromPackage(html, entry, resource, assets, texts, { navPaths = [] } = {}) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const used = new Set();
   const entryDir = entry.includes("/") ? entry.slice(0, entry.lastIndexOf("/") + 1) : "";
@@ -218,19 +218,28 @@ function localDocumentFromPackage(html, entry, resource, assets, texts) {
     (doc.head || doc.documentElement).prepend(shim);
   }
 
+  if (navPaths.length) {
+    // 课件内部的 HTML 跳转也留在本地：点同包页面时交给外层用缓存重建，不再回网络。
+    const nav = doc.createElement("script");
+    nav.textContent = `(function(){var paths=${JSON.stringify(navPaths)};var root="/pkg/${resource.id}/";function rel(raw){try{var u=new URL(String(raw),document.baseURI);if(u.pathname.indexOf(root)!==0)return "";return decodeURIComponent(u.pathname.slice(root.length))}catch(e){return ""}}document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;var href=a.getAttribute("href");if(!href||href.charAt(0)==="#")return;var p=rel(href);if(p&&paths.indexOf(p)>=0){e.preventDefault();parent.postMessage({ccLocalNav:p},"*")}},true)})();`;
+    (doc.head || doc.documentElement).append(nav);
+  }
+
   return "<!doctype html>\n" + doc.documentElement.outerHTML;
 }
 
-export async function buildLocalDocument(resource) {
+/** 生成可离线播放的本地文档；path 用于课件包内的子页面。 */
+export async function buildLocalDocument(resource, path = "") {
   if (!resource?.id || resource.kind === "link") return null;
-  const entry = resourceEntryUrl(resource);
+  const target = path || (resource.kind === "pkg" ? resource.entry : "");
+  const entry = resource.kind === "pkg" && target ? `/pkg/${resource.id}/${encodePath(target)}` : resourceEntryUrl(resource);
   if (!entry) return null;
   const cache = await caches.open(cacheName(resource.id));
   const entryRes = await cache.match(entry, { ignoreSearch: true });
   if (!entryRes) return null;
   const html = await entryRes.text();
   if (resource.kind !== "pkg") return html;
-  if (!/\.(?:html|htm)$/i.test(resource.entry || "")) return null;
+  if (!/\.(?:html|htm)$/i.test(target || "")) return null;
 
   const files = resource.files || [];
   const assets = new Map();
@@ -248,8 +257,12 @@ export async function buildLocalDocument(resource) {
       texts.set(file.path, new TextDecoder().decode(bytes));
     }
   }
-  if (!texts.has(resource.entry || "index.html")) return null;
-  return localDocumentFromPackage(html, resource.entry || "index.html", resource, assets, texts);
+  const entryPath = target || "index.html";
+  if (!texts.has(entryPath)) return null;
+  const navPaths = (resource.files || [])
+    .map((f) => f.path)
+    .filter((p) => p && /\.(?:html|htm)$/i.test(p));
+  return localDocumentFromPackage(html, entryPath, resource, assets, texts, { navPaths });
 }
 
 /**

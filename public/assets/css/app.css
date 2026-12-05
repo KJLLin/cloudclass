@@ -783,6 +783,31 @@ img { max-width: 100%; display: block; }
 .player-bar .player-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-bar .pill { flex: none; }
 .player-bar .cache-pill.on { color: #b7e1c0; }
+
+/* ---------- 全屏播放层（优先播放本地缓存文档） ---------- */
+.cc-fs {
+  position: fixed; inset: 0; z-index: 2000; display: none; flex-direction: column;
+  background: #080b11;
+}
+.cc-fs.on { display: flex; }
+.cc-fs-bar {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px;
+  color: #d8e0ec; font-size: 13px; border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.cc-fs-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5f57; flex: none; }
+.cc-fs-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-fs-state {
+  flex: none; padding: 2px 9px; border-radius: 99px; font-size: 11.5px;
+  border: 1px solid rgba(255, 255, 255, .16); color: #9fb0c6;
+}
+.cc-fs-state.on { color: #b7e1c0; border-color: rgba(140, 210, 160, .45); }
+.cc-fs-spacer { flex: 1; }
+.cc-fs-exit {
+  flex: none; height: 28px; padding: 0 12px; border-radius: 99px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .18); background: transparent; color: #d8e0ec; font-size: 12px;
+}
+.cc-fs-exit:hover { background: rgba(255, 255, 255, .08); }
+.cc-fs iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (max-width: 380px) {
   .player-bar .kind-pill { display: none; }
 }
