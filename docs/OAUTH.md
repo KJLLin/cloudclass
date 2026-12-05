@@ -16,7 +16,20 @@
 
 如果是自定义域名，把上面的域名换成实际访问地址；本地调试则用 `http://127.0.0.1:8787` 再建一个 OAuth App。
 
-## 2. 写入 Worker Secret
+## 2. 填写 Client ID 与 Secret
+
+有两种方式，可以只用一种，也可以混用。同一项配置里，后台保存的值优先，环境变量作为回退。
+
+**方式 A：管理员后台填写（推荐给学校管理员）**
+
+进入 **管理后台 → 第三方登录**，把 Client ID 与 Client Secret 填进对应输入框，保存后立即生效，不需要重新部署。
+
+- Client ID 会回显，Secret 不会回显，也不会被任何设置接口返回。
+- Secret 留空保存表示“保持原值”；要替换就输入新的 Secret。
+- 后台值保存在 Cloudflare D1 的 `settings` 表中，只允许管理员写入。发现泄露时，先在 GitHub 重新生成 Secret，再回后台替换。
+- 如果要彻底停用，先关闭开关，再清除已保存的 Secret。
+
+**方式 B：写入 Worker 环境变量**
 
 在仓库目录执行（不要把 Secret 写进 `wrangler.toml` 或提交到 Git）：
 
@@ -34,7 +47,7 @@ GITHUB_CLIENT_SECRET=你的_client_secret
 OAUTH_BASE_URL=http://127.0.0.1:8787
 ```
 
-改完 Secret 需要重新部署：
+改完环境变量需要重新部署：
 
 ```bash
 CLOUDFLARE_API_TOKEN=$(cat ~/.config/cloudclass/cloudflare-token) \
@@ -47,7 +60,7 @@ npx wrangler deploy
 进入 **管理后台 → 第三方登录**。页面会显示 OAuth 应用是否已配置：
 
 - 配置齐全：可以打开开关并保存，登录页立即出现“使用 GitHub 登录”。
-- 未配置：开关保存会被拒绝，提示先配置两个 Secret。
+- 未配置：开关保存会被拒绝，提示先填写 Client ID 与 Client Secret。
 
 关闭开关后：
 
@@ -68,6 +81,7 @@ npx wrangler deploy
 
 - 只申请 `read:user` 权限，读取 GitHub 数字 ID、登录名和昵称，不读取邮箱、仓库或组织数据。
 - `oauth_accounts` 表保存 `provider + provider_id → user_id` 的映射；GitHub 登录名可以改，数字 ID 不变，所以以 ID 为准。
+- 后台填写的 Client Secret 只存服务端，管理接口只返回“是否已设置”，不会返回明文。数据库备份或 D1 查询权限仍应只授予可信人员。
 - 授权请求带一次性 `state`，存在 HttpOnly、SameSite=Lax、10 分钟有效的 Cookie 中，回调时校验，防止登录 CSRF。
 - 一个云课堂账号在同一 provider 下只能绑定一个第三方账号；一个 GitHub 账号也只能绑定一个云课堂账号。
 - 账号被停用后，GitHub 登录会被拒绝；仍可用管理员恢复账号。

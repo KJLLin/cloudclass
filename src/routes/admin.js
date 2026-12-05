@@ -121,7 +121,7 @@ export async function deleteUser(env, user, id) {
 export async function settings(env, user) {
   if (!isAdmin(user)) return fail("需要管理员权限", 403);
   const s = await getSettings(env);
-  const cfg = githubConfig(env);
+  const cfg = githubConfig(env, s);
   return ok({
     settings: {
       appName: s.app_name || "云课堂",
@@ -131,6 +131,12 @@ export async function settings(env, user) {
       guestPages: normalizeGuestPages(s.guest_pages),
       oauthGithubEnabled: s.oauth_github === "1",
       oauthGithubConfigured: cfg.configured,
+      oauthGithubClientId: s.oauth_github_client_id || "",
+      oauthGithubEffectiveClientId: cfg.clientId,
+      oauthGithubClientIdSource: cfg.clientIdSource,
+      oauthGithubSecretSet: cfg.secretSource !== "none",
+      oauthGithubSecretSource: cfg.secretSource,
+      oauthGithubStoredSecret: cfg.storedSecret,
       installedAt: s.installed_at || "",
     },
   });
@@ -143,12 +149,37 @@ export async function saveSettings(env, user, req) {
   if (body.allowRegister !== undefined) await setSetting(env, "allow_register", body.allowRegister ? "1" : "0");
   if (body.teacherCode !== undefined) await setSetting(env, "teacher_code", str(body.teacherCode, 40));
 
-  if (body.oauthGithub !== undefined) {
-    const enabled = body.oauthGithub === true || body.oauthGithub === 1 || body.oauthGithub === "1";
-    if (enabled && !githubConfig(env).configured) {
-      return fail("请先在 Worker 配置 GITHUB_CLIENT_ID 与 GITHUB_CLIENT_SECRET，再开启 GitHub 登录", 400);
+  const oauthCurrent = await getSettings(env);
+  const oauthNext = { ...oauthCurrent };
+  if (body.oauthGithubClientId !== undefined) {
+    oauthNext.oauth_github_client_id = str(body.oauthGithubClientId, 120);
+  }
+  if (body.oauthGithubClientSecret !== undefined) {
+    const secret = str(body.oauthGithubClientSecret, 255);
+    if (secret) oauthNext.oauth_github_client_secret = secret;
+  }
+  if (body.oauthGithubClearSecret) {
+    oauthNext.oauth_github_client_secret = "";
+  }
+  const willEnable =
+    body.oauthGithub === undefined
+      ? oauthCurrent.oauth_github === "1"
+      : body.oauthGithub === true || body.oauthGithub === 1 || body.oauthGithub === "1";
+  if (willEnable && !githubConfig(env, oauthNext).configured) {
+    if (oauthCurrent.oauth_github === "1" && body.oauthGithub === undefined) {
+      return fail("GitHub 登录正在使用这组凭据，请先关闭开关再清除 Secret", 400);
     }
-    await setSetting(env, "oauth_github", enabled ? "1" : "0");
+    return fail("开启 GitHub 登录前，需要有效的 Client ID 与 Client Secret", 400);
+  }
+
+  if (body.oauthGithubClientId !== undefined) {
+    await setSetting(env, "oauth_github_client_id", oauthNext.oauth_github_client_id);
+  }
+  if (oauthNext.oauth_github_client_secret !== oauthCurrent.oauth_github_client_secret) {
+    await setSetting(env, "oauth_github_client_secret", oauthNext.oauth_github_client_secret);
+  }
+  if (body.oauthGithub !== undefined) {
+    await setSetting(env, "oauth_github", willEnable ? "1" : "0");
   }
 
   if (body.guestPages !== undefined || body.guestAccess !== undefined) {

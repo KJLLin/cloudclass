@@ -44,7 +44,7 @@ function stateValue(state, mode, userId) {
 export async function status(env, user) {
   if (!user) return fail("请先登录", 401);
   const settings = await getSettings(env);
-  const cfg = githubConfig(env);
+  const cfg = githubConfig(env, settings);
   const account = await env.DB.prepare(
     "SELECT login, created_at FROM oauth_accounts WHERE provider = ? AND user_id = ?"
   )
@@ -62,7 +62,7 @@ export async function status(env, user) {
 
 export async function setupStatus(env) {
   const settings = await getSettings(env);
-  const cfg = githubConfig(env);
+  const cfg = githubConfig(env, settings);
   return {
     enabled: settings.oauth_github === "1",
     configured: cfg.configured,
@@ -74,7 +74,7 @@ export async function start(env, user, req) {
   const mode = url.searchParams.get("mode") === "bind" ? "bind" : "login";
   const settings = await getSettings(env);
   if (settings.oauth_github !== "1") return appRedirect(req, { oauth: "disabled" });
-  const cfg = githubConfig(env);
+  const cfg = githubConfig(env, settings);
   if (!cfg.configured) return appRedirect(req, { oauth: "config" });
   if (mode === "bind" && !user) return appRedirect(req, { oauth: "session" });
 
@@ -100,8 +100,8 @@ export async function start(env, user, req) {
   });
 }
 
-async function exchangeCode(env, code, origin) {
-  const cfg = githubConfig(env);
+async function exchangeCode(env, code, origin, settings = {}) {
+  const cfg = githubConfig(env, settings);
   if (!cfg.configured) throw new Error("oauth_not_configured");
   const body = new URLSearchParams({
     client_id: cfg.clientId,
@@ -165,7 +165,7 @@ export async function callback(env, user, req) {
 
   let profile;
   try {
-    profile = await githubProfile(await exchangeCode(env, code, url.origin));
+    profile = await githubProfile(await exchangeCode(env, code, url.origin, settings));
   } catch (err) {
     console.error("OAuth callback failed", err);
     return appRedirect(req, { oauth: "failed" }, { clearState: true });

@@ -585,9 +585,6 @@ async function route() {
   if (seq !== routeSeq) return;
   view.replaceChildren(stage);
   window.scrollTo({ top: 0, behavior: "instant" });
-  view.classList.remove("page-enter");
-  void view.offsetWidth;
-  view.classList.add("page-enter");
   endBar();
 }
 

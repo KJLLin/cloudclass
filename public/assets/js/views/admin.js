@@ -314,17 +314,56 @@ async function renderSettings(body, ctx) {
         </label>
       </div>
       <div class="oauth-admin-state">
-        <span class="tag ${settings.oauthGithubConfigured ? "green" : "amber"}">${
-          settings.oauthGithubConfigured ? "OAuth 应用已配置" : "缺少 OAuth 应用配置"
+        <span class="tag ${settings.oauthGithubConfigured ? "green" : "amber"}" id="oauth-state-tag">${
+          settings.oauthGithubConfigured ? "凭据已就绪" : "等待填写凭据"
         }</span>
-        <span class="hint">${
+        <span class="hint" id="oauth-state-note">${
           settings.oauthGithubConfigured
-            ? "Worker 已读取 GITHUB_CLIENT_ID 与 GITHUB_CLIENT_SECRET。"
-            : "先在 Cloudflare 配置这两个 Secret，回调地址用本站 /api/auth/oauth/github/callback。"
+            ? settings.oauthGithubClientIdSource === "settings"
+              ? "当前使用后台保存的凭据，Secret 不会回显。"
+              : "当前读取部署环境变量中的凭据。"
+            : "填写 GitHub OAuth App 的 Client ID 与 Secret 后即可开放。"
         }</span>
+      </div>
+      <div class="oauth-config">
+        <label class="oauth-field" for="oauth-client-id">
+          <span class="oauth-label">Client ID</span>
+          <input class="input" id="oauth-client-id" value="${escapeHtml(settings.oauthGithubClientId || "")}"
+            placeholder="GitHub OAuth App 的 Client ID" autocomplete="off" spellcheck="false" maxlength="120" />
+          <span class="oauth-note">${
+            settings.oauthGithubClientIdSource === "env"
+              ? "当前读取部署环境变量；在这里填写后会改用后台值。"
+              : "可以公开，会随授权请求发给 GitHub。"
+          }</span>
+        </label>
+        <div class="oauth-field">
+          <label class="oauth-label" for="oauth-client-secret">Client Secret</label>
+          <div class="pwd-wrap">
+            <input class="input" id="oauth-client-secret" type="password" value=""
+              placeholder="${settings.oauthGithubSecretSet ? "已保存，留空则不修改" : "粘贴 GitHub 生成的 Client Secret"}"
+              autocomplete="new-password" spellcheck="false" maxlength="255" />
+            <button class="pwd-toggle off" type="button" id="oauth-secret-eye" aria-label="显示 Client Secret" aria-pressed="false">${icon("eye", 17)}</button>
+          </div>
+          <span class="oauth-note" id="oauth-secret-note">${
+            settings.oauthGithubStoredSecret
+              ? "已保存在本站，只写入不回显；留空保存不会覆盖。"
+              : settings.oauthGithubSecretSet
+                ? "当前使用部署环境变量中的 Secret；在这里填写后会改用后台值。"
+                : "保存后只存在服务端，页面不会再显示明文。"
+          }</span>
+        </div>
+      </div>
+      <div class="oauth-callback">
+        <span class="oauth-label">授权回调地址</span>
+        <div class="oauth-copy">
+          <code id="oauth-callback-url">${escapeHtml(`${location.origin}/api/auth/oauth/github/callback`)}</code>
+          <button class="icon-btn" type="button" id="oauth-copy" title="复制回调地址" aria-label="复制回调地址">${icon("copy", 16)}</button>
+        </div>
+        <span class="oauth-note">把这个地址填到 GitHub OAuth App 的 Authorization callback URL。</span>
       </div>
       <div class="oauth-admin-foot">
         <button class="btn sm" id="oauth-save">保存第三方登录设置</button>
+        ${settings.oauthGithubStoredSecret ? `<button class="link-danger" id="oauth-clear-secret">清除已保存的 Secret</button>` : ""}
         <a class="link-more" href="https://github.com/KJLLin/cloudclass/blob/main/docs/OAUTH.md" target="_blank" rel="noopener">配置说明 ${icon("chevron", 13)}</a>
       </div>
     </div>
@@ -427,14 +466,77 @@ async function renderSettings(body, ctx) {
 
   const oauthToggle = body.querySelector("#oauth-toggle");
   const oauthSave = body.querySelector("#oauth-save");
+  const oauthId = body.querySelector("#oauth-client-id");
+  const oauthSecret = body.querySelector("#oauth-client-secret");
+  const oauthStateTag = body.querySelector("#oauth-state-tag");
+  const oauthStateNote = body.querySelector("#oauth-state-note");
+  const oauthSecretNote = body.querySelector("#oauth-secret-note");
+  const oauthSecretEye = body.querySelector("#oauth-secret-eye");
+
+  oauthSecretEye?.addEventListener("click", () => {
+    const show = oauthSecret.type === "password";
+    oauthSecret.type = show ? "text" : "password";
+    oauthSecretEye.classList.toggle("off", !show);
+    oauthSecretEye.setAttribute("aria-pressed", String(show));
+    oauthSecretEye.setAttribute("aria-label", show ? "隐藏 Client Secret" : "显示 Client Secret");
+    oauthSecret.focus({ preventScroll: true });
+  });
+
+  body.querySelector("#oauth-copy")?.addEventListener("click", async (e) => {
+    const text = body.querySelector("#oauth-callback-url").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("回调地址已复制", "success");
+    } catch {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      temp.remove();
+      toast("回调地址已复制", "success");
+    }
+    e.currentTarget.focus({ preventScroll: true });
+  });
+
   oauthSave.addEventListener("click", async () => {
     const on = oauthToggle.checked;
+    const id = oauthId.value.trim();
+    const secret = oauthSecret.value.trim();
     oauthSave.disabled = true;
     const label = oauthSave.textContent;
     oauthSave.textContent = "保存中…";
     try {
-      await api.saveSettings({ oauthGithub: on });
-      ctx.settings.oauthGithubEnabled = on;
+      const payload = { oauthGithub: on, oauthGithubClientId: id };
+      if (secret) payload.oauthGithubClientSecret = secret;
+      await api.saveSettings(payload);
+      settings.oauthGithubEnabled = on;
+      settings.oauthGithubClientId = id;
+      if (id) settings.oauthGithubClientIdSource = "settings";
+      if (secret) {
+        settings.oauthGithubSecretSet = true;
+        settings.oauthGithubStoredSecret = true;
+        settings.oauthGithubSecretSource = "settings";
+        oauthSecret.value = "";
+        oauthSecret.placeholder = "已保存，留空则不修改";
+        oauthSecretNote.textContent = "已保存在本站，只写入不回显；留空保存不会覆盖。";
+      }
+      settings.oauthGithubConfigured = Boolean(
+        (id || settings.oauthGithubEffectiveClientId) && (secret || settings.oauthGithubSecretSet)
+      );
+      if (settings.oauthGithubConfigured) {
+        oauthStateTag.textContent = "凭据已就绪";
+        oauthStateTag.classList.remove("amber");
+        oauthStateTag.classList.add("green");
+        oauthStateNote.textContent = settings.oauthGithubStoredSecret
+          ? "当前使用后台保存的凭据，Secret 不会回显。"
+          : "当前读取部署环境变量中的凭据。";
+      } else {
+        oauthStateTag.textContent = "等待填写凭据";
+        oauthStateTag.classList.remove("green");
+        oauthStateTag.classList.add("amber");
+        oauthStateNote.textContent = "填写 GitHub OAuth App 的 Client ID 与 Secret 后即可开放。";
+      }
       toast(on ? "GitHub 登录已开放" : "GitHub 登录已关闭", "success");
     } catch (err) {
       toast(err.message, "error");
@@ -442,6 +544,37 @@ async function renderSettings(body, ctx) {
     } finally {
       oauthSave.disabled = false;
       oauthSave.textContent = label;
+    }
+  });
+
+  body.querySelector("#oauth-clear-secret")?.addEventListener("click", async (e) => {
+    const ok = await confirmDialog({
+      title: "清除已保存的 Client Secret？",
+      message: "清除后需要重新填写 Secret，GitHub 登录才能继续使用。若部署环境变量里还有 Secret，会自动回退到环境变量。",
+      okText: "清除 Secret",
+      danger: true,
+    });
+    if (!ok) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await api.saveSettings({ oauthGithubClearSecret: true });
+      const { settings: fresh } = await api.settings();
+      Object.assign(settings, fresh);
+      oauthSecret.placeholder = settings.oauthGithubSecretSet
+        ? "已回退到部署环境变量中的 Secret"
+        : "粘贴 GitHub 生成的 Client Secret";
+      oauthSecretNote.textContent = settings.oauthGithubSecretSet
+        ? "已回退到部署环境变量中的 Secret；填写后会改用后台值。"
+        : "还没有保存 Secret。";
+      oauthStateTag.textContent = settings.oauthGithubConfigured ? "凭据已就绪" : "等待填写凭据";
+      oauthStateTag.classList.toggle("green", settings.oauthGithubConfigured);
+      oauthStateTag.classList.toggle("amber", !settings.oauthGithubConfigured);
+      btn.remove();
+      toast("已清除后台保存的 Secret", "success");
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message, "error");
     }
   });
 }

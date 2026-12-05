@@ -74,17 +74,19 @@ export async function renderHome(view, ctx) {
         ];
 
   view.innerHTML = `
-    <section class="hero">
-      <h1>${greeting()}，${escapeHtml(user.displayName)}</h1>
-      <p>${intro}</p>
-      <div class="hero-actions">
-        ${
-          isEmpty && staff
-            ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布第一个课件</button>
-               <button class="btn outline" data-go="#/admin">${icon("settings", 18)} 添加老师与学生</button>`
-            : `<button class="btn" data-go="#/library">${icon("book", 18)} 进入资源库</button>
-               <button class="btn outline" data-go="#/tasks">${icon("tasks", 18)} 查看我的任务</button>`
-        }
+    <section class="hero masthead">
+      <div class="masthead-copy">
+        <h1>${greeting()}，${escapeHtml(user.displayName)}</h1>
+        <p>${intro}</p>
+        <div class="hero-actions">
+          ${
+            isEmpty && staff
+              ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布第一个课件</button>
+                 <button class="btn outline" data-go="#/admin">${icon("settings", 18)} 添加老师与学生</button>`
+              : `<button class="btn" data-go="#/library">${icon("book", 18)} 进入资源库</button>
+                 <button class="btn outline" data-go="#/tasks">${icon("tasks", 18)} 查看我的任务</button>`
+          }
+        </div>
       </div>
       <div class="hero-stats">
         ${metrics
@@ -118,25 +120,28 @@ export async function renderHome(view, ctx) {
       continueList.length
         ? `<section class="section">
             <div class="section-head">
-              <h2 class="section-title">${icon("clock", 19)} 继续学习</h2>
+              <h2 class="section-title">${icon("clock", 18)} 接着上次</h2>
               <span class="spacer"></span>
               <a class="link-more" href="#/me">学习档案</a>
             </div>
-            <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
-              ${continueList
-                .map(
-                  (h) => `<a class="card course-mini" href="#/r/${h.id}" style="display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:18px">
-                    <div class="mini-cover ${coverClass(h.cover)}">${icon(
-                      CATEGORY_ICONS[h.category] || "stack",
-                      22
-                    )}</div>
-                    <div style="min-width:0">
-                      <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.title)}</div>
-                      <div style="font-size:11.5px;color:var(--ink-3)">${timeAgo(h.at)}学习过</div>
-                    </div>
-                  </a>`
-                )
-                .join("")}
+            <div class="card resume-card">
+              <div class="resume-grid">
+                ${continueList
+                  .map(
+                    (h) => `<a class="resume-row" href="#/r/${h.id}">
+                      <div class="mini-cover ${coverClass(h.cover)}">${icon(
+                        CATEGORY_ICONS[h.category] || "stack",
+                        21
+                      )}</div>
+                      <div class="resume-copy">
+                        <b>${escapeHtml(h.title)}</b>
+                        <span>${timeAgo(h.at)}学习过</span>
+                      </div>
+                      ${icon("chevron", 16)}
+                    </a>`
+                  )
+                  .join("")}
+              </div>
             </div>
           </section>`
         : ""
@@ -144,13 +149,21 @@ export async function renderHome(view, ctx) {
 
     <section class="section">
       <div class="section-head">
-        <h2 class="section-title">${icon("stack", 19)} ${recent.length ? "最新发布" : "开始使用"}</h2>
+        <h2 class="section-title">${icon("stack", 18)} ${recent.length ? "教学资源" : "开始使用"}</h2>
         <span class="spacer"></span>
+        ${
+          recent.length
+            ? `<div class="segmented sm res-switch" role="tablist" aria-label="资源排序">
+                 <button class="active" role="tab" aria-selected="true" data-res-view="recent">最新发布</button>
+                 ${featured.length ? `<button role="tab" aria-selected="false" data-res-view="popular">本周热门</button>` : ""}
+               </div>`
+            : ""
+        }
         ${recent.length ? `<a class="link-more" href="#/library">全部资源</a>` : ""}
       </div>
       ${
         recent.length
-          ? `<div class="grid wide">${recent.slice(0, 6).map(resourceCard).join("")}</div>`
+          ? `<div class="grid wide home-res-grid" id="res-pane">${recent.slice(0, 6).map(resourceCard).join("")}</div>`
           : staff
           ? `<div class="card start-guide">
                <div class="sg-head">
@@ -181,10 +194,10 @@ export async function renderHome(view, ctx) {
       }
     </section>
 
-    <div class="duo section">
-      <div class="card">
+    <div class="board-split card section">
+      <section>
         <div class="section-head" style="margin-bottom:6px">
-          <h2 class="section-title" style="font-size:15px">${icon("megaphone", 18)} 校园公告</h2>
+          <h2 class="section-title" style="font-size:15px">${icon("megaphone", 17)} 校园公告</h2>
           <span class="spacer"></span>
           ${user.role !== "student" ? `<button class="btn text sm" id="new-ann">发布公告</button>` : ""}
         </div>
@@ -192,35 +205,42 @@ export async function renderHome(view, ctx) {
           ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
         </div>
         <div class="ann-foot">${icon("megaphone", 13)} ${user.role === "student" ? "公告由任课教师与管理员发布" : "在右上角发布新公告，学生首页会实时看到"}</div>
-      </div>
+      </section>
 
-      <div class="card">
+      <section>
         <div class="section-head" style="margin-bottom:6px">
-          <h2 class="section-title" style="font-size:15px">${icon("trophy", 18)} 本周学习榜</h2>
+          <h2 class="section-title" style="font-size:15px">${icon("trophy", 17)} 本周学习榜</h2>
           <span class="spacer"></span>
           <a class="link-more" href="#/me">我的数据</a>
         </div>
         ${board.items.length ? board.items.slice(0, 6).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
-      </div>
+      </section>
     </div>
-
-    ${
-      featured.length
-        ? `<section class="section">
-            <div class="section-head">
-              <h2 class="section-title">${icon("flame", 19)} 大家都在用</h2>
-              <span class="spacer"></span>
-              <a class="link-more" href="#/library?sort=popular">查看热门</a>
-            </div>
-            <div class="grid wide">${featured.map(resourceCard).join("")}</div>
-          </section>`
-        : ""
-    }
   `;
 
   bindResourceCards(view);
   view.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.go)));
   mountCheckin(view, ctx);
+
+  if (featured.length) {
+    const panes = {
+      recent: recent.slice(0, 6).map(resourceCard).join(""),
+      popular: featured.slice(0, 6).map(resourceCard).join(""),
+    };
+    const pane = view.querySelector("#res-pane");
+    view.querySelectorAll("[data-res-view]").forEach((b) =>
+      b.addEventListener("click", () => {
+        if (b.classList.contains("active")) return;
+        view.querySelectorAll("[data-res-view]").forEach((x) => {
+          const on = x === b;
+          x.classList.toggle("active", on);
+          x.setAttribute("aria-selected", String(on));
+        });
+        pane.innerHTML = panes[b.dataset.resView];
+        bindResourceCards(pane);
+      })
+    );
+  }
 
   view.querySelector("#new-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
   view.querySelector("#sg-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
@@ -249,9 +269,9 @@ async function renderPublicHome(view, ctx) {
   const canBoard = ctx.guestPages.includes("leaderboard");
   const canAnn = ctx.guestPages.includes("announcements");
 
-  const annCard = `<div class="card">
+  const annCard = `<section>
     <div class="section-head" style="margin-bottom:6px">
-      <h2 class="section-title" style="font-size:15px">${icon("megaphone", 18)} 校园公告</h2>
+      <h2 class="section-title" style="font-size:15px">${icon("megaphone", 17)} 校园公告</h2>
       <span class="spacer"></span>
       ${canAnn ? `<a class="link-more" href="#/announcements">全部</a>` : ""}
     </div>
@@ -259,11 +279,11 @@ async function renderPublicHome(view, ctx) {
       ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
     </div>
     <div class="ann-foot">${icon("shield", 13)} 只展示面向全校的公告，班级公告登录后可见</div>
-  </div>`;
+  </section>`;
 
-  const boardCard = `<div class="card">
+  const boardCard = `<section>
     <div class="section-head" style="margin-bottom:6px">
-      <h2 class="section-title" style="font-size:15px">${icon("trophy", 18)} 本周学习榜</h2>
+      <h2 class="section-title" style="font-size:15px">${icon("trophy", 17)} 本周学习榜</h2>
       <span class="spacer"></span>
       ${canBoard ? `<a class="link-more" href="#/leaderboard">完整榜单</a>` : ""}
     </div>
@@ -275,15 +295,17 @@ async function renderPublicHome(view, ctx) {
         : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`
     }
     <div class="ann-foot">${icon("shield", 13)} 访客看到的名字已匿名</div>
-  </div>`;
+  </section>`;
 
   view.innerHTML = `
-    <section class="hero pub-hero">
+    <section class="hero masthead pub-hero">
+      <div class="masthead-copy">
       <h1>先看看<span class="pub-title-keep">大家在学什么</span></h1>
       <p>${canLibrary ? "老师把互动课件、小游戏和练习放进了云课堂。下面这些资源对所有人公开，点开能看到简介；登录后就能真的上课件。" : "老师把互动课件、小游戏和练习放进了云课堂。登录后就能进入资源库，打开真正的课件。"}</p>
       <div class="hero-actions">
         <button class="btn" data-login-cta>登录开始学习</button>
         ${canLibrary ? `<a class="btn outline" href="#/library">浏览资源库 ${icon("chevron", 16)}</a>` : ""}
+      </div>
       </div>
       <div class="hero-stats">
         <div class="hero-stat"><b>${stats.resources}</b><span>公开资源</span></div>
@@ -314,7 +336,7 @@ async function renderPublicHome(view, ctx) {
 
     ${
       canAnn || canBoard
-        ? `<div class="${canAnn && canBoard ? "duo " : ""}section">${canAnn ? annCard : ""}${canBoard ? boardCard : ""}</div>`
+        ? `<div class="board-split card section">${canAnn ? annCard : ""}${canBoard ? boardCard : ""}</div>`
         : ""
     }`;
 
