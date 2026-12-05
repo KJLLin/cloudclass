@@ -1,9 +1,11 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261205u";
+const SW_URL = "/sw.js?v=20261205v";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
 const MAX_CACHES = 6;
+// 视频/音频体积大，不随页面一起塞进 srcdoc：先出页面，再单独把媒体补进正在播放的 iframe。
+const MEDIA_RE = /\.(?:mp4|webm|ogv|ogg|mp3|m4a|wav|aac|flac)$/i;
 
 let swPromise = null;
 
@@ -225,7 +227,17 @@ function localDocumentFromPackage(html, entry, resource, assets, texts, { navPat
     (doc.head || doc.documentElement).append(nav);
   }
 
+  // 媒体（视频/音频）第二批到：页面已经在播，收到数据后原地换成本地地址，不重载页面。
+  const media = doc.createElement("script");
+  media.textContent = mediaBridge(resource);
+  (doc.head || doc.documentElement).append(media);
+
   return "<!doctype html>\n" + doc.documentElement.outerHTML;
+}
+
+function mediaBridge(resource) {
+  const root = `/pkg/${resource.id}/`;
+  return `(function(){var map={},root=${JSON.stringify(root)};function keyOf(raw){if(!raw)return"";try{var u=new URL(String(raw),document.baseURI);var p=decodeURIComponent(u.pathname);if(p.indexOf(root)===0)return p.slice(root.length);var i=p.lastIndexOf("/");return p.slice(i+1)}catch(e){return String(raw).replace(/^\\.\\//,"")}}function pick(raw){var k=keyOf(raw);return map[k]||map[k.split("/").pop()]||""}function swap(n){if(!n||!n.getAttribute)return;var raw=n.getAttribute("src");if(!raw||raw.slice(0,5)==="data:")return;var url=pick(raw);if(!url||url===raw)return;if(n.tagName==="SOURCE"){n.setAttribute("src",url);var par=n.parentNode;if(par&&par.load)try{par.load()}catch(e){}return}var t=0,playing=false;try{t=n.currentTime||0;playing=!n.paused}catch(e){}n.setAttribute("src",url);n.addEventListener("loadedmetadata",function once(){n.removeEventListener("loadedmetadata",once);try{if(t>0)n.currentTime=t}catch(e){}if(playing)try{n.play().catch(function(){})}catch(e){}},{once:true});try{n.load()}catch(e){}}function all(){var ns=document.querySelectorAll("video[src],audio[src],source[src]");for(var i=0;i<ns.length;i++)swap(ns[i])}window.addEventListener("message",function(e){var d=e.data;if(!d||!d.ccMedia)return;for(var k in d.ccMedia)map[k]=d.ccMedia[k];all()});try{new MutationObserver(function(rs){for(var i=0;i<rs.length;i++)swap(rs[i].target)}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:["src"]})}catch(e){}all();try{parent.postMessage({ccMediaRequest:true},"*")}catch(e){}})();`;
 }
 
 /** 生成可离线播放的本地文档；path 用于课件包内的子页面。 */
@@ -263,6 +275,31 @@ export async function buildLocalDocument(resource, path = "") {
     .map((f) => f.path)
     .filter((p) => p && /\.(?:html|htm)$/i.test(p));
   return localDocumentFromPackage(html, entryPath, resource, assets, texts, { navPaths });
+}
+
+/**
+ * 第二批：把缓存里的视频/音频读成 data URL，逐个回调，供正在播放的 iframe 原地替换。
+ * 体积大，所以不参与首屏拼装。
+ */
+export async function localMediaAssets(resource, onAsset) {
+  if (!resource?.id || resource.kind !== "pkg" || typeof caches === "undefined") return new Map();
+  const files = (resource.files || []).filter((f) => f.path && MEDIA_RE.test(f.path));
+  const map = new Map();
+  if (!files.length) return map;
+  const cache = await caches.open(cacheName(resource.id));
+  for (const file of files) {
+    const url = `/pkg/${resource.id}/${encodePath(file.path)}`;
+    try {
+      const response = await cache.match(url, { ignoreSearch: true });
+      if (!response) continue;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const type = file.type || response.headers.get("content-type") || "application/octet-stream";
+      const dataUrl = `data:${type};base64,${bytesToBase64(bytes)}`;
+      map.set(file.path, dataUrl);
+      onAsset?.(file.path, dataUrl, map);
+    } catch {}
+  }
+  return map;
 }
 
 /**

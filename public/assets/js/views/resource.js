@@ -1,5 +1,5 @@
 import { resources } from "../api.js";
-import { prepareResource, resourceEntryUrl, buildLocalDocument, clearResourceCache } from "../resource-cache.js";
+import { prepareResource, resourceEntryUrl, buildLocalDocument, clearResourceCache, localMediaAssets } from "../resource-cache.js";
 import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS } from "../ui.js";
 
 const FILE_TYPES = {
@@ -344,6 +344,28 @@ export async function renderResource(view, ctx, id) {
   let localHtml = "";
   let overlay = null;
   let overlayFrame = null;
+  const mediaMap = new Map();
+  let mediaWarming = false;
+
+  // 媒体是第二批：先让页面用本地文档秒开，再把视频/音频补进同一个 iframe，不重载、不打断播放。
+  const pushMedia = (frame) => {
+    if (!frame?.contentWindow || !mediaMap.size) return;
+    try {
+      frame.contentWindow.postMessage({ ccMedia: Object.fromEntries(mediaMap) }, "*");
+    } catch {}
+  };
+  const publishMedia = () => {
+    pushMedia(frameEl);
+    pushMedia(overlayFrame);
+  };
+  const warmMedia = () => {
+    if (mediaWarming) return;
+    mediaWarming = true;
+    localMediaAssets(r, (path, dataUrl) => {
+      mediaMap.set(path, dataUrl);
+      publishMedia();
+    }).catch(() => {});
+  };
 
   const showOverlay = (html, src) => {
     if (!overlay) {
@@ -378,6 +400,10 @@ export async function renderResource(view, ctx, id) {
       overlayFrame.src = src || (r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`);
     }
     overlay.classList.add("on");
+    if (html) {
+      overlayFrame.addEventListener("load", () => pushMedia(overlayFrame), { once: true });
+      pushMedia(overlayFrame);
+    }
   };
 
   const closeOverlay = () => {
@@ -404,6 +430,11 @@ export async function renderResource(view, ctx, id) {
       overlayFrame.removeAttribute("src");
       overlayFrame.srcdoc = html;
     }
+    setTimeout(publishMedia, 400);
+  };
+
+  const onMediaRequest = (event) => {
+    if (event?.data?.ccMediaRequest) publishMedia();
   };
 
   const onFullscreenChange = () => {
@@ -411,10 +442,12 @@ export async function renderResource(view, ctx, id) {
   };
   document.addEventListener("fullscreenchange", onFullscreenChange);
   window.addEventListener("message", onLocalNav);
+  window.addEventListener("message", onMediaRequest);
   window.addEventListener(
     "hashchange",
     () => {
       window.removeEventListener("message", onLocalNav);
+      window.removeEventListener("message", onMediaRequest);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       overlay?.remove();
     },
@@ -439,7 +472,9 @@ export async function renderResource(view, ctx, id) {
         armFallback,
         pill: view.querySelector("#cache-pill"),
         onPlay: (mode, html) => {
-          if (mode === "cache" && html) localHtml = html;
+          if (mode !== "cache" || !html) return;
+          localHtml = html;
+          warmMedia();
         },
       });
     } else {
