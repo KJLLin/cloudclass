@@ -4,7 +4,7 @@ import { isAdmin } from "../lib/session.js";
 import { getSettings, setSetting } from "../lib/db.js";
 import { normalizeGuestPages } from "../lib/guest.js";
 import { githubConfig } from "../lib/oauth_config.js";
-import { randomAvatar } from "../lib/avatar.js";
+import { initialAvatar } from "../lib/avatar.js";
 
 export async function listUsers(env, user, url) {
   if (!isAdmin(user)) return fail("需要管理员权限", 403);
@@ -64,7 +64,7 @@ export async function createUser(env, user, req) {
     `INSERT INTO users (id, username, display_name, password_hash, role, class_name, avatar, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(uid("u_"), username, displayName, await hashPassword(password), role, className, randomAvatar(), nowIso())
+    .bind(uid("u_"), username, displayName, await hashPassword(password), role, className, initialAvatar(displayName), nowIso())
     .run();
   return ok();
 }

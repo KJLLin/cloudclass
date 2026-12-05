@@ -124,8 +124,18 @@ export const AVATAR_THEMES = [
   { key: "night", label: "夜航黑", bg: "#232936", ink: "#f8faff" },
 ];
 
-export const AVATAR_GLYPHS = ["", "🌱", "🚀", "✦", "📚", "⛅", "🎧", "🌙"];
+export const AVATAR_PRESETS = [
+  { key: "sky", label: "晴空", theme: "blue" },
+  { key: "leaf", label: "青叶", theme: "leaf" },
+  { key: "sun", label: "暖阳", theme: "amber" },
+  { key: "rose", label: "莓果", theme: "coral" },
+  { key: "violet", label: "夜读", theme: "indigo" },
+  { key: "teal", label: "海盐", theme: "teal" },
+  { key: "slate", label: "石墨", theme: "slate" },
+  { key: "night", label: "夜航", theme: "night" },
+];
 
+const PRESET_MAP = new Map(AVATAR_PRESETS.map((p) => [p.key, p]));
 const THEME_MAP = new Map(AVATAR_THEMES.map((t) => [t.key, t]));
 
 function hashCode(str) {
@@ -134,16 +144,49 @@ function hashCode(str) {
   return Math.abs(h);
 }
 
+function themeForName(name = "") {
+  return AVATAR_THEMES[hashCode(String(name || "云")) % AVATAR_THEMES.length];
+}
+
+function initialSvg(name, theme, glyph = "") {
+  const ch = glyph || [...String(name || "?").trim()][0] || "?";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+    <rect width="96" height="96" fill="${theme.bg}"/>
+    <text x="48" y="50" text-anchor="middle" dominant-baseline="central"
+      font-family="PingFang SC,Microsoft YaHei,system-ui,sans-serif" font-size="42" font-weight="600"
+      fill="${theme.ink}">${escapeHtml(ch)}</text>
+  </svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export function initialAvatarValue(name = "") {
+  return `initial:${themeForName(name).key}`;
+}
+
+export function presetAvatarSrc(key) {
+  return PRESET_MAP.has(key) ? `/assets/avatars/${key}.svg` : "";
+}
+
 export function parseAvatar(value, name = "") {
   const raw = String(value || "").trim();
+  if (raw.startsWith("data:image/")) {
+    return { kind: "upload", src: raw, theme: themeForName(name), glyph: "" };
+  }
+  if (raw.startsWith("preset:")) {
+    const preset = PRESET_MAP.get(raw.slice(7));
+    if (preset) {
+      return { kind: "preset", preset, theme: THEME_MAP.get(preset.theme), glyph: "" };
+    }
+  }
+  if (raw.startsWith("initial:")) {
+    const theme = THEME_MAP.get(raw.slice(8));
+    if (theme) return { kind: "initial", theme, glyph: "" };
+  }
   const sep = raw.indexOf(":");
   const key = sep === -1 ? raw : raw.slice(0, sep);
   const glyph = sep === -1 ? "" : [...raw.slice(sep + 1).trim()].slice(0, 2).join("");
-  if (THEME_MAP.has(key)) return { theme: THEME_MAP.get(key), glyph };
-  return {
-    theme: AVATAR_THEMES[hashCode(String(name || "云")) % AVATAR_THEMES.length],
-    glyph: "",
-  };
+  if (THEME_MAP.has(key)) return { kind: "initial", theme: THEME_MAP.get(key), glyph };
+  return { kind: "initial", theme: themeForName(name), glyph: "" };
 }
 
 export function composeAvatar(themeKey, glyph = "") {
@@ -152,13 +195,19 @@ export function composeAvatar(themeKey, glyph = "") {
   return chars ? `${key}:${chars}` : key;
 }
 
+export function avatarImageSrc(name, avatar = "") {
+  const parsed = parseAvatar(avatar, name);
+  if (parsed.kind === "upload") return parsed.src;
+  if (parsed.kind === "preset") return presetAvatarSrc(parsed.preset.key);
+  return initialSvg(name, parsed.theme, parsed.glyph);
+}
+
 export function avatarHtml(name, { size = 34, cls = "", avatar = "", tag = "span", attrs = "" } = {}) {
   const parsed = parseAvatar(avatar, name);
-  const ch = parsed.glyph || [...String(name || "?").trim()][0] || "?";
-  const open = `<${tag}${attrs ? " " + attrs : ""} class="avatar ${cls}" data-avatar-theme="${parsed.theme.key}" style="width:${size}px;height:${size}px;font-size:${Math.round(
-    size * 0.4
-  )}px;background:${parsed.theme.bg};color:${parsed.theme.ink}">`;
-  return `${open}${escapeHtml(ch)}</${tag}>`;
+  const src = avatarImageSrc(name, avatar);
+  const background = parsed.kind === "upload" ? "var(--surface-2)" : parsed.theme.bg;
+  const open = `<${tag}${attrs ? " " + attrs : ""} class="avatar avatar-image ${cls}" data-avatar-kind="${parsed.kind}" style="width:${size}px;height:${size}px;background:${background}">`;
+  return `${open}<img src="${escapeHtml(src)}" alt="" draggable="false" decoding="async" /></${tag}>`;
 }
 
 export function toast(message, type = "info") {

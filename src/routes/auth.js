@@ -6,7 +6,7 @@ import { normalizeGuestPages } from "../lib/guest.js";
 import { uid } from "../lib/crypto.js";
 import { seedDemoData } from "../seed/index.js";
 import { getUserPrefs } from "../lib/prefs.js";
-import { normalizeAvatar, randomAvatar } from "../lib/avatar.js";
+import { initialAvatar, normalizeAvatar } from "../lib/avatar.js";
 import { setupStatus as oauthSetupStatus } from "./oauth.js";
 
 const loginFails = new Map();
@@ -66,7 +66,7 @@ export async function setup(env, req) {
     `INSERT INTO users (id, username, display_name, password_hash, role, avatar, created_at)
      VALUES (?, ?, ?, ?, 'admin', ?, ?)`
   )
-    .bind(id, username, displayName, await hashPassword(password), randomAvatar(), nowIso())
+    .bind(id, username, displayName, await hashPassword(password), initialAvatar(displayName), nowIso())
     .run();
 
   await setSetting(env, "app_name", appName);
@@ -124,7 +124,7 @@ export async function register(env, req) {
       await hashPassword(password),
       role,
       className,
-      randomAvatar(),
+      initialAvatar(displayName),
       nowIso()
     )
     .run();
@@ -192,8 +192,9 @@ export async function updateMe(env, user, req) {
   const className = str(body.className, 30);
   let avatar = user.avatar;
   if (body.avatar !== undefined) {
-    avatar = normalizeAvatar(str(body.avatar, 20));
-    if (!avatar) return fail("头像设置不合法，请重新选择配色或字符", 400);
+    const rawAvatar = typeof body.avatar === "string" ? body.avatar.trim() : "";
+    avatar = normalizeAvatar(rawAvatar);
+    if (!avatar) return fail("头像图片不合法，请重新选择或上传", 400);
   }
   const bio = str(body.bio, 120);
   await env.DB.prepare("UPDATE users SET display_name = ?, class_name = ?, avatar = ?, bio = ? WHERE id = ?")

@@ -104,7 +104,7 @@ export async function renderSettings(view, ctx) {
           </div>
         </div>
         <div class="set-row">
-          <div class="copy"><b>头像</b><span>选一种底色，再放一个字符或表情。评论、排行榜和账号菜单都会用这一枚。</span></div>
+          <div class="copy"><b>头像</b><span>从头像库挑一枚插画，或上传自己的图片。评论、排行榜和账号菜单都会同步。</span></div>
           <div class="set-ctl">
             <div class="avatar-setting">
               ${avatarHtml(user.displayName, { size: 38, avatar: user.avatar })}

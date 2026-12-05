@@ -10,9 +10,10 @@ import {
   emptyState,
   BADGE_ICONS,
   KIND_ICONS,
-  AVATAR_THEMES,
-  AVATAR_GLYPHS,
-  composeAvatar,
+  AVATAR_PRESETS,
+  avatarImageSrc,
+  initialAvatarValue,
+  presetAvatarSrc,
   parseAvatar,
 } from "../ui.js";
 
@@ -165,36 +166,86 @@ function modalShell(title, inner) {
 
 function avatarEditorHtml(user) {
   const parsed = parseAvatar(user.avatar, user.displayName);
-  const value = composeAvatar(parsed.theme.key, parsed.glyph);
+  const initialValue = initialAvatarValue(user.displayName);
+  const initialSelected = parsed.kind === "initial";
+  const value = parsed.kind === "initial" && !parsed.glyph ? initialValue : user.avatar || initialValue;
   return `<div class="avatar-editor" data-avatar-editor>
     <input type="hidden" name="avatar" value="${escapeHtml(value)}" />
     <div class="ae-preview" data-ae-preview>${avatarHtml(user.displayName, {
-      size: 72,
+      size: 84,
       cls: "avatar-xl",
       avatar: value,
     })}</div>
     <div class="ae-controls">
-      <span class="ae-label">底色 <small>选一个，全站同步</small></span>
-      <div class="ae-swatches" role="radiogroup" aria-label="头像底色">
-        ${AVATAR_THEMES.map(
-          (t) => `<button type="button" class="ae-swatch" data-theme="${t.key}" style="background:${t.bg};color:${t.ink}"
-            role="radio" aria-checked="${t.key === parsed.theme.key}" aria-label="${t.label}" title="${t.label}">
-            ${icon("check", 13)}
+      <div class="ae-headline">
+        <span class="ae-label">头像库 <small>选一个，或用昵称首字</small></span>
+        <span class="ae-source" data-ae-source></span>
+      </div>
+      <div class="ae-library" role="radiogroup" aria-label="头像库">
+        <button type="button" class="ae-tile ae-initial ${initialSelected ? "on" : ""}" data-initial
+          role="radio" aria-checked="${initialSelected}" aria-label="使用昵称首字" title="昵称首字">
+          <img src="${escapeHtml(avatarImageSrc(user.displayName, initialValue))}" alt="" draggable="false" />
+          <span class="ae-tick">${icon("check", 12)}</span>
+        </button>
+        ${AVATAR_PRESETS.map(
+          (item) => `<button type="button" class="ae-tile ${parsed.kind === "preset" && parsed.preset.key === item.key ? "on" : ""}"
+            data-preset="${item.key}" role="radio" aria-checked="${parsed.kind === "preset" && parsed.preset.key === item.key}"
+            aria-label="${item.label}" title="${item.label}">
+            <img src="${escapeHtml(presetAvatarSrc(item.key))}" alt="" draggable="false" />
+            <span class="ae-tick">${icon("check", 12)}</span>
           </button>`
         ).join("")}
       </div>
-      <label class="ae-label" for="ae-glyph">字符或表情 <small>最多 2 个，留空就用昵称首字</small></label>
-      <input class="input ae-glyph" id="ae-glyph" maxlength="2" value="${escapeHtml(parsed.glyph)}"
-        placeholder="例如 🌱" autocomplete="off" />
-      <div class="ae-quick" aria-label="快捷字符">
-        ${AVATAR_GLYPHS.map(
-          (g) => `<button type="button" class="ae-quick-btn ${g === parsed.glyph ? "on" : ""}" data-glyph="${escapeHtml(
-            g
-          )}" aria-pressed="${g === parsed.glyph}">${g || "首字"}</button>`
-        ).join("")}
+      <div class="ae-upload-row">
+        <button type="button" class="btn outline sm" data-ae-upload>${icon("upload", 15)}<span data-ae-upload-label>上传图片</span></button>
+        <input type="file" accept="image/png,image/jpeg,image/webp" data-ae-file hidden />
+        <span class="ae-upload-note">JPG / PNG / WebP，自动裁成方形</span>
       </div>
+      <span class="ae-status" data-ae-status role="status" aria-live="polite"></span>
     </div>
   </div>`;
+}
+
+async function decodeAvatarFile(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch {
+      try { return await createImageBitmap(file); } catch { /* 继续走 Image 回退 */ }
+    }
+  }
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("图片读取失败，请换一张")); };
+    img.src = url;
+  });
+}
+
+async function prepareAvatarFile(file) {
+  if (!file.type.startsWith("image/")) throw new Error("请选择图片文件");
+  if (file.size > 8 * 1024 * 1024) throw new Error("图片超过 8MB，请换一张");
+  const bitmap = await decodeAvatarFile(file);
+  const width = bitmap.width || bitmap.naturalWidth;
+  const height = bitmap.height || bitmap.naturalHeight;
+  if (!width || !height) throw new Error("图片读取失败，请换一张");
+
+  const side = Math.min(width, height);
+  const canvas = document.createElement("canvas");
+  canvas.width = 200;
+  canvas.height = 200;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("浏览器无法处理这张图片");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 200, 200);
+  bitmap.close?.();
+
+  for (const [type, quality] of [["image/webp", 0.78], ["image/jpeg", 0.72], ["image/jpeg", 0.55]]) {
+    const data = canvas.toDataURL(type, quality);
+    if (data.startsWith("data:image/") && data.length <= 58000) return data;
+  }
+  throw new Error("图片压缩后仍然过大，请换一张更简单的图片");
 }
 
 function bindAvatarEditor(root, fallbackName = "") {
@@ -203,46 +254,72 @@ function bindAvatarEditor(root, fallbackName = "") {
   editor.dataset.bound = "1";
   const hidden = editor.querySelector('input[name="avatar"]');
   const preview = editor.querySelector("[data-ae-preview]");
-  const glyphInput = editor.querySelector(".ae-glyph");
+  const source = editor.querySelector("[data-ae-source]");
+  const status = editor.querySelector("[data-ae-status]");
+  const uploadLabel = editor.querySelector("[data-ae-upload-label]");
+  const fileInput = editor.querySelector("[data-ae-file]");
   const nameInput = root.querySelector('[name="displayName"]');
-  let theme = parseAvatar(hidden.value, nameInput?.value || fallbackName).theme.key;
-  let glyph = parseAvatar(hidden.value, nameInput?.value || fallbackName).glyph;
+  let current = hidden.value || initialAvatarValue(nameInput?.value || fallbackName);
 
   const paint = () => {
-    const name = nameInput?.value || fallbackName;
-    hidden.value = composeAvatar(theme, glyph);
-    preview.innerHTML = avatarHtml(name, { size: 72, cls: "avatar-xl", avatar: hidden.value });
-    editor.querySelectorAll(".ae-swatch").forEach((btn) => {
-      const on = btn.dataset.theme === theme;
-      btn.classList.toggle("on", on);
-      btn.setAttribute("aria-checked", String(on));
-    });
-    editor.querySelectorAll(".ae-quick-btn").forEach((btn) => {
-      const on = (btn.dataset.glyph || "") === glyph;
-      btn.classList.toggle("on", on);
-      btn.setAttribute("aria-pressed", String(on));
+    const name = nameInput?.value.trim() || fallbackName;
+    if (current.startsWith("initial:")) current = initialAvatarValue(name);
+    const parsed = parseAvatar(current, name);
+    hidden.value = current;
+    preview.innerHTML = avatarHtml(name, { size: 84, cls: "avatar-xl", avatar: current });
+    source.textContent = parsed.kind === "preset"
+      ? `当前 · 头像库「${parsed.preset.label}」`
+      : parsed.kind === "upload" ? "当前 · 上传的图片" : "当前 · 昵称首字";
+    uploadLabel.textContent = parsed.kind === "upload" ? "重新上传" : "上传图片";
+    editor.querySelectorAll(".ae-tile").forEach((tile) => {
+      const on = tile.hasAttribute("data-initial")
+        ? parsed.kind === "initial"
+        : parsed.kind === "preset" && tile.dataset.preset === parsed.preset.key;
+      tile.classList.toggle("on", on);
+      tile.setAttribute("aria-checked", String(on));
     });
   };
 
-  editor.querySelectorAll(".ae-swatch").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      theme = btn.dataset.theme;
-      paint();
-    });
-  });
-  editor.querySelectorAll(".ae-quick-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      glyph = btn.dataset.glyph || "";
-      glyphInput.value = glyph;
-      paint();
-    });
-  });
-  glyphInput.addEventListener("input", () => {
-    glyph = [...glyphInput.value].slice(0, 2).join("");
-    if ([...glyphInput.value].length > 2) glyphInput.value = glyph;
+  editor.querySelector("[data-initial]").addEventListener("click", () => {
+    current = initialAvatarValue(nameInput?.value.trim() || fallbackName);
+    status.textContent = "";
     paint();
   });
-  if (nameInput) nameInput.addEventListener("input", paint);
+  editor.querySelectorAll("[data-preset]").forEach((tile) => {
+    tile.addEventListener("click", () => {
+      current = `preset:${tile.dataset.preset}`;
+      status.textContent = "";
+      paint();
+    });
+  });
+
+  const uploadButton = editor.querySelector("[data-ae-upload]");
+  uploadButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    status.textContent = "正在处理图片…";
+    status.classList.remove("is-error");
+    uploadButton.disabled = true;
+    try {
+      current = await prepareAvatarFile(file);
+      status.textContent = "图片已裁成方形，保存后生效";
+      paint();
+    } catch (err) {
+      status.textContent = err.message;
+      status.classList.add("is-error");
+    } finally {
+      uploadButton.disabled = false;
+      fileInput.value = "";
+    }
+  });
+
+  if (nameInput) {
+    nameInput.addEventListener("input", () => {
+      if (current.startsWith("initial:")) current = initialAvatarValue(nameInput.value.trim() || fallbackName);
+      paint();
+    });
+  }
   paint();
 }
 
