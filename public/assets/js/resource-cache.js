@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261205s";
+const SW_URL = "/sw.js?v=20261205t";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -149,17 +149,20 @@ function localAssetPath(raw, baseDir) {
   }
 }
 
-function rewriteCssUrls(css, cssPath, assets) {
+function rewriteCssUrls(css, cssPath, assets, used) {
   const dir = cssPath.includes("/") ? cssPath.slice(0, cssPath.lastIndexOf("/") + 1) : "";
   return css.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g, (all, quote, raw) => {
     const path = localAssetPath(raw, dir);
     const asset = path && assets.get(path);
-    return asset?.dataUrl ? `url("${asset.dataUrl}")` : all;
+    if (!asset?.dataUrl) return all;
+    used?.add(path);
+    return `url("${asset.dataUrl}")`;
   });
 }
 
 function localDocumentFromPackage(html, entry, resource, assets, texts) {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  const used = new Set();
   const entryDir = entry.includes("/") ? entry.slice(0, entry.lastIndexOf("/") + 1) : "";
   const root = `/pkg/${resource.id}/`;
 
@@ -173,7 +176,7 @@ function localDocumentFromPackage(html, entry, resource, assets, texts) {
     const css = path && texts.get(path);
     if (!css) continue;
     const style = doc.createElement("style");
-    style.textContent = rewriteCssUrls(css, path, assets);
+    style.textContent = rewriteCssUrls(css, path, assets, used);
     link.replaceWith(style);
   }
 
@@ -193,7 +196,10 @@ function localDocumentFromPackage(html, entry, resource, assets, texts) {
       if (selector === "link" && /stylesheet/i.test(node.getAttribute("rel") || "")) continue;
       const path = localAssetPath(node.getAttribute(attr), entryDir);
       const asset = path && assets.get(path);
-      if (asset?.dataUrl) node.setAttribute(attr, asset.dataUrl);
+      if (asset?.dataUrl) {
+        node.setAttribute(attr, asset.dataUrl);
+        used.add(path);
+      }
     }
   }
 
@@ -201,9 +207,10 @@ function localDocumentFromPackage(html, entry, resource, assets, texts) {
 
   const shimMap = {};
   for (const [path, asset] of assets) {
-    if (asset.dataUrl && !/^(?:text\/css|text\/html|application\/javascript|text\/javascript)/i.test(asset.type)) {
-      shimMap[path] = asset.dataUrl;
-    }
+    // 只把页面真正引用的二进制，以及可能被脚本 fetch 的文本/JSON 放进 shim。
+    // 大体积的 PDF、DOCX、MP4 和未引用子页面不再塞进 srcdoc，避免播放前长时间白屏。
+    const textLike = /^(?:text\/(?:plain|javascript|css)|application\/(?:json|javascript|xml)|image\/svg\+xml)/i.test(asset.type);
+    if (asset.dataUrl && (used.has(path) || textLike)) shimMap[path] = asset.dataUrl;
   }
   if (Object.keys(shimMap).length) {
     const shim = doc.createElement("script");
