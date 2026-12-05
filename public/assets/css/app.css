@@ -21,7 +21,6 @@
 
   --bg: #f6f8fc;
   --wash: rgba(66, 133, 244, .06);
-  --rail-bg: #eff4fb;
   --surface: #ffffff;
   --surface-2: #f1f4f9;
   --surface-3: #e7ecf5;
@@ -56,7 +55,6 @@
   --brand-tonal-hover: #1b3b70;
   --danger-press: #b32823;
   --wash: rgba(66, 133, 244, .10);
-  --rail-bg: #0f141b;
   --surface: #151a22;
   --surface-2: #1c222c;
   --surface-3: #242c39;
@@ -269,10 +267,6 @@ img { max-width: 100%; display: block; }
   .ae-library { grid-template-columns: repeat(3, 44px); }
 }
 .layout { position: relative; display: flex; align-items: flex-start; min-height: calc(100dvh - var(--top-h)); }
-.layout::before {
-  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--rail-w);
-  background: var(--rail-bg); pointer-events: none;
-}
 
 .rail {
   position: sticky; top: var(--top-h); width: var(--rail-w); flex: none;
