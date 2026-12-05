@@ -11,6 +11,7 @@ import { renderAdmin } from "./views/admin.js";
 import { renderProfile } from "./views/profile.js";
 import { renderSettings } from "./views/settings.js";
 import { GUEST_PAGE_META, renderLeaderboard, renderNotices, renderLoginPrompt } from "./views/guest.js";
+import { ensureServiceWorker, clearResourceCaches } from "./resource-cache.js";
 
 export const DEFAULT_PREFS = {
   theme: "light",
@@ -362,6 +363,7 @@ function bindUserMenu() {
       if (act === "publish") navigate("#/publish");
       if (act === "logout") {
         await auth.logout();
+        await clearResourceCaches().catch(() => {});
         state.user = null;
         location.hash = "";
         await boot();
@@ -712,4 +714,5 @@ window.addEventListener("hashchange", () => {
   if (state.user || state.guestMode) route();
 });
 
+ensureServiceWorker().catch(() => {});
 boot();

@@ -1,4 +1,5 @@
 import { resources } from "../api.js";
+import { prepareResource, resourceEntryUrl, buildLocalDocument, clearResourceCache } from "../resource-cache.js";
 import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS } from "../ui.js";
 
 const FILE_TYPES = {
@@ -44,6 +45,113 @@ function fmtSize(n) {
   return (n / 1048576).toFixed(1) + " MB";
 }
 
+function cacheFallbackText(reason) {
+  if (reason === "unsupported") return "当前浏览器不支持本地缓存，正在在线播放";
+  if (reason === "service-worker") return "本地缓存服务未就绪，正在在线播放";
+  if (reason === "no-entry") return "资源入口缺失，正在在线播放";
+  if (reason === "empty") return "资源没有可缓存的文件，正在在线播放";
+  if (reason === "aborted") return "已跳过缓存，正在在线播放";
+  return "本地空间不足或文件不可用，已改为在线播放";
+}
+
+async function startResourceFrame(frameEl, wrap, resource, { ownerId, canCache, armFallback, pill }) {
+  const label = wrap.querySelector("[data-cache-label]");
+  const track = wrap.querySelector(".cache-track");
+  const bar = wrap.querySelector("[data-cache-bar]");
+  const count = wrap.querySelector("[data-cache-count]");
+  const skip = wrap.querySelector("[data-cache-skip]");
+  const controller = new AbortController();
+  let started = false;
+  let skipped = false;
+
+  const play = (mode, localHtml = "") => {
+    if (started) return;
+    started = true;
+    window.removeEventListener("hashchange", abortOnLeave);
+    if (pill) {
+      pill.hidden = false;
+      pill.textContent = mode === "cache" ? "本地缓存" : "在线播放";
+      pill.classList.toggle("on", mode === "cache");
+    }
+    if (skip) skip.remove();
+    if (bar) bar.style.width = "100%";
+    if (localHtml) {
+      frameEl.removeAttribute("src");
+      frameEl.srcdoc = localHtml;
+    } else {
+      frameEl.removeAttribute("srcdoc");
+      frameEl.src = frameEl.dataset.src;
+    }
+    armFallback?.();
+  };
+
+  const abortOnLeave = () => controller.abort();
+  window.addEventListener("hashchange", abortOnLeave, { once: true });
+
+  if (!canCache) {
+    if (label) label.textContent = `正在加载${KIND_LABELS[resource.kind] || "资源"}…`;
+    if (track) track.hidden = true;
+    if (count) count.hidden = true;
+    if (skip) skip.hidden = true;
+    play("online");
+    return;
+  }
+
+  const onSkip = () => {
+    skipped = true;
+    controller.abort();
+    if (label) label.textContent = "已跳过缓存，正在在线播放";
+    play("online");
+  };
+  skip?.addEventListener("click", onSkip);
+
+  try {
+    const result = await prepareResource(resource, {
+      ownerId,
+      signal: controller.signal,
+      onProgress: ({ doneFiles, totalFiles, doneBytes, totalBytes }) => {
+        if (skipped) return;
+        if (label) label.textContent = `正在缓存 ${doneFiles} / ${totalFiles}`;
+        if (bar) {
+          const pct = totalBytes ? (doneBytes / totalBytes) * 100 : (doneFiles / totalFiles) * 100;
+          bar.style.width = `${Math.max(3, Math.round(pct))}%`;
+        }
+        if (count) {
+          count.textContent = totalBytes
+            ? `${fmtSize(doneBytes)} / ${fmtSize(totalBytes)}`
+            : `${totalFiles} 个文件`;
+        }
+      },
+    });
+    if (result.mode === "cached" || result.mode === "fresh") {
+      if (count) count.textContent = `${result.fileCount || 0} 个文件${result.bytes ? ` · ${fmtSize(result.bytes)}` : ""}`;
+      if (controller.signal.aborted) return;
+      if (label) label.textContent = "正在整理本地课件…";
+      let localHtml = null;
+      try {
+        localHtml = await buildLocalDocument(resource);
+      } catch {
+        localHtml = null;
+      }
+      if (localHtml) {
+        if (label) label.textContent = "已从本地缓存打开";
+        play("cache", localHtml);
+      } else {
+        if (label) label.textContent = "已下载，但这份课件需要在线加载";
+        play("online");
+      }
+    } else {
+      if (!skipped && label) label.textContent = cacheFallbackText(result.reason);
+      play("online");
+    }
+  } catch (err) {
+    if (!skipped && label) {
+      label.textContent = err?.name === "AbortError" ? "已跳过缓存，正在在线播放" : "本地缓存失败，正在在线播放";
+    }
+    play("online");
+  }
+}
+
 export async function renderResource(view, ctx, id) {
   view.innerHTML = `<div class="skeleton" style="height:420px;border-radius:28px"></div>`;
 
@@ -64,15 +172,19 @@ export async function renderResource(view, ctx, id) {
     .list({ category: r.category, size: 4, sort: "popular" })
     .catch(() => ({ items: [] }));
 
-  const frameInner = (src, extra = "") =>
+  const entryUrl = resourceEntryUrl(r);
+  const frameInner = (src, canCache = true) =>
     `<div class="frame-wrap">
-       <div class="frame-skeleton" aria-hidden="true">
+       <div class="frame-skeleton" data-cache-panel>
          <div class="fs-ring"></div>
-         <span>正在加载${KIND_LABELS[r.kind] || "课件"}…</span>
+         <span data-cache-label aria-live="polite">${canCache ? "正在检查本地缓存…" : "正在加载…"}</span>
+         ${canCache ? `<div class="cache-track"><i data-cache-bar></i></div>
+         <span class="cache-count" data-cache-count></span>
+         <button type="button" class="cache-skip" data-cache-skip>直接在线播放</button>` : ""}
        </div>
-       <iframe src="${src}" title="${escapeHtml(r.title)}"
+       <iframe data-src="${escapeHtml(src)}" title="${escapeHtml(r.title)}"
          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
-         loading="lazy" referrerpolicy="no-referrer"${extra}></iframe>
+         loading="lazy" referrerpolicy="no-referrer"></iframe>
      </div>`;
 
   const player =
@@ -83,7 +195,7 @@ export async function renderResource(view, ctx, id) {
            <p style="color:var(--ink-3);font-size:13px;margin:0 0 18px">${escapeHtml(r.linkUrl)}</p>
            <a class="btn" href="${escapeHtml(r.linkUrl)}" target="_blank" rel="noopener">在新窗口打开 ${icon("link", 16)}</a>
          </div>`
-      : frameInner(r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`);
+      : frameInner(entryUrl || (r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`), Boolean(entryUrl));
 
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
@@ -110,9 +222,10 @@ export async function renderResource(view, ctx, id) {
         <div class="player">
           <div class="player-bar">
             <span class="dot-red"></span>
-            <span>${escapeHtml(r.title)}</span>
+            <span class="player-title">${escapeHtml(r.title)}</span>
             <span class="spacer"></span>
-            <span class="pill">${KIND_LABELS[r.kind] || "资源"}</span>
+            <span class="pill kind-pill">${KIND_LABELS[r.kind] || "资源"}</span>
+            ${r.kind !== "link" ? `<span class="pill cache-pill" id="cache-pill" hidden></span>` : ""}
             ${r.kind !== "link" ? `<button class="pill" id="fullscreen" style="border:0;cursor:pointer">全屏</button>` : ""}
           </div>
           ${player}
@@ -231,12 +344,23 @@ export async function renderResource(view, ctx, id) {
     const wrap = frameEl.closest(".frame-wrap");
     let settled = false;
     const reveal = () => {
-      if (settled) return;
+      if (settled || (!frameEl.src && !frameEl.srcdoc) || frameEl.src === "about:blank") return;
       settled = true;
       setTimeout(() => wrap.classList.add("loaded"), 220);
     };
+    const armFallback = () => setTimeout(reveal, 9000); // 从真正开始播放时计时
     frameEl.addEventListener("load", reveal);
-    setTimeout(reveal, 9000); // 兜底：网络慢也要让用户看到内容
+    const entry = frameEl.dataset.src;
+    if (entry) {
+      startResourceFrame(frameEl, wrap, r, {
+        ownerId: ctx.user?.id || "guest",
+        canCache: Boolean(entryUrl),
+        armFallback,
+        pill: view.querySelector("#cache-pill"),
+      });
+    } else {
+      armFallback();
+    }
   }
 
   const fsBtn = view.querySelector("#fullscreen");
@@ -326,6 +450,7 @@ export async function renderResource(view, ctx, id) {
     if (!ok) return;
     try {
       await resources.remove(r.id);
+      await clearResourceCache(r.id).catch(() => {});
       toast("已删除", "success");
       location.hash = "#/library";
     } catch (err) {

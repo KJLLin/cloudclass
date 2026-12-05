@@ -67,6 +67,8 @@
 
 沙箱策略与单文件课件一致：`sandbox allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads`，**不含 `allow-same-origin`**，课件拿不到主站 Cookie 与 localStorage；包内非 HTML 资源带 `Access-Control-Allow-Origin: *`，让沙箱（不透明 origin）里的 ES Module 与 fetch 能正常加载。
 
+播放资源前，前端会先把单文件或包内全部文件写入浏览器 Cache Storage，显示逐文件进度；全部完成后把入口 HTML、CSS、脚本、数据与图片拼成一份本地文档，再交给沙箱 iframe 播放。缓存失败、浏览器不支持或用户点「直接在线播放」时自动回退网络。外链、动态 `import()` 等无法内联的资源仍按原地址加载。
+
 `seed/demo/pkg-solar/` 是一个可直接参考的示例包（太阳系轨道模拟，canvas + JSON 数据 + 变速控制），`npm run build:demo` 会把它一起打进演示数据。
 
 ## 界面预览
