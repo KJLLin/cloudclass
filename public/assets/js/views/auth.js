@@ -39,10 +39,10 @@ export function renderAuth(app, { settings, onLogin, onGuest }) {
         <div class="auth-feats">
           <div class="auth-feat"><span class="ico">${icon("stack", 18)}</span><div>开箱即用的互动课件与游戏化练习</div></div>
           <div class="auth-feat"><span class="ico">${icon("chart", 18)}</span><div>学习时长、积分排行、徽章成就体系</div></div>
-          <div class="auth-feat"><span class="ico">${icon("shield", 18)}</span><div>基于 Cloudflare 边缘网络，全球访问加速</div></div>
+          <div class="auth-feat"><span class="ico">${icon("shield", 18)}</span><div>浏览器直接上课，换台设备也能接着上次</div></div>
         </div>
       </div>
-      <div style="position:relative;font-size:12px;opacity:.75">无需服务器，全年 0 成本运行</div>
+      <div class="auth-foot">无需安装客户端，打开浏览器就能上课</div>
     </div>
 
     <div class="auth-main">

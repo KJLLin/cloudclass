@@ -127,6 +127,7 @@ export async function renderNotices(view, ctx) {
   try {
     const data = ctx.guest ? await guest.announcements(20) : await social.announcements();
     const items = data.items || [];
+    const canPost = !ctx.guest && ctx.user && ctx.user.role !== "student";
     body.innerHTML = `<div class="guest-ann-layout"><div>${
       items.length
         ? `<ul class="guest-ann-page">${items
@@ -143,16 +144,20 @@ export async function renderNotices(view, ctx) {
         : `<div class="guest-empty">${icon("megaphone", 30)}<p>还没有公告。</p></div>`
     }</div>
     <aside class="guest-ann-side">
-      <h2>${ctx.guest ? "公告范围" : "发布公告"}</h2>
+      <h2>${ctx.guest ? "公告范围" : canPost ? "发布公告" : "公告范围"}</h2>
       <p>${
         ctx.guest
           ? "这里只放面向全校的通知。老师给某个班级留的公告，只有该班同学登录后才能看到。"
-          : "任课教师与管理员可以在首页发布全校或班级公告，发布后学生首页会实时看到。"
+          : canPost
+          ? "任课教师与管理员可以在首页发布全校或班级公告，发布后学生首页会实时看到。"
+          : "全校公告和班级公告都会出现在这里。班级公告只对对应班级的同学可见，由任课教师与管理员发布。"
       }</p>
       ${
         ctx.guest
           ? `<button class="btn tonal sm" data-login-cta>登录查看班级公告</button>`
-          : `<a class="btn tonal sm" href="#/">回首页发布</a>`
+          : canPost
+          ? `<a class="btn tonal sm" href="#/">回首页发布</a>`
+          : `<a class="btn outline sm" href="#/library">去资源库</a>`
       }
     </aside></div>`;
     body.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));

@@ -73,6 +73,11 @@ export async function renderHome(view, ctx) {
           [stats.myMinutes, "我的学习分钟"],
         ];
 
+  const recentCards = recent.slice(0, 6);
+  const resourcePane = `<div class="${recentCards.length === 1 ? "resource-spotlight" : "grid wide home-res-grid"}" id="res-pane">${recentCards
+    .map(resourceCard)
+    .join("")}</div>`;
+
   view.innerHTML = `
     <section class="hero masthead">
       <div class="masthead-copy">
@@ -163,7 +168,7 @@ export async function renderHome(view, ctx) {
       </div>
       ${
         recent.length
-          ? `<div class="grid wide home-res-grid${recent.slice(0, 6).length === 1 ? " one" : ""}" id="res-pane">${recent.slice(0, 6).map(resourceCard).join("")}</div>`
+          ? resourcePane
           : staff
           ? `<div class="card start-guide">
                <div class="sg-head">
@@ -236,11 +241,11 @@ export async function renderHome(view, ctx) {
 
   if (featured.length) {
     const panes = {
-      recent: recent.slice(0, 6).map(resourceCard).join(""),
+      recent: recentCards.map(resourceCard).join(""),
       popular: featured.slice(0, 6).map(resourceCard).join(""),
     };
     const paneCounts = {
-      recent: recent.slice(0, 6).length,
+      recent: recentCards.length,
       popular: featured.slice(0, 6).length,
     };
     const pane = view.querySelector("#res-pane");
@@ -252,8 +257,9 @@ export async function renderHome(view, ctx) {
           x.classList.toggle("active", on);
           x.setAttribute("aria-selected", String(on));
         });
-        pane.innerHTML = panes[b.dataset.resView];
-        pane.classList.toggle("one", paneCounts[b.dataset.resView] === 1);
+        const viewKey = b.dataset.resView;
+        pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
+        pane.innerHTML = panes[viewKey];
         bindResourceCards(pane);
         const reduceMotion =
           document.documentElement.dataset.motion === "reduce" ||

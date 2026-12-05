@@ -60,7 +60,7 @@ export async function renderProfile(view, ctx) {
             <span class="tag">${icon("flame", 13)} 连续 ${stats.streak} 天</span>
           </div>
         </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="profile-actions">
           <button class="btn outline" id="edit-profile">${icon("edit", 17)} 编辑资料</button>
           <button class="btn ghost" id="change-pwd">修改密码</button>
           <a class="btn ghost" href="#/settings">${icon("settings", 17)} 设置</a>

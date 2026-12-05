@@ -146,10 +146,6 @@ export async function renderSettings(view, ctx) {
           <input class="range" id="goal-range" type="range" min="0" max="${GOAL_MAX}" step="${GOAL_STEP}"
             value="${prefs.weeklyGoal}" aria-label="每周学习目标（分钟）"
             style="--fill:${(prefs.weeklyGoal / GOAL_MAX) * 100}%" />
-          <div class="goal-bar" aria-hidden="true"><i id="goal-bar-fill" style="width:${goalWidth(
-            prefs.weeklyGoal,
-            week
-          )}%"></i></div>
           <div class="goal-hint" id="goal-hint">${goalHint(prefs.weeklyGoal, week)}</div>
         </div>
         ${switchRow(
@@ -443,11 +439,6 @@ function bindTokenPanel(view, ctx, tokenMax) {
   });
 }
 
-function goalWidth(goal, week) {
-  if (!goal) return 0;
-  return Math.min(100, Math.round((week / goal) * 100));
-}
-
 function goalHint(goal, week) {
   if (!goal) return "不设目标也可以，进度条只在你设了目标后才出现。";
   if (week >= goal) return `本周目标已达成，多学了 ${week - goal} 分钟。`;
@@ -541,14 +532,12 @@ function bindSettings(view, ctx, prefs, week) {
   const slider = view.querySelector("#goal-range");
   const out = view.querySelector("#goal-out");
   const hint = view.querySelector("#goal-hint");
-  const bar = view.querySelector("#goal-bar-fill");
   const weekLabel = view.querySelector("#goal-week");
   let goalTimer = null;
 
   function paintGoal(value) {
     slider.style.setProperty("--fill", `${(value / GOAL_MAX) * 100}%`);
     out.textContent = value ? `${value} 分钟 / 周` : "不设目标";
-    bar.style.width = `${goalWidth(value, week)}%`;
     hint.textContent = goalHint(value, week);
     weekLabel.textContent = `本周已学习 ${week} 分钟`;
   }

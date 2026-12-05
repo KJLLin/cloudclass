@@ -332,8 +332,8 @@ img { max-width: 100%; display: block; }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .btn.block { width: 100%; }
 
-.ripple { position: absolute; border-radius: 50%; transform: scale(.18); animation: ripple .5s var(--ease-out); background: currentColor; opacity: .22; pointer-events: none; }
-@keyframes ripple { to { transform: scale(2.6); opacity: 0; } }
+.ripple { position: absolute; border-radius: 50%; transform: scale(.2); animation: ripple .34s var(--ease-out); background: currentColor; opacity: .18; pointer-events: none; }
+@keyframes ripple { to { transform: scale(1.8); opacity: 0; } }
 
 .chip {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px;
@@ -442,15 +442,15 @@ img { max-width: 100%; display: block; }
 .board-split > section + section { border-left: 1px solid var(--line); }
 
 /* 只有一份资源时，让它成为横向主推，而不是三列网格里的一张孤卡 */
-.home-res-grid.one { display: block; }
-.home-res-grid.one .res-card {
+.resource-spotlight, .home-res-grid.one { display: block; }
+.resource-spotlight .res-card, .home-res-grid.one .res-card {
   display: grid; grid-template-columns: minmax(240px, 37%) minmax(0, 1fr);
   min-height: 190px;
 }
-.home-res-grid.one .res-cover { aspect-ratio: auto; height: 100%; min-height: 190px; }
-.home-res-grid.one .res-body { padding: 26px 28px; justify-content: center; gap: 10px; }
-.home-res-grid.one .res-title { font-size: 20px; line-height: 1.4; -webkit-line-clamp: 3; }
-.home-res-grid.one .res-meta { margin-top: 10px; font-size: 12.5px; }
+.resource-spotlight .res-cover, .home-res-grid.one .res-cover { aspect-ratio: auto; height: 100%; min-height: 190px; }
+.resource-spotlight .res-body, .home-res-grid.one .res-body { padding: 26px 28px; justify-content: center; gap: 10px; }
+.resource-spotlight .res-title, .home-res-grid.one .res-title { font-size: 20px; line-height: 1.4; -webkit-line-clamp: 3; }
+.resource-spotlight .res-meta, .home-res-grid.one .res-meta { margin-top: 10px; font-size: 12.5px; }
 
 /* 公告和榜单都为空：收成一行说明，不再撑出两块空白 */
 .board-quiet {
@@ -798,10 +798,12 @@ img { max-width: 100%; display: block; }
   .home-res-grid .res-title { font-size: 14px; line-height: 1.45; }
 }
 @media (max-width: 560px) {
-  .home-res-grid.one .res-card { display: flex; min-height: 0; }
-  .home-res-grid.one .res-cover { width: 100%; height: auto; min-height: 0; aspect-ratio: 16 / 9; }
-  .home-res-grid.one .res-body { padding: 14px 16px 16px; }
-  .home-res-grid.one .res-title { font-size: 15px; }
+  .toolbar .chips { gap: 6px; }
+  .toolbar .chips .chip { height: 40px; padding: 0 9px; font-size: 12.5px; gap: 4px; }
+  .resource-spotlight .res-card, .home-res-grid.one .res-card { display: flex; min-height: 0; }
+  .resource-spotlight .res-cover, .home-res-grid.one .res-cover { width: 100%; height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+  .resource-spotlight .res-body, .home-res-grid.one .res-body { padding: 14px 16px 16px; }
+  .resource-spotlight .res-title, .home-res-grid.one .res-title { font-size: 15px; }
   .masthead .hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
   .masthead .hero-stat { border-right: 0; margin: 0; padding: 0; }
   .masthead .hero-stat b { font-size: 19px; }
@@ -907,6 +909,7 @@ table.tbl td { padding: 12px 16px; border-top: 1px solid var(--line); }
 /* ---------- 个人中心 ---------- */
 .profile-head { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .profile-head .head-meta { color: var(--ink-3); font-size: 13px; margin-top: 5px; display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.profile-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .meta-sep { display: inline-block; width: 1px; height: 10px; background: var(--line-strong); }
 .sec-count { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 100px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: center; vertical-align: 1px; }
 .badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
@@ -1064,6 +1067,11 @@ table.tbl td { padding: 12px 16px; border-top: 1px solid var(--line); }
 .acct-grid span { display: block; font-size: 11.5px; color: var(--ink-3); }
 .acct-grid b { display: block; margin-top: 3px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 
+@media (max-width: 560px) {
+  .profile-head { gap: 14px; }
+  .profile-actions { width: 100%; flex-wrap: nowrap; gap: 8px; }
+  .profile-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 10px; justify-content: center; }
+}
 @media (max-width: 980px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .settings-side { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; border-radius: 16px; }
@@ -1115,6 +1123,7 @@ table.tbl td { padding: 12px 16px; border-top: 1px solid var(--line); }
   position: relative; overflow: hidden; padding: 56px; color: #fff; display: flex; flex-direction: column; justify-content: center; gap: 30px;
   background: #0c1c31;
 }
+.auth-foot { position: relative; font-size: 12px; color: rgba(255, 255, 255, .62); }
 .auth-side::before {
   content: ""; position: absolute; width: 620px; height: 620px; border-radius: 50%; right: -220px; top: -240px;
   background: radial-gradient(circle at 50% 50%, rgba(26, 115, 232, .34), transparent 66%);
@@ -1269,9 +1278,6 @@ dialog.modal[open]::backdrop { opacity: 1; }
   opacity: 0; animation: skelPulse 1.6s ease-in-out infinite;
 }
 @keyframes skelPulse { 0%, 100% { opacity: .25 } 50% { opacity: .7 } }
-
-.fade-in { animation: fadeIn .26s var(--ease-out); }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .bottom-nav { display: none; }
 
@@ -1618,6 +1624,9 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .stats { grid-template-columns: 1fr; }
   .stat-card { padding: 12px 14px; }
 }
+@media (max-width: 340px) {
+  .toolbar .chips { display: grid; grid-template-columns: repeat(3, max-content); justify-content: start; }
+}
 
 @media (max-width: 430px) {
   /* 极窄卡片：作者独占一行，计数换行右对齐 */
@@ -1626,7 +1635,8 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boot-bar i, .route-bar, .confetti i { animation: none !important; }
+  .boot-bar i, .route-bar, .confetti i, .ripple { animation: none !important; }
+  .ripple { opacity: 0; }
   .recent-row .chev, .recent-row:hover .chev, .recent-row:active .chev { transform: none; }
   .skeleton::after { animation: none !important; opacity: .35; }
   * { transition-duration: 100ms !important; }

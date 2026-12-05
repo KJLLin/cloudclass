@@ -69,7 +69,7 @@ export async function overview(env, user) {
       .bind(classKey, user.id)
       .first(),
     env.DB.prepare(
-      `SELECT r.id, r.title, r.kind, r.category, r.cover, r.views, r.created_at, u.display_name AS author
+      `SELECT r.id, r.title, r.summary, r.kind, r.category, r.cover, r.views, r.created_at, u.display_name AS author
          FROM resources r JOIN users u ON u.id = r.author_id
         WHERE r.status = 'published' AND (r.visibility = 'public' OR r.class_name = ?)
         ORDER BY r.created_at DESC LIMIT 8`
@@ -77,7 +77,7 @@ export async function overview(env, user) {
       .bind(classKey)
       .all(),
     env.DB.prepare(
-      `SELECT r.id, r.title, r.kind, r.category, r.cover, r.views, r.likes, r.created_at, u.display_name AS author
+      `SELECT r.id, r.title, r.summary, r.kind, r.category, r.cover, r.views, r.likes, r.created_at, u.display_name AS author
          FROM resources r JOIN users u ON u.id = r.author_id
         WHERE r.status = 'published' AND (r.visibility = 'public' OR r.class_name = ?)
         ORDER BY r.featured DESC, r.likes DESC, r.views DESC LIMIT 6`
@@ -97,6 +97,7 @@ export async function overview(env, user) {
   const toCard = (r) => ({
     id: r.id,
     title: r.title,
+    summary: r.summary || "",
     kind: r.kind,
     category: r.category,
     cover: r.cover,

@@ -285,7 +285,7 @@ export function activateRipples(root = document) {
       span.style.left = e.clientX - rect.left - d / 2 + "px";
       span.style.top = e.clientY - rect.top - d / 2 + "px";
       el.appendChild(span);
-      setTimeout(() => span.remove(), 600);
+      setTimeout(() => span.remove(), 420);
     });
   });
 }
