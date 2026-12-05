@@ -209,10 +209,13 @@ export default {
       );
     }
 
-    try {
-      await ensureSchema(env);
-    } catch (err) {
-      return withSecurityHeaders(json({ ok: false, error: "数据库未就绪：" + err.message }, 500));
+    const needsDb = url.pathname.startsWith("/api/") || url.pathname.startsWith("/files/") || url.pathname.startsWith("/pkg/");
+    if (needsDb) {
+      try {
+        await ensureSchema(env);
+      } catch (err) {
+        return withSecurityHeaders(json({ ok: false, error: "数据库未就绪：" + err.message }, 500));
+      }
     }
 
     if (url.pathname.startsWith("/api/")) {
