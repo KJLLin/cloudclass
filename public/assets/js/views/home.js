@@ -350,18 +350,23 @@ async function renderPublicHome(view, ctx) {
     ${checkinSlot()}
 
     ${
-      canLibrary
+      canLibrary || picks.length
         ? `<section class="section">
             <div class="section-head">
               <h2 class="section-title">${icon("stack", 19)} ${featured.length ? "老师推荐" : "最近上传"}</h2>
               <span class="spacer"></span>
-              <a class="link-more" href="#/library">全部资源</a>
+              ${
+                canLibrary
+                  ? `<a class="link-more" href="#/library">全部资源</a>`
+                  : `<a class="link-more" href="#/login">登录后查看全部</a>`
+              }
             </div>
             ${
               picks.length
-                ? `<div class="grid wide">${picks.map(resourceCard).join("")}</div>`
+                ? `<div class="${picks.length === 1 ? "resource-spotlight" : "grid wide"}">${picks.map(resourceCard).join("")}</div>`
                 : `<div class="empty"><div class="ico">${icon("folder", 44)}</div><p>还没有公开资源</p></div>`
             }
+            ${!canLibrary && picks.length ? `<p class="picks-note">这些资源对所有人公开。登录后可以打开课件、记录学习进度。</p>` : ""}
           </section>`
         : ""
     }
