@@ -163,7 +163,7 @@ export async function renderHome(view, ctx) {
       </div>
       ${
         recent.length
-          ? `<div class="grid wide home-res-grid" id="res-pane">${recent.slice(0, 6).map(resourceCard).join("")}</div>`
+          ? `<div class="grid wide home-res-grid${recent.slice(0, 6).length === 1 ? " one" : ""}" id="res-pane">${recent.slice(0, 6).map(resourceCard).join("")}</div>`
           : staff
           ? `<div class="card start-guide">
                <div class="sg-head">
@@ -194,28 +194,40 @@ export async function renderHome(view, ctx) {
       }
     </section>
 
-    <div class="board-split card section">
-      <section>
-        <div class="section-head" style="margin-bottom:6px">
-          <h2 class="section-title" style="font-size:15px">${icon("megaphone", 17)} 校园公告</h2>
-          <span class="spacer"></span>
-          ${user.role !== "student" ? `<button class="btn text sm" id="new-ann">发布公告</button>` : ""}
-        </div>
-        <div class="ann-list">
-          ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
-        </div>
-        <div class="ann-foot">${icon("megaphone", 13)} ${user.role === "student" ? "公告由任课教师与管理员发布" : "在右上角发布新公告，学生首页会实时看到"}</div>
-      </section>
+    ${
+      !announcements.length && !board.items.length
+        ? `<div class="board-quiet section">
+            ${icon("inbox", 18)}
+            <p>公告和学习榜会在第一条内容发布后出现。</p>
+            ${
+              user.role !== "student"
+                ? `<button class="btn text sm" id="new-ann">发布公告</button>`
+                : `<a class="link-more" href="#/library">去资源库</a>`
+            }
+          </div>`
+        : `<div class="board-split card section">
+            <section>
+              <div class="section-head" style="margin-bottom:6px">
+                <h2 class="section-title" style="font-size:15px">${icon("megaphone", 17)} 校园公告</h2>
+                <span class="spacer"></span>
+                ${user.role !== "student" ? `<button class="btn text sm" id="new-ann">发布公告</button>` : ""}
+              </div>
+              <div class="ann-list">
+                ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
+              </div>
+              <div class="ann-foot">${icon("megaphone", 13)} ${user.role === "student" ? "公告由任课教师与管理员发布" : "在右上角发布新公告，学生首页会实时看到"}</div>
+            </section>
 
-      <section>
-        <div class="section-head" style="margin-bottom:6px">
-          <h2 class="section-title" style="font-size:15px">${icon("trophy", 17)} 本周学习榜</h2>
-          <span class="spacer"></span>
-          <a class="link-more" href="#/me">我的数据</a>
-        </div>
-        ${board.items.length ? board.items.slice(0, 6).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
-      </section>
-    </div>
+            <section>
+              <div class="section-head" style="margin-bottom:6px">
+                <h2 class="section-title" style="font-size:15px">${icon("trophy", 17)} 本周学习榜</h2>
+                <span class="spacer"></span>
+                <a class="link-more" href="#/me">我的数据</a>
+              </div>
+              ${board.items.length ? board.items.slice(0, 6).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
+            </section>
+          </div>`
+    }
   `;
 
   bindResourceCards(view);
@@ -227,6 +239,10 @@ export async function renderHome(view, ctx) {
       recent: recent.slice(0, 6).map(resourceCard).join(""),
       popular: featured.slice(0, 6).map(resourceCard).join(""),
     };
+    const paneCounts = {
+      recent: recent.slice(0, 6).length,
+      popular: featured.slice(0, 6).length,
+    };
     const pane = view.querySelector("#res-pane");
     view.querySelectorAll("[data-res-view]").forEach((b) =>
       b.addEventListener("click", () => {
@@ -237,7 +253,17 @@ export async function renderHome(view, ctx) {
           x.setAttribute("aria-selected", String(on));
         });
         pane.innerHTML = panes[b.dataset.resView];
+        pane.classList.toggle("one", paneCounts[b.dataset.resView] === 1);
         bindResourceCards(pane);
+        const reduceMotion =
+          document.documentElement.dataset.motion === "reduce" ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!reduceMotion && pane.animate) {
+          pane.animate([{ opacity: .55 }, { opacity: 1 }], {
+            duration: 180,
+            easing: "cubic-bezier(.2, 0, 0, 1)",
+          });
+        }
       })
     );
   }
@@ -336,7 +362,13 @@ async function renderPublicHome(view, ctx) {
 
     ${
       canAnn || canBoard
-        ? `<div class="board-split card section">${canAnn ? annCard : ""}${canBoard ? boardCard : ""}</div>`
+        ? !announcements.length && !board.items.length
+          ? `<div class="board-quiet section">
+              ${icon("inbox", 18)}
+              <p>公告和学习榜会在第一条内容发布后出现。</p>
+              ${canLibrary ? `<a class="link-more" href="#/library">去资源库</a>` : ""}
+            </div>`
+          : `<div class="board-split card section">${canAnn ? annCard : ""}${canBoard ? boardCard : ""}</div>`
         : ""
     }`;
 

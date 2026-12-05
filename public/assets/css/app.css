@@ -413,7 +413,7 @@ img { max-width: 100%; display: block; }
 .masthead .hero-stat span { font-size: 11.5px; margin-top: 1px; }
 
 /* 接着上次：一张卡片里的阅读清单，而不是一排小卡 */
-.resume-card { padding: 8px 16px; }
+.resume-card { padding: 8px 16px; background: var(--surface-2); border: 0; box-shadow: none; }
 .resume-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 26px; }
 .resume-row {
   display: flex; align-items: center; gap: 12px; padding: 11px 10px; margin: 0 -10px;
@@ -440,6 +440,26 @@ img { max-width: 100%; display: block; }
 .board-split { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); padding: 0; }
 .board-split > section { padding: 20px; min-width: 0; display: flex; flex-direction: column; }
 .board-split > section + section { border-left: 1px solid var(--line); }
+
+/* 只有一份资源时，让它成为横向主推，而不是三列网格里的一张孤卡 */
+.home-res-grid.one { display: block; }
+.home-res-grid.one .res-card {
+  display: grid; grid-template-columns: minmax(240px, 37%) minmax(0, 1fr);
+  min-height: 190px;
+}
+.home-res-grid.one .res-cover { aspect-ratio: auto; height: 100%; min-height: 190px; }
+.home-res-grid.one .res-body { padding: 26px 28px; justify-content: center; gap: 10px; }
+.home-res-grid.one .res-title { font-size: 20px; line-height: 1.4; -webkit-line-clamp: 3; }
+.home-res-grid.one .res-meta { margin-top: 10px; font-size: 12.5px; }
+
+/* 公告和榜单都为空：收成一行说明，不再撑出两块空白 */
+.board-quiet {
+  display: flex; align-items: center; gap: 10px;
+  padding: 2px 2px 0; color: var(--ink-3); font-size: 12.5px;
+}
+.board-quiet > .icon { flex: none; opacity: .75; }
+.board-quiet p { margin: 0; flex: 1; min-width: 0; }
+.board-quiet .btn.text.sm { flex: none; }
 
 /* 资源排序切换：小一号，不抢标题 */
 .segmented.sm { padding: 3px; }
@@ -778,6 +798,10 @@ img { max-width: 100%; display: block; }
   .home-res-grid .res-title { font-size: 14px; line-height: 1.45; }
 }
 @media (max-width: 560px) {
+  .home-res-grid.one .res-card { display: flex; min-height: 0; }
+  .home-res-grid.one .res-cover { width: 100%; height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+  .home-res-grid.one .res-body { padding: 14px 16px 16px; }
+  .home-res-grid.one .res-title { font-size: 15px; }
   .masthead .hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
   .masthead .hero-stat { border-right: 0; margin: 0; padding: 0; }
   .masthead .hero-stat b { font-size: 19px; }
