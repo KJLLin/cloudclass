@@ -276,6 +276,7 @@ DELETE /api/v1/resources/:id      删除资源
 
 - 密码使用 **PBKDF2-SHA256 / 10 万次迭代 + 随机盐**，数据库里看不到明文
 - 会话 Cookie 为 `HttpOnly` + `SameSite=Lax`，HTTPS 下自动加 `Secure`；服务端只保存哈希，可随时批量失效
+- 全站强制 HTTPS：非本地 HTTP 请求返回 308 跳转到 HTTPS，并在所有响应上发送 `Strict-Transport-Security`（一年，含子域）
 - 上传的 HTML 通过 **CSP `sandbox`** 与独立 iframe 双重隔离：拿不到站点 Cookie、调不到同源接口
 - 登录失败 8 次锁定 10 分钟；所有写接口都做角色校验与资源归属校验
 - 因为沙箱隔离，课件里**无法使用 `localStorage`**（这是有意的取舍），需要保存进度请引导学生用账号体系

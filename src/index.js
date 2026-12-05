@@ -134,7 +134,33 @@ const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "x-frame-options": "SAMEORIGIN",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
 };
+
+function withSecurityHeaders(response, { frame = true } = {}) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!frame && key === "x-frame-options") continue;
+    headers.set(key, value);
+  }
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function isLocalHost(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0";
+}
+
+function isLocalRequest(request, url) {
+  const hostHeader = (request.headers.get("host") || "").split(":")[0];
+  const connectingIp = request.headers.get("cf-connecting-ip") || "";
+  return (
+    isLocalHost(hostHeader) ||
+    isLocalHost(url.hostname) ||
+    !request.headers.get("cf-ray") ||
+    connectingIp === "127.0.0.1" ||
+    connectingIp === "::1"
+  );
+}
 
 async function handleApi(req, env) {
   const url = new URL(req.url);
@@ -172,10 +198,21 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
+    // 生产环境只走 HTTPS；本地 HTTP 保留，便于 wrangler dev 与 smoke 测试。
+    // wrangler dev 会把 127.0.0.1 的内部 URL 映射成自定义域名，且没有 CF-Ray。
+    if (!isLocalRequest(request, url) && url.protocol === "http:") {
+      const host = request.headers.get("host") || url.host;
+      const location = `https://${host}${url.pathname}${url.search}`;
+      return withSecurityHeaders(
+        new Response(null, { status: 308, headers: { location } }),
+        { frame: false }
+      );
+    }
+
     try {
       await ensureSchema(env);
     } catch (err) {
-      return json({ ok: false, error: "数据库未就绪：" + err.message }, 500);
+      return withSecurityHeaders(json({ ok: false, error: "数据库未就绪：" + err.message }, 500));
     }
 
     if (url.pathname.startsWith("/api/")) {
@@ -183,15 +220,12 @@ export default {
         const settings = await getSettings(env);
         const isSetupPath = url.pathname.startsWith("/api/setup") || url.pathname === "/api/health";
         if (!isInstalled(settings) && !isSetupPath) {
-          return json({ ok: false, error: "系统尚未初始化", code: "not_installed" }, 503);
+          return withSecurityHeaders(json({ ok: false, error: "系统尚未初始化", code: "not_installed" }, 503));
         }
-        const response = await handleApi(request, env);
-        const headers = new Headers(response.headers);
-        for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
-        return new Response(response.body, { status: response.status, headers });
+        return withSecurityHeaders(await handleApi(request, env));
       } catch (err) {
         console.error("API error", err);
-        return json({ ok: false, error: "服务器开小差了：" + (err && err.message ? err.message : "未知错误") }, 500);
+        return withSecurityHeaders(json({ ok: false, error: "服务器开小差了：" + (err && err.message ? err.message : "未知错误") }, 500));
       }
     }
 
@@ -204,7 +238,7 @@ export default {
       } catch {
         user = null;
       }
-      return res.serveFile(env, user, fileMatch[1]);
+      return withSecurityHeaders(await res.serveFile(env, user, fileMatch[1]), { frame: false });
     }
 
     // 课件包：/pkg/:id/相对路径
@@ -212,7 +246,10 @@ export default {
     if (pkgMatch) {
       const rest = pkgMatch[2];
       if (rest === undefined) {
-        return Response.redirect(url.origin + url.pathname + "/" + url.search, 301);
+        return withSecurityHeaders(
+          new Response(null, { status: 301, headers: { location: url.origin + url.pathname + "/" + url.search } }),
+          { frame: false }
+        );
       }
       let user = null;
       try {
@@ -221,11 +258,7 @@ export default {
         user = null;
       }
       const resp = await res.servePackage(env, user, pkgMatch[1], rest.replace(/^\//, ""));
-      const headers = new Headers(resp.headers);
-      for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
-        if (k !== "x-frame-options") headers.set(k, v);
-      }
-      return new Response(resp.body, { status: resp.status, headers });
+      return withSecurityHeaders(resp, { frame: false });
     }
 
     const asset = await env.ASSETS.fetch(request);
@@ -235,6 +268,6 @@ export default {
       headers.set("cache-control", "no-cache");
       return new Response(asset.body, { status: asset.status, headers });
     }
-    return asset;
+    return withSecurityHeaders(asset);
   },
 };
