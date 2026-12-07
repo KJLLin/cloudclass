@@ -89,9 +89,7 @@ function compactHtml(status) {
   // 宽屏时这条卡片很宽，中部要有一句有分量的话，不能只是两端对齐后的空白
   const streakLine =
     status.streak > 0
-      ? `已经在云课堂连续打卡 ${status.streak} 天${
-          status.total > status.streak ? `，累计 ${status.total} 天` : ""
-        }`
+      ? `已经在云课堂连续打卡 ${status.streak} 天`
       : status.total > 0
         ? `已经在云课堂打卡 ${status.total} 天，今天打卡就接上`
         : "今天第一次打卡，开启你在云课堂的第 1 天";
