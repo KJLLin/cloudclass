@@ -108,9 +108,7 @@ button, [role="button"], .chip, .segmented button, .auth-tabs button, .bottom-na
 
 body {
   margin: 0;
-  background:
-    radial-gradient(1100px 620px at 12% -10%, var(--wash), transparent 62%),
-    var(--bg);
+  background: var(--bg);
   color: var(--ink);
   font-family: "Google Sans Text", "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -118,6 +116,16 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* 顶部淡蓝晕染钉在视口上：不随页面滚动重复平铺，长页面滚到底也不会出现背景接缝。 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(1100px 620px at 12% -10%, var(--wash), transparent 62%);
 }
 
 a { color: inherit; text-decoration: none; }
