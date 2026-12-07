@@ -96,10 +96,9 @@ function compactHtml(status) {
   return `<div class="checkin-card">
     <div class="ci-date"><b>${dayNumber(status.day)}</b><span>${monthLabel(status.day)}</span></div>
     <div class="ci-copy">
-      <h2>今天还没打卡</h2>
+      <h2>今天还没打卡<span class="ci-mid">${streakLine}</span></h2>
       <p>${subtitle}</p>
     </div>
-    <p class="ci-mid">${streakLine}</p>
     <button class="btn" data-do-checkin>${icon("check", 17)} 打卡 +2</button>
   </div>`;
 }
