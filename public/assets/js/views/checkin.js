@@ -86,12 +86,22 @@ function compactHtml(status) {
       : status.total > 0
         ? `共打卡 ${status.total} 天 · 今天继续`
         : "每天打卡 +2 积分，坚持会留下记录";
+  // 宽屏时这条卡片很宽，中部要有一句有分量的话，不能只是两端对齐后的空白
+  const streakLine =
+    status.streak > 0
+      ? `已经在云课堂连续打卡 ${status.streak} 天${
+          status.total > status.streak ? `，累计 ${status.total} 天` : ""
+        }`
+      : status.total > 0
+        ? `已经在云课堂打卡 ${status.total} 天，今天打卡就接上`
+        : "今天第一次打卡，开启你在云课堂的第 1 天";
   return `<div class="checkin-card">
     <div class="ci-date"><b>${dayNumber(status.day)}</b><span>${monthLabel(status.day)}</span></div>
     <div class="ci-copy">
       <h2>今天还没打卡</h2>
       <p>${subtitle}</p>
     </div>
+    <p class="ci-mid">${streakLine}</p>
     <button class="btn" data-do-checkin>${icon("check", 17)} 打卡 +2</button>
   </div>`;
 }

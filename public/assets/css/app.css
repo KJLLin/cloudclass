@@ -2242,6 +2242,17 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 .ci-copy h2 { margin: 0; font-size: 15px; font-weight: 620; letter-spacing: -.01em; }
 .ci-copy p { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-3); }
 .checkin-card .btn { flex: none; }
+/* 宽屏：日期 ｜ 状态 ｜ 一句真实的打卡陈述（居中占掉中部空白）｜ 按钮 */
+.ci-mid { display: none; }
+@media (min-width: 1280px) {
+  .checkin-card { position: relative; }
+  .ci-copy p { display: none; }
+  .ci-mid {
+    display: block; position: absolute; left: 0; right: 0; margin: 0;
+    text-align: center; pointer-events: none;
+    font-size: 13.5px; color: var(--ink-2); letter-spacing: .01em;
+  }
+}
 .ci-quote, .checkin-art, .cg-body h2 { font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, Georgia, serif; }
 
 .checkin-art {
