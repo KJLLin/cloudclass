@@ -46,7 +46,7 @@ export async function renderHome(view, ctx) {
 
   const { stats, recent, featured, announcements } = overview;
   const user = ctx.user;
-  const continueList = (profile.history || []).slice(0, 4);
+  const continueList = (profile.history || []).slice(0, 3);
   const isEmpty = stats.resources === 0;
   const staff = user.role !== "student";
   const intro = isEmpty
@@ -78,7 +78,37 @@ export async function renderHome(view, ctx) {
     .map(resourceCard)
     .join("")}</div>`;
 
+  const resumePane = continueList.length
+    ? `<aside class="home-top-side">
+        <div class="section-head">
+          <h2 class="section-title">${icon("clock", 18)} 接着上次</h2>
+          <span class="spacer"></span>
+          <a class="link-more" href="#/me">学习档案</a>
+        </div>
+        <div class="card resume-card">
+          <div class="resume-grid">
+            ${continueList
+              .map(
+                (h) => `<a class="resume-row" href="#/r/${h.id}">
+                  <div class="mini-cover ${coverClass(h.cover)}">${icon(
+                  CATEGORY_ICONS[h.category] || "stack",
+                  21
+                )}</div>
+                  <div class="resume-copy">
+                    <b>${escapeHtml(h.title)}</b>
+                    <span>${timeAgo(h.at)}学习过</span>
+                  </div>
+                  ${icon("chevron", 16)}
+                </a>`
+              )
+              .join("")}
+          </div>
+        </div>
+      </aside>`
+    : "";
+
   view.innerHTML = `
+    <div class="home-top${continueList.length ? " has-side" : ""}">
     <section class="hero masthead">
       <div class="masthead-copy">
         <h1>${greeting()}，${escapeHtml(user.displayName)}</h1>
@@ -102,6 +132,8 @@ export async function renderHome(view, ctx) {
           .join("")}
       </div>
     </section>
+    ${resumePane}
+    </div>
 
     ${checkinSlot()}
 
@@ -118,37 +150,6 @@ export async function renderHome(view, ctx) {
             <span class="due-time">最近 ${formatDue(soon[0].dueAt)}</span>
             ${icon("chevron", 16)}
           </a>`
-        : ""
-    }
-
-    ${
-      continueList.length
-        ? `<section class="section">
-            <div class="section-head">
-              <h2 class="section-title">${icon("clock", 18)} 接着上次</h2>
-              <span class="spacer"></span>
-              <a class="link-more" href="#/me">学习档案</a>
-            </div>
-            <div class="card resume-card">
-              <div class="resume-grid">
-                ${continueList
-                  .map(
-                    (h) => `<a class="resume-row" href="#/r/${h.id}">
-                      <div class="mini-cover ${coverClass(h.cover)}">${icon(
-                        CATEGORY_ICONS[h.category] || "stack",
-                        21
-                      )}</div>
-                      <div class="resume-copy">
-                        <b>${escapeHtml(h.title)}</b>
-                        <span>${timeAgo(h.at)}学习过</span>
-                      </div>
-                      ${icon("chevron", 16)}
-                    </a>`
-                  )
-                  .join("")}
-              </div>
-            </div>
-          </section>`
         : ""
     }
 

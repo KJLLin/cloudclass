@@ -300,6 +300,9 @@ img { max-width: 100%; display: block; }
 
 .main { position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; padding: 26px 32px 80px; }
 .container { max-width: 1220px; margin: 0 auto; }
+/* 普通横屏电脑：1920 宽屏别把内容锁在 1220 里，两侧空太多 */
+@media (min-width: 1500px) { .container { max-width: 1320px; } }
+@media (min-width: 1780px) { .container { max-width: 1420px; } }
 .page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-title { font-size: 26px; font-weight: 600; letter-spacing: -.4px; margin: 0; line-height: 1.3; text-wrap: balance; }
 .page-sub { color: var(--ink-2); font-size: 13.5px; margin: 4px 0 0; text-wrap: pretty; }
@@ -424,6 +427,20 @@ img { max-width: 100%; display: block; }
 .masthead .hero-stat:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
 .masthead .hero-stat b { font-size: 20px; letter-spacing: -.3px; }
 .masthead .hero-stat span { font-size: 11.5px; margin-top: 1px; }
+
+/* 首页刊头两栏：横屏电脑上把「接着上次」放到刊头右侧，别再往下堆一条通栏空条 */
+.home-top { display: grid; gap: 22px; align-items: start; }
+.home-top-side { min-width: 0; padding-top: 3px; }
+.home-top-side > .section-head { margin-bottom: 12px; }
+.home-top-side .resume-grid { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
+.home-top-side .resume-card { margin-top: 0; }
+@media (min-width: 1280px) {
+  .home-top.has-side { grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); gap: 48px; }
+  .section { margin-top: 40px; }
+}
+@media (min-width: 1440px) {
+  .masthead h1 { font-size: 30px; }
+}
 
 /* 接着上次：一张卡片里的阅读清单，而不是一排小卡 */
 .resume-card { padding: 8px 16px; background: var(--surface-2); border: 0; box-shadow: none; }
@@ -1641,6 +1658,9 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .bottom-nav .item.active { color: var(--brand-ink); }
   .bottom-nav .item.active .ico-wrap { background: var(--brand-soft); }
   .ico-wrap { padding: 3px 18px; border-radius: 99px; display: grid; place-items: center; transition: background .2s; }
+}
+@media (max-width: 1279px) {
+  .home-top-side .resume-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 26px; }
 }
 @media (max-width: 860px) {
   .auth-wrap { grid-template-columns: 1fr; }
