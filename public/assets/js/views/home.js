@@ -1,4 +1,4 @@
-import { social, tasks, guest } from "../api.js";
+import { social, tasks, guest, cards } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin } from "./checkin.js";
@@ -27,14 +27,16 @@ export async function renderHome(view, ctx) {
     <div class="hero skeleton" style="height:212px;border:0"></div>
     <div class="section">${skeletonGrid(4)}</div>`;
 
-  const [overview, board, profile, myTasks] = await Promise.all([
+  const [overview, board, profile, myTasks, cardSummary] = await Promise.all([
     social.overview(),
     social.leaderboard({ range: "week" }).catch(() => ({ items: [] })),
     social.profile().catch(() => ({ history: [] })),
     ctx.prefs.dueReminder && ctx.user.role === "student"
       ? tasks.list().catch(() => ({ items: [] }))
       : Promise.resolve({ items: [] }),
+    cards.summary().catch(() => null),
   ]);
+  const assetsOwned = cardSummary?.summary?.owned ?? null;
 
   const soon = (myTasks.items || [])
     .filter((t) => {
@@ -65,12 +67,14 @@ export async function renderHome(view, ctx) {
           [user.points, "我的积分"],
           [stats.myMinutes, "学习分钟"],
           [stats.pendingTasks, "待完成任务", stats.pendingTasks > 0],
+          ...(assetsOwned !== null ? [[assetsOwned, "我的资产"]] : []),
         ]
       : [
           [stats.resources, "教学资源"],
           [stats.students, "在校学生"],
           [stats.teachers, "授课教师"],
           [stats.myMinutes, "我的学习分钟"],
+          ...(assetsOwned !== null ? [[assetsOwned, "我的资产"]] : []),
         ];
 
   const recentCards = recent.slice(0, 6);

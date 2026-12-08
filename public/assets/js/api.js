@@ -87,6 +87,11 @@ export const checkin = {
   checkIn: () => api("/checkin", { method: "POST" }),
 };
 
+export const cards = {
+  summary: () => api("/cards/summary"),
+  mine: () => api("/cards/mine"),
+};
+
 export const guest = {
   session: () => api("/guest/session"),
   overview: () => api("/guest/overview"),

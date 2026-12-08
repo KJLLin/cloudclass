@@ -12,6 +12,7 @@ import * as apiTokens from "./routes/api_tokens.js";
 import * as prefs from "./routes/prefs.js";
 import * as guest from "./routes/guest.js";
 import * as checkin from "./routes/checkin.js";
+import * as cards from "./routes/cards.js";
 import * as oauth from "./routes/oauth.js";
 import { getUserPrefs } from "./lib/prefs.js";
 
@@ -55,6 +56,11 @@ add("GET", "/api/guest/leaderboard", (ctx) => guest.leaderboard(ctx.env, ctx.url
 // ---------- 每日签到 ----------
 add("GET", "/api/checkin", (ctx) => checkin.status(ctx.env, ctx.user), { auth: true });
 add("POST", "/api/checkin", (ctx) => checkin.checkIn(ctx.env, ctx.user), { auth: true });
+
+// ---------- 美食卡（服务器抽卡，积分结算） ----------
+add("GET", "/api/cards/summary", (ctx) => cards.summary(ctx.env, ctx.user), { auth: true });
+add("GET", "/api/cards/mine", (ctx) => cards.mine(ctx.env, ctx.user), { auth: true });
+add("POST", "/api/cards/draw", (ctx) => cards.draw(ctx.env, ctx.user), { auth: true });
 
 // ---------- 个人设置 / 数据 ----------
 add("GET", "/api/me/preferences", (ctx) => prefs.getPrefs(ctx.env, ctx.user), { auth: true });

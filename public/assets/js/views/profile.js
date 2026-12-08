@@ -1,4 +1,4 @@
-import { social, auth } from "../api.js";
+import { social, auth, cards } from "../api.js";
 import {
   escapeHtml,
   icon,
@@ -31,8 +31,12 @@ function goalStrip(goal, weekMinutes) {
 export async function renderProfile(view, ctx) {
   view.innerHTML = `<div class="skeleton" style="height:220px;border-radius:24px"></div>`;
 
-  const { stats, badges, history, heat } = await social.profile();
+  const [{ stats, badges, history, heat }, cardSummary] = await Promise.all([
+    social.profile(),
+    cards.summary().catch(() => null),
+  ]);
   const user = ctx.user;
+  const assets = cardSummary?.summary || null;
 
   const heatMap = new Map(heat.map((h) => [h.day, h.seconds]));
   const days = [];
@@ -76,6 +80,22 @@ export async function renderProfile(view, ctx) {
       </div>
       ${goalStrip(ctx.prefs.weeklyGoal, Math.round(days.slice(-7).reduce((s, d) => s + d.seconds, 0) / 60))}
     </div>
+
+    ${
+      assets
+        ? `<a class="card asset-entry" href="#/assets">
+            <div class="ae-mark">${icon("stack", 20)}</div>
+            <div class="ae-copy">
+              <b>我的资产</b>
+              <span>已收集 ${assets.owned} / ${assets.total} 张美食卡，共 ${assets.copies} 张</span>
+            </div>
+            <div class="ae-side">
+              <span>${assets.points} 积分</span>
+              ${icon("chevron", 16)}
+            </div>
+          </a>`
+        : ""
+    }
 
     <div class="profile-split">
       <div class="card">

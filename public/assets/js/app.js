@@ -9,6 +9,7 @@ import { renderTasks } from "./views/tasks.js";
 import { renderPublish } from "./views/publish.js";
 import { renderAdmin } from "./views/admin.js";
 import { renderProfile } from "./views/profile.js";
+import { renderAssets } from "./views/assets.js";
 import { renderSettings } from "./views/settings.js";
 import { GUEST_PAGE_META, renderLeaderboard, renderNotices, renderLoginPrompt } from "./views/guest.js";
 import { ensureServiceWorker, clearResourceCaches } from "./resource-cache.js";
@@ -191,6 +192,11 @@ function renderShell() {
       }
       <div class="top-actions">
         ${
+          canSearch
+            ? `<button class="icon-btn search-toggle" id="search-toggle" aria-label="搜索" aria-expanded="false" aria-controls="global-search">${icon("search", 20)}</button>`
+            : ""
+        }
+        ${
           !guest && user.role !== "student"
             ? `<button class="btn tonal desktop-only" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button>`
             : ""
@@ -221,6 +227,7 @@ function renderShell() {
                 )
                 .join("")}
               <div class="rail-label">学习工具</div>
+              <button class="rail-item" data-goto="#/pack">${icon("game", 21)}<span>美食卡牌</span></button>
               <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
               <button class="rail-item" data-goto="#/leaderboard">${icon("trophy", 21)}<span>学习排行榜</span></button>`
         }
@@ -253,6 +260,31 @@ function renderShell() {
 
   const searchInput = document.getElementById("global-search");
   const searchClear = document.getElementById("search-clear");
+  const searchToggle = document.getElementById("search-toggle");
+  const topbar = document.getElementById("topbar");
+  if (searchToggle && topbar) {
+    const setOpen = (open) => {
+      topbar.classList.toggle("search-open", open);
+      searchToggle.setAttribute("aria-expanded", String(open));
+      if (open) setTimeout(() => searchInput?.focus(), 60);
+    };
+    searchToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const opening = !topbar.classList.contains("search-open");
+      setOpen(opening);
+      if (!opening) searchInput?.blur();
+    });
+    searchInput?.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (!searchInput.value.trim() && document.activeElement !== searchInput) setOpen(false);
+      }, 120);
+    });
+    document.addEventListener("click", (e) => {
+      if (!topbar.classList.contains("search-open")) return;
+      if (e.target.closest(".search") || e.target.closest("#search-toggle")) return;
+      if (!searchInput?.value.trim()) setOpen(false);
+    });
+  }
   if (searchInput) {
     const syncClear = () => {
       if (searchClear) searchClear.hidden = !searchInput.value;
@@ -321,6 +353,9 @@ function bindNav() {
     el.dataset.bound = "1";
     el.addEventListener("click", (e) => {
       e.preventDefault();
+      // 手机上搜索框展开时，点任何导航都先收起来
+      document.getElementById("topbar")?.classList.remove("search-open");
+      document.getElementById("search-toggle")?.setAttribute("aria-expanded", "false");
       navigate(el.dataset.goto);
     });
   });
@@ -468,6 +503,12 @@ async function route() {
   if (guest && !state.guestMode) return;
   let { path, params } = currentRoute();
 
+  // 历史遗留：部分入口曾拼出 #/home，统一归到首页
+  if (path === "/home") {
+    history.replaceState(null, "", "#/");
+    path = "/";
+  }
+
   if (path === "/login" || path === "/auth") {
     if (guest) return leaveGuest();
     history.replaceState(null, "", "#/");
@@ -481,6 +522,12 @@ async function route() {
       history.replaceState(null, "", "#/" + first);
       path = "/" + first;
     }
+  }
+
+  // 卡牌游戏是独立页面，直接换页
+  if (path === "/pack") {
+    location.assign("/pack/");
+    return;
   }
 
   const view = document.getElementById("view");
@@ -558,6 +605,7 @@ async function route() {
     else if (path === "/publish") await renderPublish(stage, ctx, params.get("id"));
     else if (path === "/admin") await renderAdmin(stage, ctx);
     else if (path === "/me") await renderProfile(stage, ctx);
+    else if (path === "/assets") await renderAssets(stage, ctx);
     else if (path === "/settings") await renderSettings(stage, ctx);
     else if (path === "/leaderboard") await renderLeaderboard(stage, ctx);
     else if (path === "/announcements") await renderNotices(stage, ctx);

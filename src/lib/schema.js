@@ -154,6 +154,27 @@ CREATE TABLE IF NOT EXISTS activities (
 CREATE INDEX IF NOT EXISTS idx_activities_user ON activities(user_id, day);
 CREATE INDEX IF NOT EXISTS idx_activities_day ON activities(day);
 
+CREATE TABLE IF NOT EXISTS card_assets (
+  user_id  TEXT NOT NULL,
+  card_id  TEXT NOT NULL,
+  count    INTEGER NOT NULL DEFAULT 1,
+  first_at TEXT NOT NULL,
+  last_at  TEXT NOT NULL,
+  PRIMARY KEY (user_id, card_id)
+);
+CREATE INDEX IF NOT EXISTS idx_card_assets_user ON card_assets(user_id);
+
+CREATE TABLE IF NOT EXISTS card_draws (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  card_id    TEXT NOT NULL,
+  cost       INTEGER NOT NULL DEFAULT 5,
+  day        TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_card_draws_user ON card_draws(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_card_draws_day ON card_draws(user_id, day);
+
 CREATE TABLE IF NOT EXISTS checkins (
   user_id    TEXT NOT NULL,
   day        TEXT NOT NULL,
