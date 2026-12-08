@@ -108,6 +108,7 @@ export async function renderHome(view, ctx) {
     : "";
 
   view.innerHTML = `
+    <div class="home-intro">
     <div class="home-top${continueList.length ? " has-side" : ""}">
     <section class="hero masthead">
       <div class="masthead-copy">
@@ -136,6 +137,7 @@ export async function renderHome(view, ctx) {
     </div>
 
     ${checkinSlot()}
+    </div>
 
     ${
       soon.length

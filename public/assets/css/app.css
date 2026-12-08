@@ -2389,3 +2389,17 @@ a.pkg-row:focus-visible::after { opacity: 1; }
     font-size: 13.5px; font-weight: 400; color: var(--ink-2); letter-spacing: .01em;
   }
 }
+
+/* 打卡后：打卡图 + 刊头正好占满首屏一屏，资源等内容往下滚，不做半截裁切 */
+@media (min-width: 1100px) {
+  .home-intro:has(.checkin-art) {
+    min-height: calc(100dvh - var(--top-h) - 44px);
+    display: flex; flex-direction: column;
+  }
+  .home-intro:has(.checkin-art) > .home-top { flex: none; }
+  .home-intro:has(.checkin-art) > .checkin-slot { flex: 1 1 auto; display: flex; min-height: 200px; }
+  .home-intro:has(.checkin-art) .checkin-art { height: auto; flex: 1 1 auto; align-self: stretch; max-height: 640px; }
+  .home-intro:has(.checkin-art) .ci-quote { font-size: clamp(24px, 3.4vh, 34px); }
+  .home-intro:has(.checkin-art) .ci-art-body { bottom: clamp(46px, 9vh, 70px); }
+  .home-intro:has(.checkin-art) .ci-art-foot { bottom: 14px; }
+}
