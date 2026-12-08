@@ -26,6 +26,8 @@ export async function renderAssets(view, ctx) {
   const summary = summaryRes?.summary || null;
 
   const owned = new Map((mine.items || []).map((it) => [it.cardId, it]));
+  // 已收集的卡排在前面，打开就能看到自己的收藏
+  const slots = [...pool].sort((a, b) => (owned.has(b.id) ? 1 : 0) - (owned.has(a.id) ? 1 : 0));
   const ownedCount = summary ? summary.owned : owned.size;
   const copies = summary ? summary.copies : (mine.items || []).reduce((s, it) => s + (it.count || 1), 0);
   const draws = summary ? summary.draws : 0;
@@ -71,7 +73,7 @@ export async function renderAssets(view, ctx) {
     }
 
     <div class="asset-grid-wrap">
-      ${pool
+      ${slots
         .map((def) => {
           const rec = owned.get(def.id);
           const got = Boolean(rec);

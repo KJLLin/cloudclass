@@ -227,7 +227,7 @@ function renderShell() {
                 )
                 .join("")}
               <div class="rail-label">学习工具</div>
-              <button class="rail-item" data-goto="#/pack">${icon("game", 21)}<span>美食卡牌</span></button>
+              <button class="rail-item" data-goto="#/pack">${icon("stack", 21)}<span>美食卡牌</span></button>
               <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
               <button class="rail-item" data-goto="#/leaderboard">${icon("trophy", 21)}<span>学习排行榜</span></button>`
         }
