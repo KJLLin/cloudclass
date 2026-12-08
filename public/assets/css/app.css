@@ -2398,7 +2398,7 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   }
   .home-intro:has(.checkin-art) > .home-top { flex: none; }
   .home-intro:has(.checkin-art) > .checkin-slot { flex: 1 1 auto; display: flex; min-height: 200px; }
-  .home-intro:has(.checkin-art) .checkin-art { height: auto; flex: 1 1 auto; align-self: stretch; max-height: 640px; }
+  .home-intro:has(.checkin-art) .checkin-art { height: auto; flex: 1 1 auto; align-self: stretch; max-height: 76vh; }
   .home-intro:has(.checkin-art) .ci-quote { font-size: clamp(24px, 3.4vh, 34px); }
   .home-intro:has(.checkin-art) .ci-art-body { bottom: clamp(46px, 9vh, 70px); }
   .home-intro:has(.checkin-art) .ci-art-foot { bottom: 14px; }
