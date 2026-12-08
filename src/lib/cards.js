@@ -1,4 +1,4 @@
-import POOL from "../data/card_pool.js";
+import POOL from "../data/cards_full.js";
 
 /** 卡池：100 道菜地位平等，服务器等概率抽取。 */
 export const CARD_POOL = POOL;
@@ -11,4 +11,11 @@ export const DRAW_DAILY_LIMIT = 20; // 每天最多抽 20 次（100 积分）
 
 export function cardById(id) {
   return CARD_INDEX.get(String(id || "")) || null;
+}
+
+/** 对外只下发"这张卡长什么样"，不带任何池可由客户端枚举的入口。 */
+export function publicCard(card) {
+  if (!card) return null;
+  const { id, name, tag, trait, culture, geo, place, serial, rarity, rarityMark, rarityLabel, frameBg, plaqueBg, edgeColor, textColor, windowBg, image } = card;
+  return { id, name, tag, trait, culture, geo, place, serial, rarity, rarityMark, rarityLabel, frameBg, plaqueBg, edgeColor, textColor, windowBg, image };
 }

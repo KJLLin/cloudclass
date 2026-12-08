@@ -1,6 +1,6 @@
 import { ok, fail, nowIso, today } from "../lib/http.js";
 import { uid } from "../lib/crypto.js";
-import { CARD_IDS, CARD_POOL, DRAW_COST, DRAW_COOLDOWN_MS, DRAW_DAILY_LIMIT } from "../lib/cards.js";
+import { CARD_IDS, CARD_POOL, DRAW_COST, DRAW_COOLDOWN_MS, DRAW_DAILY_LIMIT, cardById, publicCard } from "../lib/cards.js";
 
 /** 纯服务端随机：客户端只能拿结果，不能自己 roll。 */
 function randomCardId() {
@@ -46,12 +46,19 @@ export async function mine(env, user) {
     .all();
   return ok({
     summary: await loadSummary(env, user),
-    items: (rows.results || []).map((r) => ({
-      cardId: r.card_id,
-      count: Number(r.count) || 1,
-      firstAt: r.first_at,
-      lastAt: r.last_at,
-    })),
+    items: (rows.results || [])
+      .map((r) => {
+        const card = cardById(r.card_id);
+        if (!card) return null;
+        return {
+          cardId: r.card_id,
+          count: Number(r.count) || 1,
+          firstAt: r.first_at,
+          lastAt: r.last_at,
+          card: publicCard(card),
+        };
+      })
+      .filter(Boolean),
   });
 }
 
@@ -119,6 +126,7 @@ export async function draw(env, user) {
     cost: DRAW_COST,
     duplicate: Number(existing?.count) > 1,
     copies: Number(existing?.count) || 1,
+    card: publicCard(cardById(cardId)),
     summary: await loadSummary(env, user),
   });
 }
