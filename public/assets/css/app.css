@@ -2245,7 +2245,7 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 
 .checkin-art {
   position: relative; overflow: hidden; border-radius: 20px;
-  height: clamp(232px, 26vw, 330px); background: #10151d;
+  height: clamp(200px, min(26vw, 40vh), 330px); background: #10151d;
   box-shadow: var(--shadow-1);
 }
 .checkin-art img {
@@ -2341,7 +2341,7 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 
 /* 宽扁屏（1920×1080 的笔记本/一体机，浏览器 + 任务栏只剩 ~850px 高）：
    优先把资源顶进首屏，压缩刊头与各段间距，不改结构 */
-@media (min-width: 1280px) and (max-height: 900px) {
+@media (min-width: 1100px) and (max-height: 900px) {
   .main { padding-top: 18px; }
   .masthead h1 { font-size: 27px; margin-bottom: 8px; }
   .masthead p { margin-bottom: 16px; }
@@ -2352,6 +2352,8 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .section { margin-top: 30px; }
   .home-top { gap: 18px; }
   .home-top.has-side { gap: 40px; }
+  .checkin-art { height: 280px; }
+  .checkin-art .ci-quote { font-size: 28px; }
 }
 
 /* 首页两栏改按「可用内容宽度」判断（容器查询）。
@@ -2360,6 +2362,10 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 
 /* 更矮的视口（1080 屏开 150% 缩放，浏览器里只剩 ~610px）：再压一档，让资源卡浮出首屏 */
 @media (min-width: 1100px) and (max-height: 700px) {
+  .checkin-art { height: 200px; }
+  .checkin-art .ci-quote { font-size: 24px; line-height: 1.5; }
+  .checkin-art .ci-art-body { bottom: 34px; }
+  .checkin-art .ci-art-foot { bottom: 10px; }
   .main { padding-top: 14px; }
   .masthead h1 { font-size: 24px; margin-bottom: 6px; }
   .masthead p { margin-bottom: 12px; font-size: 13px; }
