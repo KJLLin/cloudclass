@@ -97,33 +97,97 @@ export async function renderAssets(view, ctx) {
     if (!btn) return;
     const item = items.find((it) => it.card.id === btn.dataset.open);
     if (!item) return;
-    openPreview(item.card, item.count || 1);
+    openCardDetail(item);
   });
 }
 
-function openPreview(card, count) {
+function fmtDay(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+}
+
+function splitTrait(trait) {
+  return String(trait || "")
+    .split("｜")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const sp = part.indexOf(" ");
+      return sp > 0 && sp < 6 ? { label: part.slice(0, sp), value: part.slice(sp + 1) } : { label: "", value: part };
+    });
+}
+
+function openCardDetail(item) {
+  const card = item.card;
+  const count = item.count || 1;
+  const facts = splitTrait(card.trait);
   const layer = document.createElement("div");
-  layer.className = "asset-preview";
+  layer.className = "card-detail";
   layer.innerHTML = `
-    <div class="asset-preview-panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(card.name)}">
-      <img src="${card.image}" alt="${escapeHtml(card.name)}" />
-      <div class="asset-preview-bar">
-        <div>
-          <b>${escapeHtml(card.name)}</b>
-          <span>NO. ${card.serial} · 共 ${count} 张</span>
+    <div class="cd-panel" role="dialog" aria-modal="true" aria-labelledby="cdTitle">
+      <i class="cd-frame" style="background:${card.frameBg}"></i>
+      <button type="button" class="cd-close" data-close aria-label="关闭详情">${icon("close", 18)}</button>
+      <div class="cd-art">
+        <img src="${card.image}" alt="${escapeHtml(card.name)}" />
+      </div>
+      <div class="cd-info">
+        <div class="cd-kicker">
+          <i class="cd-dept" style="background:${card.frameBg}"></i>
+          <span>${escapeHtml(card.rarityLabel || card.tag || "")}</span>
+          <i class="cd-sep"></i>
+          <span>${escapeHtml(card.place || "")}</span>
         </div>
-        <button type="button" class="btn ghost" data-close>关闭</button>
+        <h2 class="cd-title" id="cdTitle">${escapeHtml(card.name)}</h2>
+        <div class="cd-serial">NO. ${escapeHtml(card.serial)}</div>
+        ${
+          facts.length
+            ? `<dl class="cd-facts">${facts
+                .map(
+                  (f) => `<div><dt>${escapeHtml(f.label)}</dt><dd>${escapeHtml(f.value)}</dd></div>`
+                )
+                .join("")}</dl>`
+            : ""
+        }
+        ${
+          card.geo && !facts.some((f) => f.value.includes(card.geo))
+            ? `<p class="cd-geo">农业区：${escapeHtml(card.geo)}</p>`
+            : ""
+        }
+        ${card.culture ? `<p class="cd-story">${escapeHtml(card.culture)}</p>` : ""}
+        <div class="cd-stats">
+          <div><b>${count}</b><span>持有张数</span></div>
+          <div><b>${fmtDay(item.firstAt)}</b><span>首次收录</span></div>
+          <div><b>${fmtDay(item.lastAt)}</b><span>最近收录</span></div>
+        </div>
+        <div class="cd-actions">
+          <a class="btn" href="#/pack">再拆一包</a>
+          <button type="button" class="btn ghost" data-close>关闭</button>
+        </div>
       </div>
     </div>`;
   document.body.append(layer);
-  const close = () => layer.remove();
+  const prevOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+  const closeBtn = layer.querySelector(".cd-close");
+  closeBtn?.focus?.({ preventScroll: true });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.body.style.overflow = prevOverflow;
+    document.removeEventListener("keydown", onKey);
+    layer.remove();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKey);
   layer.addEventListener("click", (e) => {
     if (e.target === layer || e.target.closest("[data-close]")) close();
   });
-  document.addEventListener("keydown", function esc(e) {
-    if (e.key === "Escape") {
-      close();
-      document.removeEventListener("keydown", esc);
-    }
-  });
 }
+
