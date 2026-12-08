@@ -434,10 +434,7 @@ img { max-width: 100%; display: block; }
 .home-top-side > .section-head { margin-bottom: 12px; }
 .home-top-side .resume-grid { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
 .home-top-side .resume-card { margin-top: 0; }
-@media (min-width: 1280px) {
-  .home-top.has-side { grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); gap: 48px; }
-  .section { margin-top: 40px; }
-}
+
 @media (min-width: 1440px) {
   .masthead h1 { font-size: 30px; }
 }
@@ -2242,15 +2239,8 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 .ci-copy h2 { margin: 0; font-size: 15px; font-weight: 620; letter-spacing: -.01em; }
 .ci-copy p { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-3); }
 .checkin-card .btn { flex: none; }
-/* 宽屏：在「今天还没打卡」这句话后面接一句真实的打卡陈述 */
+/* 宽屏：在「今天还没打卡」这句话后面接一句真实的打卡陈述（显示条件见文件末尾的容器查询） */
 .ci-mid { display: none; }
-@media (min-width: 1280px) {
-  .ci-copy p { display: none; }
-  .ci-mid {
-    display: inline-block; margin-left: 12px; white-space: nowrap;
-    font-size: 13.5px; font-weight: 400; color: var(--ink-2); letter-spacing: .01em;
-  }
-}
 .ci-quote, .checkin-art, .cg-body h2 { font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, Georgia, serif; }
 
 .checkin-art {
@@ -2362,4 +2352,34 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .section { margin-top: 30px; }
   .home-top { gap: 18px; }
   .home-top.has-side { gap: 40px; }
+}
+
+/* 首页两栏改按「可用内容宽度」判断（容器查询）。
+   只认视口宽的话，缩放 125%/150% 或滚动条占 15px 都会让 1280 这个断点误判成单列。 */
+.main { container-type: inline-size; container-name: page; }
+
+/* 更矮的视口（1080 屏开 150% 缩放，浏览器里只剩 ~610px）：再压一档，让资源卡浮出首屏 */
+@media (min-width: 1100px) and (max-height: 700px) {
+  .main { padding-top: 14px; }
+  .masthead h1 { font-size: 24px; margin-bottom: 6px; }
+  .masthead p { margin-bottom: 12px; font-size: 13px; }
+  .masthead .hero-stats { margin-top: 14px; padding-top: 10px; }
+  .masthead .hero-stat { padding-right: 22px; margin-right: 22px; }
+  .masthead .hero-stat b { font-size: 17px; }
+  .checkin-slot { margin-top: 12px; }
+  .checkin-card { padding: 9px 14px 9px 10px; }
+  .ci-date b { font-size: 19px; }
+  .section { margin-top: 24px; }
+  .home-top { gap: 16px; }
+}
+
+@container page (min-width: 920px) {
+  .home-top.has-side { grid-template-columns: minmax(0, 1fr) clamp(320px, 31%, 420px); gap: 44px; }
+  .home-top-side .resume-grid { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
+  .section { margin-top: 40px; }
+  .ci-copy p { display: none; }
+  .ci-mid {
+    display: inline-block; margin-left: 12px; white-space: nowrap;
+    font-size: 13.5px; font-weight: 400; color: var(--ink-2); letter-spacing: .01em;
+  }
 }
