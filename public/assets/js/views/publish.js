@@ -104,6 +104,14 @@ export async function renderPublish(view, ctx, editId) {
           </div>
         </div>
 
+        <div class="field">
+          <label>下载权限</label>
+          <label class="check-line">
+            <input type="checkbox" name="allowDownload" value="1" ${editing?.allowDownload ? "checked" : ""} />
+            <span>允许其他同学下载原文件<em>关闭时只能在站内浏览，原文件不对他人开放</em></span>
+          </label>
+        </div>
+
         <div class="field" id="content-field">
           <label>资源内容 *</label>
 
@@ -469,6 +477,7 @@ export async function renderPublish(view, ctx, editId) {
       cover: state.cover,
       visibility: data.get("visibility"),
       className: data.get("className"),
+      allowDownload: data.get("allowDownload") === "1" ? "1" : "0",
       kind: state.kind,
       linkUrl: data.get("linkUrl") || "",
     };

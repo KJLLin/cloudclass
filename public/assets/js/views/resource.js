@@ -2,6 +2,10 @@ import { resources } from "../api.js";
 import { prepareResource, resourceEntryUrl, buildLocalDocument, clearResourceCache, localMediaAssets } from "../resource-cache.js";
 import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS } from "../ui.js";
 
+const MEDIA_EXT = new Set(["mp4", "webm", "ogv", "ogg", "mp3", "m4a", "wav", "aac", "flac"]);
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
+const DOC_EXT = new Set(["pdf"]);
+
 const FILE_TYPES = {
   html: ["HTML", "t-html"],
   css: ["CSS", "t-css"],
@@ -168,6 +172,7 @@ export async function renderResource(view, ctx, id) {
   const r = data.resource;
   if (ctx.guest) return renderGuestResource(view, ctx, r);
   const canEdit = ctx.user.role === "admin" || r.authorId === ctx.user.id;
+  const canDownload = Boolean(r.canDownload);
   const commentsData = await resources.comments(id).catch(() => ({ items: [] }));
   const related = await resources
     .list({ category: r.category, size: 4, sort: "popular" })
@@ -230,6 +235,7 @@ export async function renderResource(view, ctx, id) {
             ${r.kind !== "link" ? `<button class="pill" id="fullscreen" style="border:0;cursor:pointer">全屏</button>` : ""}
           </div>
           ${player}
+          ${r.kind !== "link" ? `<div class="file-view" id="file-view" hidden></div>` : ""}
         </div>
 
         <div class="card" style="margin-top:16px;padding:14px 18px">
@@ -241,6 +247,7 @@ export async function renderResource(view, ctx, id) {
             ${canEdit ? `<button class="btn ghost" id="edit-btn">${icon("edit", 17)} 编辑</button>
             <button class="btn ghost" id="del-btn" style="color:var(--danger-ink)">${icon("trash", 17)} 删除</button>` : ""}
             <div class="act-group">
+              ${canDownload && r.kind !== "link" ? `<button class="btn ghost" id="download-btn">${icon("download", 17)} 下载</button>` : ""}
               <button class="btn ghost" id="copy-link">${icon("link", 17)} 复制链接</button>
               <a class="btn ghost" href="${r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`}" target="_blank" rel="noopener">${icon("play", 17)} 新窗口</a>
             </div>
@@ -291,12 +298,13 @@ export async function renderResource(view, ctx, id) {
                     .sort((a, b) => (b.path === r.entry) - (a.path === r.entry))
                     .slice(0, 40)
                     .map(
-                      (f) => `<a class="pkg-row ${f.path === r.entry ? "entry" : ""}" href="/pkg/${r.id}/${encodePath(f.path)}" target="_blank" rel="noopener" title="新窗口打开 ${escapeHtml(f.path)}">
+                      (f) => `<button type="button" class="pkg-row ${f.path === r.entry ? "entry" : ""}" data-open="${escapeHtml(f.path)}" title="在预览区打开 ${escapeHtml(f.path)}">
                         <span class="ftype ${fileTypeClass(f.path)}">${fileTypeLabel(f.path)}</span>
                         <span class="pn">${escapeHtml(f.path)}</span>
                         ${f.path === r.entry ? '<span class="tag brand" style="height:18px">入口</span>' : ""}
                         <span class="sz">${fmtSize(f.size)}</span>
-                      </a>`
+                        ${canDownload ? `<span class="dl-ico" data-dl="${escapeHtml(f.path)}" title="下载这个文件">${icon("download", 13)}</span>` : ""}
+                      </button>`
                     )
                     .join("")}
                   ${r.files.length > 40 ? `<div class="pkg-row"><span class="pn" style="color:var(--ink-3)">还有 ${r.files.length - 40} 个文件…</span></div>` : ""}
@@ -482,6 +490,182 @@ export async function renderResource(view, ctx, id) {
     }
   }
 
+  /* ---------- 右侧文件列表：就地打开，优先本地缓存 ---------- */
+  const fileView = view.querySelector("#file-view");
+  const frameWrap = view.querySelector(".frame-wrap");
+  const objectUrls = [];
+  let viewingFile = false;
+
+  const revokeObjects = () => {
+    while (objectUrls.length) {
+      try {
+        URL.revokeObjectURL(objectUrls.pop());
+      } catch {}
+    }
+  };
+
+  const closeFileView = () => {
+    if (!fileView) return;
+    fileView.hidden = true;
+    fileView.replaceChildren();
+    revokeObjects();
+    if (frameWrap) frameWrap.style.removeProperty("display");
+  };
+
+  const setPill = (label, on) => {
+    const pill = view.querySelector("#cache-pill");
+    if (!pill) return;
+    pill.hidden = false;
+    pill.textContent = label;
+    pill.classList.toggle("on", Boolean(on));
+  };
+
+  const cachedBlobUrl = async (path) => {
+    if (typeof caches === "undefined") return "";
+    try {
+      const cache = await caches.open(`cc-res-v1-${r.id}`);
+      const hit = await cache.match(`/pkg/${r.id}/${encodePath(path)}`, { ignoreSearch: true });
+      if (!hit) return "";
+      const url = URL.createObjectURL(await hit.blob());
+      objectUrls.push(url);
+      return url;
+    } catch {
+      return "";
+    }
+  };
+
+  const fileChip = (path) => `<span class="fv-name">${escapeHtml(path)}</span>`;
+
+  const showFileView = (inner) => {
+    viewingFile = true;
+    if (frameWrap) frameWrap.style.display = "none";
+    fileView.hidden = false;
+    fileView.innerHTML = inner;
+  };
+
+  // 回到入口页：重新用缓存重建一份主文档，避免停在刚看过的子页面
+  const restoreLesson = async () => {
+    if (!frameEl || !entryUrl) return;
+    closeFileView();
+    const html = await buildLocalDocument(r).catch(() => null);
+    if (html) {
+      localHtml = html;
+      frameEl.removeAttribute("src");
+      frameEl.srcdoc = html;
+      setPill("本地缓存", true);
+      warmMedia();
+    } else {
+      frameEl.removeAttribute("srcdoc");
+      frameEl.src = entryUrl;
+      setPill("在线播放", false);
+    }
+  };
+
+  const downloadUrl = (path) =>
+    `/api/resources/${encodeURIComponent(r.id)}/download${
+      path ? `?path=${encodeURIComponent(path)}` : r.kind === "pkg" ? "?all=1" : ""
+    }`;
+
+  const triggerDownload = (path) => {
+    if (!canDownload) {
+      toast("上传者没有开放这份资源的下载", "error");
+      return;
+    }
+    location.href = downloadUrl(path || "");
+  };
+
+  const openPackageFile = async (path) => {
+    if (!frameEl || !path) return;
+    const ext = extOf(path);
+    const online = `/pkg/${r.id}/${encodePath(path)}`;
+    const focusPlayer = () => {
+      setTimeout(() => view.querySelector(".player")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+    };
+
+    // 课件页面 / 子页面：直接用缓存里的文件重建本地文档，和主预览同一套路
+    if (ext === "html" || ext === "htm") {
+      closeFileView();
+      const html = await buildLocalDocument(r, path).catch(() => null);
+      frameEl.removeAttribute("src");
+      if (html) {
+        localHtml = html;
+        frameEl.srcdoc = html;
+        setPill("本地缓存", true);
+        warmMedia();
+      } else {
+        frameEl.removeAttribute("srcdoc");
+        frameEl.src = online;
+        setPill("在线播放", false);
+      }
+      frameWrap?.classList.add("loaded");
+      focusPlayer();
+      return;
+    }
+
+    // 视频 / 音频：缓存里有就直接播本地 blob，没有就播在线文件
+    if (MEDIA_EXT.has(ext)) {
+      const local = await cachedBlobUrl(path);
+      const src = local || online;
+      const isVideo = ext !== "mp3" && ext !== "wav" && ext !== "m4a" && ext !== "aac" && ext !== "flac" && ext !== "ogg" && ext !== "ogv";
+      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+        <div class="fv-media">${
+          isVideo
+            ? `<video controls autoplay playsinline src="${src}"></video>`
+            : `<audio controls autoplay src="${src}"></audio>`
+        }</div>`);
+      setPill(local ? "本地缓存" : "在线播放", Boolean(local));
+      focusPlayer();
+      return;
+    }
+
+    if (IMAGE_EXT.has(ext)) {
+      const local = await cachedBlobUrl(path);
+      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+        <div class="fv-media"><img alt="${escapeHtml(path)}" src="${local || online}" /></div>`);
+      focusPlayer();
+      return;
+    }
+
+    if (DOC_EXT.has(ext)) {
+      const local = await cachedBlobUrl(path);
+      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+        <iframe class="fv-doc" title="${escapeHtml(path)}" src="${local || online}"></iframe>`);
+      focusPlayer();
+      return;
+    }
+
+    // 其余类型（docx / xlsx / zip 等）浏览器没法就地预览，只能下载
+    showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge">需要下载</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+      <div class="fv-note">
+        <p>${canDownload ? "这类文件不能在网页里预览，可以下载后用本地软件打开。" : "这类文件不能在网页里预览，上传者也没有开放下载。"}</p>
+        ${canDownload ? `<button type="button" class="btn" data-fv-dl="${escapeHtml(path)}">${icon("download", 16)} 下载这个文件</button>` : ""}
+      </div>`);
+    focusPlayer();
+  };
+
+  view.querySelectorAll("[data-open]").forEach((row) => {
+    row.addEventListener("click", (e) => {
+      if (e.target.closest("[data-dl]")) return;
+      openPackageFile(row.dataset.open);
+    });
+  });
+  view.querySelectorAll("[data-dl]").forEach((chip) => {
+    chip.addEventListener("click", (e) => {
+      e.stopPropagation();
+      triggerDownload(chip.dataset.dl);
+    });
+  });
+  fileView?.addEventListener("click", (e) => {
+    const back = e.target.closest("[data-fv-back]");
+    if (back) {
+      restoreLesson();
+      return;
+    }
+    const dl = e.target.closest("[data-fv-dl]");
+    if (dl) triggerDownload(dl.dataset.fvDl);
+  });
+  window.addEventListener("hashchange", revokeObjects, { once: true });
+
   const fsBtn = view.querySelector("#fullscreen");
   if (fsBtn) {
     fsBtn.addEventListener("click", () => {
@@ -495,6 +679,8 @@ export async function renderResource(view, ctx, id) {
       overlay?.requestFullscreen?.().catch(() => {});
     });
   }
+
+  view.querySelector("#download-btn")?.addEventListener("click", () => triggerDownload(""));
 
   view.querySelector("#copy-link")?.addEventListener("click", async () => {
     try {

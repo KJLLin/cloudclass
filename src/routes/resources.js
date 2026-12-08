@@ -1,5 +1,6 @@
 import { gzipBuffer, gunzipBuffer, uid } from "../lib/crypto.js";
 import { unzip, pickEntry, normalizePath } from "../lib/zip.js";
+import { buildZipStore } from "../lib/zipstore.js";
 import { ok, fail, parseBody, str, num, clamp, nowIso, today } from "../lib/http.js";
 import { isTeacher, isAdmin } from "../lib/session.js";
 
@@ -20,6 +21,26 @@ const MAX_PKG_FILE = 4 * 1024 * 1024; // 单文件解压后
 
 const SANDBOX_CSP =
   "sandbox allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads";
+
+function truthyFlag(value) {
+  if (value === true) return true;
+  const text = String(value ?? "").trim().toLowerCase();
+  return text === "1" || text === "true" || text === "on" || text === "yes";
+}
+
+function downloadName(title, fallback) {
+  const base = String(title || "resource")
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .slice(0, 60)
+    .trim() || "resource";
+  return fallback ? `${base}-${fallback}` : base;
+}
+
+function attachment(text) {
+  const ascii = String(text).replace(/[^\x20-\x7e]+/g, "_").replace(/["\\]/g, "_");
+  const encoded = encodeURIComponent(text);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
 
 function canSee(user, row) {
   if (row.visibility === "public") return true;
@@ -78,7 +99,7 @@ export async function listResources(env, user, url) {
 
   const sql = `
     SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
-           r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status,
+           r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status, r.allow_download,
            (r.content IS NOT NULL) AS has_file, r.link_url,
            (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) AS file_count,
            u.display_name AS author, u.avatar AS author_avatar,
@@ -118,6 +139,7 @@ function mapResource(row) {
     visibility: row.visibility,
     className: row.class_name,
     status: row.status,
+    allowDownload: row.allow_download === 1,
     hasFile: Boolean(row.has_file) || (row.file_count || 0) > 0,
     fileCount: row.file_count || 0,
     linkUrl: row.link_url || "",
@@ -158,7 +180,9 @@ export async function getResource(env, user, id) {
     files = (fr.results || []).map((f) => ({ path: f.path, type: f.content_type, size: f.size }));
     entry = pickEntry(files);
   }
-  const mapped = { ...mapResource(row), liked, size: row.size, files, entry };
+  // 上传者/管理员自己始终能拿到原文件；普通用户要看资源是否开放下载
+  const canDownload = row.allow_download === 1 || Boolean(user && (isAdmin(user) || row.author_id === user.id));
+  const mapped = { ...mapResource(row), liked, size: row.size, files, entry, canDownload };
   if (row.kind === "pkg") {
     mapped.fileCount = files.length;
     mapped.hasFile = files.length > 0;
@@ -202,6 +226,7 @@ export async function createResource(env, user, req) {
   const visibility = str(fields.visibility, 10) === "class" ? "class" : "public";
   const className = visibility === "class" ? str(fields.className, 30) : "";
   const linkUrl = str(fields.linkUrl, 500);
+  const allowDownload = truthyFlag(fields.allowDownload) ? 1 : 0;
 
   let content = null;
   let size = 0;
@@ -253,13 +278,13 @@ export async function createResource(env, user, req) {
   const ts = nowIso();
   await env.DB.prepare(
     `INSERT INTO resources (id, title, summary, kind, category, tags, cover, content, link_url, size,
-      author_id, visibility, class_name, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)`
+      author_id, visibility, class_name, status, allow_download, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?)`
   )
     .bind(
       id, title, summary, kind, category, tags, cover,
       content, linkUrl || null, size,
-      user.id, visibility, className, ts, ts
+      user.id, visibility, className, allowDownload, ts, ts
     )
     .run();
 
@@ -299,12 +324,14 @@ export async function updateResource(env, user, id, req) {
   const category = CATEGORIES.includes(str(body.category, 20)) ? str(body.category, 20) : row.category;
   const visibility = body.visibility === "class" ? "class" : body.visibility === "public" ? "public" : row.visibility;
   const className = visibility === "class" ? str(body.className, 30) : "";
+  const allowDownload =
+    body.allowDownload === undefined ? row.allow_download === 1 : truthyFlag(body.allowDownload);
 
   await env.DB.prepare(
     `UPDATE resources SET title = ?, summary = ?, tags = ?, cover = ?, category = ?,
-       visibility = ?, class_name = ?, updated_at = ? WHERE id = ?`
+       visibility = ?, class_name = ?, allow_download = ?, updated_at = ? WHERE id = ?`
   )
-    .bind(title, summary, tags, cover, category, visibility, className, nowIso(), id)
+    .bind(title, summary, tags, cover, category, visibility, className, allowDownload ? 1 : 0, nowIso(), id)
     .run();
   return ok();
 }
@@ -503,6 +530,89 @@ export async function servePackage(env, user, id, relPath) {
   if (type.includes("text/html")) headers["content-security-policy"] = SANDBOX_CSP;
   if (type.includes("svg")) headers["content-security-policy"] = "sandbox";
   return new Response(bytes, { headers });
+}
+
+/** 下载原文件：受「允许下载」控制，上传者与管理员自己不受限 */
+export async function downloadResource(env, user, id, url) {
+  if (!user) return fail("请先登录", 401);
+  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
+  if (!row) return fail("资源不存在或已下架", 404);
+  if (!canSee(user, row)) return fail("该资源仅对指定班级开放", 403);
+  if (row.kind === "link") return fail("这是一条外链资源，请直接打开链接", 400);
+
+  const allowed = row.allow_download === 1 || isAdmin(user) || row.author_id === user.id;
+  if (!allowed) return fail("上传者没有开放这份资源的下载", 403);
+
+  const wantPath = str(url.searchParams.get("path"), 400);
+  const wantAll = url.searchParams.get("all") === "1" || (!wantPath && row.kind === "pkg");
+
+  if (row.kind === "pkg" && !wantAll) {
+    const clean = normalizePath(
+      String(wantPath || "")
+        .split("/")
+        .map((seg) => {
+          try {
+            return decodeURIComponent(seg);
+          } catch {
+            return seg;
+          }
+        })
+        .join("/")
+    );
+    if (!clean) return fail("文件路径不合法", 400);
+    const f = await env.DB.prepare(
+      "SELECT path, content_type, data FROM resource_files WHERE resource_id = ? AND path = ?"
+    )
+      .bind(id, clean)
+      .first();
+    if (!f) return fail("这个文件不在资源里", 404);
+    const raw = f.data instanceof ArrayBuffer ? new Uint8Array(f.data) : f.data;
+    const bytes = await gunzipBuffer(new Uint8Array(raw));
+    const name = downloadName(row.title, clean.split("/").pop() || "file");
+    return new Response(bytes, {
+      headers: {
+        "content-type": f.content_type || "application/octet-stream",
+        "content-disposition": attachment(name),
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+
+  if (row.kind === "pkg") {
+    const rows = await env.DB.prepare(
+      "SELECT path, data FROM resource_files WHERE resource_id = ? ORDER BY path"
+    )
+      .bind(id)
+      .all();
+    const list = [];
+    for (const f of rows.results || []) {
+      const raw = f.data instanceof ArrayBuffer ? new Uint8Array(f.data) : f.data;
+      list.push({ path: f.path, bytes: new Uint8Array(await gunzipBuffer(new Uint8Array(raw))) });
+    }
+    if (!list.length) return fail("课件包里没有文件", 404);
+    const zip = buildZipStore(list);
+    return new Response(zip, {
+      headers: {
+        "content-type": "application/zip",
+        "content-disposition": attachment(downloadName(row.title) + ".zip"),
+        "cache-control": "no-store",
+        "content-length": String(zip.byteLength),
+      },
+    });
+  }
+
+  if (!row.content) return fail("这份资源没有可下载的文件", 404);
+  const raw = row.content instanceof ArrayBuffer ? new Uint8Array(row.content) : row.content;
+  const bytes = await gunzipBuffer(new Uint8Array(raw));
+  return new Response(bytes, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "content-disposition": attachment(downloadName(row.title) + ".html"),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
 
 export function resourceStats(rows) {

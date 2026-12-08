@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS resources (
   visibility  TEXT NOT NULL DEFAULT 'public',
   class_name  TEXT NOT NULL DEFAULT '',
   status      TEXT NOT NULL DEFAULT 'published',
+  allow_download INTEGER NOT NULL DEFAULT 0,
   views       INTEGER NOT NULL DEFAULT 0,
   likes       INTEGER NOT NULL DEFAULT 0,
   featured    INTEGER NOT NULL DEFAULT 0,

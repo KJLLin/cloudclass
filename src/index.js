@@ -72,6 +72,7 @@ add("POST", "/api/resources/:id/like", (ctx) => res.toggleLike(ctx.env, ctx.user
 add("GET", "/api/resources/:id/comments", (ctx) => res.listComments(ctx.env, ctx.params.id));
 add("POST", "/api/resources/:id/comments", (ctx) => res.addComment(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
 add("POST", "/api/resources/:id/progress", (ctx) => res.reportProgress(ctx.env, ctx.user, ctx.params.id, ctx.req), { auth: true });
+add("GET", "/api/resources/:id/download", (ctx) => res.downloadResource(ctx.env, ctx.user, ctx.params.id, ctx.url), { auth: true });
 add("DELETE", "/api/comments/:id", (ctx) => res.deleteComment(ctx.env, ctx.user, ctx.params.id), { auth: true });
 
 // ---------- 任务 ----------

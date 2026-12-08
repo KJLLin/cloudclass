@@ -2,13 +2,24 @@ import { SCHEMA_EXEC_SQL } from "./schema.js";
 
 let schemaReady = null;
 
+/** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已有表加字段，这里按需 ALTER。 */
+async function migrate(env) {
+  const info = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='resources'").first();
+  const sql = String(info?.sql || "");
+  if (sql && !/allow_download/i.test(sql)) {
+    await env.DB.prepare("ALTER TABLE resources ADD COLUMN allow_download INTEGER NOT NULL DEFAULT 0").run();
+  }
+}
+
 /** 首次请求自动建表（幂等），避免部署时必须手动跑迁移 */
 export function ensureSchema(env) {
   if (!schemaReady) {
-    schemaReady = env.DB.exec(SCHEMA_EXEC_SQL).catch((err) => {
-      schemaReady = null;
-      throw err;
-    });
+    schemaReady = env.DB.exec(SCHEMA_EXEC_SQL)
+      .then(() => migrate(env))
+      .catch((err) => {
+        schemaReady = null;
+        throw err;
+      });
   }
   return schemaReady;
 }
