@@ -524,6 +524,15 @@ async function route() {
     }
   }
 
+  // 换页时收起手机搜索框（搜索跳资源库时保留）
+  if (!location.hash.includes("/library")) {
+    const tb = document.getElementById("topbar");
+    if (tb?.classList.contains("search-open")) {
+      tb.classList.remove("search-open");
+      document.getElementById("search-toggle")?.setAttribute("aria-expanded", "false");
+    }
+  }
+
   // 卡牌游戏是独立页面，直接换页
   if (path === "/pack") {
     location.assign("/pack/");
