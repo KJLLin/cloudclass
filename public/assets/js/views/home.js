@@ -1,5 +1,5 @@
 import { social, tasks, guest, cards } from "../api.js";
-import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS } from "../ui.js";
+import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin } from "./checkin.js";
 import { renderLoginPrompt } from "./guest.js";
@@ -132,7 +132,7 @@ export async function renderHome(view, ctx) {
         ${metrics
           .map(
             ([value, label, hot]) =>
-              `<div class="hero-stat${hot ? " hot" : ""}"><b>${value}</b><span>${label}</span></div>`
+              `<div class="hero-stat${hot ? " hot" : ""}"><b data-count="${value}">${value}</b><span>${label}</span></div>`
           )
           .join("")}
       </div>
@@ -281,6 +281,22 @@ export async function renderHome(view, ctx) {
 
   view.querySelector("#new-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
   view.querySelector("#sg-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
+  mountMetricCount(view);
+}
+
+/** 首页数字先落 0 再滚到位：一次会话只演一次，后续进入直接显示 */
+let metricsPlayed = false;
+function mountMetricCount(view) {
+  const nums = [...view.querySelectorAll(".hero-stat b[data-count]")];
+  if (!nums.length) return;
+  if (metricsPlayed || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  metricsPlayed = true;
+  nums.forEach((el, i) => {
+    const to = Number(el.dataset.count);
+    if (!Number.isFinite(to) || to <= 0) return;
+    el.textContent = "0";
+    setTimeout(() => countUp(el, to), i * 45);
+  });
 }
 
 async function renderPublicHome(view, ctx) {

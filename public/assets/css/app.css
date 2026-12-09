@@ -349,8 +349,9 @@ img { max-width: 100%; display: block; }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .btn.block { width: 100%; }
 
-.ripple { position: absolute; border-radius: 50%; transform: scale(.2); animation: ripple .34s var(--ease-out); background: currentColor; opacity: .18; pointer-events: none; }
-@keyframes ripple { to { transform: scale(1.8); opacity: 0; } }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: 0; pointer-events: none; animation: ripple .5s cubic-bezier(.22, 1, .36, 1) forwards; }
+.rail-item .ripple { background: var(--brand); }
+@keyframes ripple { from { transform: scale(.4); opacity: .12; } to { transform: scale(2.6); opacity: 0; } }
 
 .chip {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px;
@@ -724,6 +725,7 @@ img { max-width: 100%; display: block; }
 @media (hover: hover) and (pointer: fine) {
   .task-card:hover { box-shadow: var(--shadow-2); transform: translateY(-1px); }
 }
+.task-card:active { transform: translateY(0) scale(.997); }
 .task-ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--brand-soft); color: var(--brand-ink); }
 .task-body { flex: 1; min-width: 0; }
 .task-title { font-size: 15px; font-weight: 600; margin: 0 0 4px; overflow-wrap: anywhere; }
@@ -1706,6 +1708,7 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   .boot-bar i, .route-bar, .confetti i, .ripple { animation: none !important; }
+  .res-card, .task-card, .asset-slot.got { animation: none !important; }
   .ripple { opacity: 0; }
   .recent-row .chev, .recent-row:hover .chev, .recent-row:active .chev { transform: none; }
   .skeleton::after { animation: none !important; opacity: .35; }
@@ -2502,6 +2505,8 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
 .asset-meta b { display: block; font-size: 12.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .asset-meta span { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 1px; }
 .asset-slot.got { cursor: pointer; }
+.asset-slot.got:active .asset-art { transform: scale(.98); }
+.asset-art { transition: box-shadow .25s var(--ease-out), transform .18s var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
   .asset-slot.got:hover .asset-art { box-shadow: 0 10px 24px -14px rgba(0,0,0,.5); }
   .asset-slot.got:hover .asset-art img { transform: scale(1.03); }
@@ -2587,4 +2592,18 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
   }
   .cd-actions .btn { width: 100%; justify-content: center; }
   .cd-actions .btn.ghost { display: none; }
+}
+
+/* ---------- 全站入场微动效：只动 opacity 与 translateY ---------- */
+@keyframes cardRise {
+  from { opacity: .001; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.res-card, .task-card, .asset-slot.got {
+  animation: cardRise .3s var(--ease-out-quint) backwards;
+  animation-delay: calc(var(--i, 0) * 32ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .res-card, .task-card, .asset-slot.got { animation: none; }
 }

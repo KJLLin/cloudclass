@@ -322,19 +322,20 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
 }
 
 export function activateRipples(root = document) {
-  root.querySelectorAll(".btn, .chip").forEach((el) => {
+  root.querySelectorAll(".btn, .chip, .rail-item").forEach((el) => {
     if (el.dataset.rippleBound) return;
     el.dataset.rippleBound = "1";
     el.addEventListener("pointerdown", (e) => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const rect = el.getBoundingClientRect();
-      const d = Math.max(rect.width, rect.height);
+      const size = 46;
       const span = document.createElement("span");
       span.className = "ripple";
-      span.style.width = span.style.height = d + "px";
-      span.style.left = e.clientX - rect.left - d / 2 + "px";
-      span.style.top = e.clientY - rect.top - d / 2 + "px";
+      span.style.width = span.style.height = size + "px";
+      span.style.left = e.clientX - rect.left - size / 2 + "px";
+      span.style.top = e.clientY - rect.top - size / 2 + "px";
       el.appendChild(span);
-      setTimeout(() => span.remove(), 420);
+      setTimeout(() => span.remove(), 520);
     });
   });
 }
@@ -386,6 +387,28 @@ export function skeletonGrid(n = 6) {
 }
 
 /* 提交成功的小彩带 */
+/** 数字滚动：只改 textContent，rAF 驱动，系统减弱动效时直接落位 */
+export function countUp(el, to, { duration = 420 } = {}) {
+  if (!el) return;
+  const target = Number(to);
+  if (!Number.isFinite(target)) {
+    el.textContent = String(to);
+    return;
+  }
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.textContent = String(target);
+    return;
+  }
+  const start = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = String(Math.round(target * eased));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 export function celebrate() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const wrap = document.createElement("div");
