@@ -18,6 +18,7 @@ const FILE_TYPES = {
   gif: ["IMG", "t-img"],
   svg: ["SVG", "t-img"],
   webp: ["IMG", "t-img"],
+  pdf: ["PDF", "t-doc"],
   md: ["MD", "t-txt"],
   txt: ["TXT", "t-txt"],
   woff2: ["FONT", "t-font"],
@@ -47,6 +48,48 @@ function fmtSize(n) {
   if (n < 1024) return n + " B";
   if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
   return (n / 1048576).toFixed(1) + " MB";
+}
+
+function plIcoClass(path) {
+  const ext = extOf(path);
+  if (ext === "html" || ext === "htm") return "is-html";
+  if (DOC_EXT.has(ext)) return "is-doc";
+  if (MEDIA_EXT.has(ext)) return "is-video";
+  if (IMAGE_EXT.has(ext)) return "is-img";
+  return "is-txt";
+}
+
+/** 课件包先摆出内容清单：点哪张卡片就打开哪一个，不用先猜入口 */
+function packageLauncherHtml(r) {
+  const files = (r.files || []).slice().sort((a, b) => (b.path === r.entry) - (a.path === r.entry));
+  const total = files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+  return `<div class="pkg-launch" id="pkg-launch">
+    <div class="pl-head">
+      <div class="pl-head-main">
+        <div class="pl-kicker">课件包 · ${files.length} 个内容</div>
+        <div class="pl-title">想先打开哪一个？</div>
+        <div class="pl-sub">共 ${fmtSize(total)}，点一张卡片就开始；看一半也能随时换。</div>
+      </div>
+      <div class="pl-cache">
+        <span class="pl-cache-note" data-pl-note>还没保存到本地</span>
+        <button type="button" class="pl-cache-btn" data-pl-cache>${icon("download", 14)} 离线保存整套</button>
+      </div>
+    </div>
+    <div class="pl-bar" data-pl-track hidden><i data-pl-bar></i></div>
+    <div class="pl-grid">
+      ${files
+        .map(
+          (f, i) => `<button type="button" class="pl-card" data-open-file="${escapeHtml(f.path)}" style="--i:${i}" aria-label="打开 ${escapeHtml(f.path)}">
+        <span class="pl-ico ${plIcoClass(f.path)}">${fileTypeLabel(f.path)}</span>
+        ${f.path === r.entry ? '<span class="pl-entry">入口</span>' : ""}
+        <span class="pl-name">${escapeHtml(f.path)}</span>
+        <span class="pl-meta"><span>${fmtSize(f.size)}</span><span class="pl-state" data-pl-state="${escapeHtml(f.path)}"><i class="pl-dot"></i><em data-pl-text>在线</em></span></span>
+      </button>`
+        )
+        .join("")}
+    </div>
+    <div class="pl-foot"><span>提示：先点「离线保存整套」，断网也能打开；视频、图片、PDF 打开时也会顺手存下。</span></div>
+  </div>`;
 }
 
 function cacheFallbackText(reason) {
@@ -179,8 +222,8 @@ export async function renderResource(view, ctx, id) {
     .catch(() => ({ items: [] }));
 
   const entryUrl = resourceEntryUrl(r);
-  const frameInner = (src, canCache = true) =>
-    `<div class="frame-wrap">
+  const frameInner = (src, canCache = true, { hidden = false } = {}) =>
+    `<div class="frame-wrap"${hidden ? " hidden" : ""}>
        <div class="frame-skeleton" data-cache-panel>
          <div class="fs-ring"></div>
          <span data-cache-label aria-live="polite">${canCache ? "正在检查本地缓存…" : "正在加载…"}</span>
@@ -193,6 +236,7 @@ export async function renderResource(view, ctx, id) {
          allow="fullscreen" allowfullscreen loading="lazy" referrerpolicy="no-referrer"></iframe>
      </div>`;
 
+  const pkgMulti = r.kind === "pkg" && (r.files || []).length > 1;
   const player =
     r.kind === "link"
       ? `<div style="padding:56px 24px;text-align:center">
@@ -201,7 +245,9 @@ export async function renderResource(view, ctx, id) {
            <p style="color:var(--ink-3);font-size:13px;margin:0 0 18px">${escapeHtml(r.linkUrl)}</p>
            <a class="btn" href="${escapeHtml(r.linkUrl)}" target="_blank" rel="noopener">在新窗口打开 ${icon("link", 16)}</a>
          </div>`
-      : frameInner(entryUrl || (r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`), Boolean(entryUrl));
+      : pkgMulti
+        ? `${packageLauncherHtml(r)}${frameInner("", true, { hidden: true })}`
+        : frameInner(entryUrl || (r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`), Boolean(entryUrl));
 
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
@@ -231,6 +277,7 @@ export async function renderResource(view, ctx, id) {
             <span class="player-title">${escapeHtml(r.title)}</span>
             <span class="spacer"></span>
             <span class="pill kind-pill">${KIND_LABELS[r.kind] || "资源"}</span>
+            ${pkgMulti ? `<button class="pill" id="switch-file" style="border:0;cursor:pointer" hidden>切换内容</button>` : ""}
             ${r.kind !== "link" ? `<span class="pill cache-pill" id="cache-pill" hidden></span>` : ""}
             ${r.kind !== "link" ? `<button class="pill" id="fullscreen" style="border:0;cursor:pointer">全屏</button>` : ""}
           </div>
@@ -547,6 +594,7 @@ export async function renderResource(view, ctx, id) {
   const restoreLesson = async () => {
     if (!frameEl || !entryUrl) return;
     closeFileView();
+    if (frameWrap) frameWrap.hidden = false;
     const html = await buildLocalDocument(r).catch(() => null);
     if (html) {
       localHtml = html;
@@ -574,18 +622,26 @@ export async function renderResource(view, ctx, id) {
     location.href = downloadUrl(path || "");
   };
 
-  const openPackageFile = async (path) => {
+  let viewingFromLaunch = false;
+
+  const openPackageFile = async (path, { fromLaunch = false } = {}) => {
     if (!frameEl || !path) return;
     const ext = extOf(path);
     const online = `/pkg/${r.id}/${encodePath(path)}`;
+    const backLabel = fromLaunch ? "返回选择" : "返回课件";
     const focusPlayer = () => {
       setTimeout(() => view.querySelector(".player")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
     };
 
-    // 课件页面 / 子页面：直接用缓存里的文件重建本地文档，和主预览同一套路
+    if (launchEl && !launchEl.hidden) hideLaunch();
+    if (switchBtn) switchBtn.hidden = false;
+
+    // 课件页面 / 子页面：缓存里有就重建本地文档；没有先在线打开，后台再补缓存
     if (ext === "html" || ext === "htm") {
       closeFileView();
+      showFrame();
       const html = await buildLocalDocument(r, path).catch(() => null);
+      frameEl.dataset.src = online;
       frameEl.removeAttribute("src");
       if (html) {
         localHtml = html;
@@ -598,16 +654,19 @@ export async function renderResource(view, ctx, id) {
         setPill("在线播放", false);
       }
       frameWrap?.classList.add("loaded");
+      if (!cacheComplete) cacheAll({ silent: true });
       focusPlayer();
       return;
     }
 
-    // 视频 / 音频：缓存里有就直接播本地 blob，没有就播在线文件
+    // 视频 / 音频：缓存里有就直接播本地 blob，没有先在线播并顺手存一份
     if (MEDIA_EXT.has(ext)) {
       const local = await cachedBlobUrl(path);
+      if (!local) cacheOne(path);
       const src = local || online;
       const isVideo = ext !== "mp3" && ext !== "wav" && ext !== "m4a" && ext !== "aac" && ext !== "flac" && ext !== "ogg" && ext !== "ogv";
-      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+      viewingFromLaunch = fromLaunch;
+      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>${backLabel}</button></div>
         <div class="fv-media">${
           isVideo
             ? `<video controls autoplay playsinline src="${src}"></video>`
@@ -620,7 +679,9 @@ export async function renderResource(view, ctx, id) {
 
     if (IMAGE_EXT.has(ext)) {
       const local = await cachedBlobUrl(path);
-      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+      if (!local) cacheOne(path);
+      viewingFromLaunch = fromLaunch;
+      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>${backLabel}</button></div>
         <div class="fv-media"><img alt="${escapeHtml(path)}" src="${local || online}" /></div>`);
       focusPlayer();
       return;
@@ -628,20 +689,176 @@ export async function renderResource(view, ctx, id) {
 
     if (DOC_EXT.has(ext)) {
       const local = await cachedBlobUrl(path);
-      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+      if (!local) cacheOne(path);
+      viewingFromLaunch = fromLaunch;
+      showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge ${local ? "on" : ""}">${local ? "本地缓存" : "在线文件"}</span><button type="button" class="fv-back" data-fv-back>${backLabel}</button></div>
         <iframe class="fv-doc" title="${escapeHtml(path)}" src="${local || online}"></iframe>`);
       focusPlayer();
       return;
     }
 
     // 其余类型（docx / xlsx / zip 等）浏览器没法就地预览，只能下载
-    showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge">需要下载</span><button type="button" class="fv-back" data-fv-back>返回课件</button></div>
+    viewingFromLaunch = fromLaunch;
+    showFileView(`<div class="fv-head">${fileChip(path)}<span class="fv-badge">需要下载</span><button type="button" class="fv-back" data-fv-back>${backLabel}</button></div>
       <div class="fv-note">
         <p>${canDownload ? "这类文件不能在网页里预览，可以下载后用本地软件打开。" : "这类文件不能在网页里预览，上传者也没有开放下载。"}</p>
         ${canDownload ? `<button type="button" class="btn" data-fv-dl="${escapeHtml(path)}">${icon("download", 16)} 下载这个文件</button>` : ""}
       </div>`);
     focusPlayer();
   };
+
+  /* ---------- 选择界面：打开 / 切换 / 离线保存 ---------- */
+  const launchEl = view.querySelector("#pkg-launch");
+  const switchBtn = view.querySelector("#switch-file");
+  let cacheComplete = false;
+  let caching = false;
+
+  const hideLaunch = () => {
+    if (!launchEl || launchEl.hidden) return;
+    launchEl.classList.add("out");
+    setTimeout(() => {
+      if (launchEl.classList.contains("out")) launchEl.hidden = true;
+    }, 200);
+  };
+
+  const showLaunch = () => {
+    if (!launchEl) return;
+    launchEl.hidden = false;
+    requestAnimationFrame(() => launchEl.classList.remove("out"));
+  };
+
+  const showFrame = () => {
+    if (!frameWrap) return;
+    frameWrap.hidden = false;
+    frameWrap.style.removeProperty("display");
+    frameWrap.classList.remove("frame-enter");
+    void frameWrap.offsetWidth;
+    frameWrap.classList.add("frame-enter");
+    setTimeout(() => frameWrap.classList.remove("frame-enter"), 340);
+    if (fileView) fileView.hidden = true;
+  };
+
+  const stopFrame = () => {
+    if (!frameEl) return;
+    frameEl.removeAttribute("srcdoc");
+    frameEl.removeAttribute("src");
+    frameEl.dataset.src = "";
+    localHtml = "";
+    if (frameWrap) {
+      frameWrap.hidden = true;
+      frameWrap.classList.remove("loaded");
+      const label = frameWrap.querySelector("[data-cache-label]");
+      if (label) label.textContent = "正在加载…";
+      const bar = frameWrap.querySelector("[data-cache-bar]");
+      if (bar) bar.style.width = "0";
+    }
+    const pill = view.querySelector("#cache-pill");
+    if (pill) { pill.hidden = true; pill.textContent = ""; pill.classList.remove("on"); }
+  };
+
+  const backToLaunch = () => {
+    closeFileView();
+    stopFrame();
+    showLaunch();
+    if (switchBtn) switchBtn.hidden = true;
+    refreshCacheState();
+    setTimeout(() => view.querySelector(".player")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+  };
+
+  const cachedPaths = async () => {
+    const have = new Set();
+    try {
+      const cache = await caches.open(`cc-res-v1-${r.id}`);
+      for (const req of await cache.keys()) {
+        const pathname = new URL(req.url).pathname;
+        const prefix = `/pkg/${r.id}/`;
+        if (pathname.startsWith(prefix)) {
+          try {
+            have.add(decodeURIComponent(pathname.slice(prefix.length)));
+          } catch {}
+        }
+      }
+    } catch {}
+    return have;
+  };
+
+  const refreshCacheState = async () => {
+    if (!launchEl) return;
+    const total = (r.files || []).length;
+    const have = await cachedPaths();
+    cacheComplete = total > 0 && have.size >= total;
+    view.querySelectorAll("[data-pl-state]").forEach((el) => {
+      const on = have.has(el.dataset.plState);
+      el.classList.toggle("on", on);
+      const t = el.querySelector("[data-pl-text]");
+      if (t) t.textContent = on ? "已缓存" : "在线";
+    });
+    const note = view.querySelector("[data-pl-note]");
+    const btn = view.querySelector("[data-pl-cache]");
+    if (cacheComplete) {
+      if (note) note.textContent = "整套已保存，断网可看";
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `${icon("check", 14)} 已保存`;
+      }
+    } else if (note && !caching) {
+      note.textContent = have.size ? `本地已存 ${have.size} / ${total}` : "还没保存到本地";
+    }
+  };
+
+  const cacheOne = async (path) => {
+    try {
+      const key = `/pkg/${r.id}/${encodePath(path)}`;
+      const cache = await caches.open(`cc-res-v1-${r.id}`);
+      if (await cache.match(key, { ignoreSearch: true })) return;
+      const res = await fetch(key, { credentials: "same-origin" });
+      if (res.ok) {
+        await cache.put(key, res.clone());
+        refreshCacheState();
+      }
+    } catch {}
+  };
+
+  const cacheAll = async ({ silent = false } = {}) => {
+    if (caching || cacheComplete) return;
+    caching = true;
+    const track = view.querySelector("[data-pl-track]");
+    const bar = view.querySelector("[data-pl-bar]");
+    const note = view.querySelector("[data-pl-note]");
+    const btn = view.querySelector("[data-pl-cache]");
+    if (track) track.hidden = false;
+    if (btn) btn.disabled = true;
+    try {
+      const result = await prepareResource(r, {
+        ownerId: ctx.user?.id || "guest",
+        onProgress: ({ doneFiles, totalFiles, doneBytes, totalBytes }) => {
+          const pct = totalBytes ? (doneBytes / totalBytes) * 100 : totalFiles ? (doneFiles / totalFiles) * 100 : 0;
+          if (bar) bar.style.width = `${Math.max(2, Math.round(pct))}%`;
+          if (note) note.textContent = `正在保存 ${doneFiles} / ${totalFiles}`;
+        },
+      });
+      if (result.mode === "cached" || result.mode === "fresh") {
+        cacheComplete = true;
+        if (bar) bar.style.width = "100%";
+        if (!silent) toast(`整套课件已保存到本地（${result.fileCount || 0} 个文件），下次秒开`, "success");
+      } else if (note) {
+        note.textContent = cacheFallbackText(result.reason);
+      }
+    } catch {
+      if (note) note.textContent = "本地保存失败，仍可在线打开";
+    } finally {
+      caching = false;
+      if (track) setTimeout(() => (track.hidden = true), 600);
+      refreshCacheState();
+    }
+  };
+
+  view.querySelectorAll("[data-open-file]").forEach((card) => {
+    card.addEventListener("click", () => openPackageFile(card.dataset.openFile, { fromLaunch: true }));
+  });
+  view.querySelector("[data-pl-cache]")?.addEventListener("click", () => cacheAll());
+  switchBtn?.addEventListener("click", backToLaunch);
+  if (launchEl) refreshCacheState();
 
   view.querySelectorAll("[data-open]").forEach((row) => {
     row.addEventListener("click", (e) => {
@@ -658,7 +875,8 @@ export async function renderResource(view, ctx, id) {
   fileView?.addEventListener("click", (e) => {
     const back = e.target.closest("[data-fv-back]");
     if (back) {
-      restoreLesson();
+      if (viewingFromLaunch) backToLaunch();
+      else restoreLesson();
       return;
     }
     const dl = e.target.closest("[data-fv-dl]");
@@ -670,6 +888,10 @@ export async function renderResource(view, ctx, id) {
   if (fsBtn) {
     fsBtn.addEventListener("click", () => {
       if (r.kind === "link") return;
+      if (launchEl && !launchEl.hidden) {
+        toast("先选一个内容打开，再全屏", "info");
+        return;
+      }
       const html = localHtml || (frameEl?.srcdoc ?? "");
       if (!html && !frameEl?.dataset.src) {
         toast("课件还在准备，稍等一下再全屏", "info");
