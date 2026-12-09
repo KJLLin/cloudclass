@@ -326,7 +326,6 @@ export function activateRipples(root = document) {
     if (el.dataset.rippleBound) return;
     el.dataset.rippleBound = "1";
     el.addEventListener("pointerdown", (e) => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const rect = el.getBoundingClientRect();
       const size = 46;
       const span = document.createElement("span");
@@ -395,10 +394,6 @@ export function countUp(el, to, { duration = 420 } = {}) {
     el.textContent = String(to);
     return;
   }
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    el.textContent = String(target);
-    return;
-  }
   const start = performance.now();
   const step = (now) => {
     const p = Math.min(1, (now - start) / duration);
@@ -410,7 +405,6 @@ export function countUp(el, to, { duration = 420 } = {}) {
 }
 
 export function celebrate() {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const wrap = document.createElement("div");
   wrap.className = "confetti";
   const colors = ["#1967d2", "#34a853", "#fbbc04", "#e5484d", "#445365", "#0f7b93"];

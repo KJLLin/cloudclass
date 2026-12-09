@@ -2196,16 +2196,6 @@ html[data-studio-light="day"] .pity-meter.pity-ready .console-val {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dg-deck { animation: none; }
-  .pack.tearing .mascot-slot,
-  .pack-aura.god-mode,
-  .card.settled.unrevealed.rarity-secret .card-back,
-  .stage.impact-ultra,
-  .stage.impact-secret {
-    animation: none;
-  }
-}
 
 
 /* ===== 美食卡信息牌：半透明毛玻璃 + 顶部渐隐，菜品主体不被硬切 ===== */
@@ -3139,7 +3129,7 @@ themeModeBtn.addEventListener('click', () => {
   applyStudioLight(current === 'dark' ? 'day' : 'dark', { saveSite: true });
 });
 
-const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const prefersReducedMotion = false;
 const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
 
 /* ---------- 图鉴存档与保底状态（localStorage 持久化） ---------- */

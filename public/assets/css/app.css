@@ -1706,15 +1706,6 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .res-meta .right { width: 100%; justify-content: flex-end; gap: 10px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .boot-bar i, .route-bar, .confetti i, .ripple { animation: none !important; }
-  .res-card, .task-card, .asset-slot.got { animation: none !important; }
-  .ripple { opacity: 0; }
-  .recent-row .chev, .recent-row:hover .chev, .recent-row:active .chev { transform: none; }
-  .skeleton::after { animation: none !important; opacity: .35; }
-  * { transition-duration: 100ms !important; }
-  .res-card, .stat-card, .task-card, .badge-card, .res-cover .glyph, .sg-num, .stat-ico { transform: none !important; }
-}
 
 /* 分隔符仅在宽屏保留 */
 @media (max-width: 560px) {
@@ -1875,10 +1866,6 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .connector-prompt { flex-direction: column; }
   .connector-copy { width: 100%; }
   .connector-foot > span { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .token-new:not([hidden]) { animation: none; }
-  .connector-copy .copy-label, .connector-copy .copy-done { transition: none; }
 }
 
 @media (pointer: coarse) {
@@ -2286,10 +2273,6 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 .checkin-art.enter .ci-from { animation: ciQuote .5s .18s var(--ease) both; }
 @keyframes ciSettle { from { opacity: .6; transform: scale(1.035); } to { opacity: 1; transform: scale(1); } }
 @keyframes ciQuote { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .checkin-art.enter img, .checkin-art.enter .ci-quote, .checkin-art.enter .ci-from { animation: none; }
-  .checkin-art.enter img { opacity: 1; transform: none; }
-}
 
 .checkin-guest {
   position: relative; overflow: hidden; min-height: 228px;
@@ -2530,9 +2513,6 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
   animation: cd-up .26s cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes cd-up { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .card-detail, .cd-panel { animation: none; }
-}
 .cd-frame { position: absolute; top: 0; left: 0; right: 0; height: 5px; border-radius: 26px 26px 0 0; }
 .cd-close {
   position: absolute; top: 16px; right: 16px;
@@ -2604,6 +2584,3 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
   animation-delay: calc(var(--i, 0) * 32ms);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .res-card, .task-card, .asset-slot.got { animation: none; }
-}

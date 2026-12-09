@@ -126,8 +126,7 @@ function toggleTheme(e) {
     applyPrefs({ theme: next });
     if (state.user) savePrefs({ theme: next }, { silent: true }).catch(() => {});
   };
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!document.startViewTransition || reduce) return apply();
+  if (!document.startViewTransition) return apply();
 
   const rect = (e?.currentTarget || document.querySelector("[data-theme-toggle]"))?.getBoundingClientRect();
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 60;
@@ -646,12 +645,10 @@ async function route() {
   }
   if (seq !== routeSeq) return;
   view.replaceChildren(stage);
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    stage.animate?.(
-      [{ opacity: .8 }, { opacity: 1 }],
-      { duration: 150, easing: "cubic-bezier(.22,1,.36,1)" }
-    );
-  }
+  stage.animate?.(
+    [{ opacity: .86, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+    { duration: 190, easing: "cubic-bezier(.22,1,.36,1)" }
+  );
   [...stage.querySelectorAll(".res-card, .task-card, .asset-slot.got")].forEach((el, i) => {
     el.style.setProperty("--i", String(Math.min(i, 10)));
   });

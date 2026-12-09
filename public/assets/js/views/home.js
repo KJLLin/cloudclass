@@ -268,8 +268,7 @@ export async function renderHome(view, ctx) {
         pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
         pane.innerHTML = panes[viewKey];
         bindResourceCards(pane);
-        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (!reduceMotion && pane.animate) {
+        if (pane.animate) {
           pane.animate([{ opacity: .55 }, { opacity: 1 }], {
             duration: 180,
             easing: "cubic-bezier(.2, 0, 0, 1)",
@@ -284,13 +283,10 @@ export async function renderHome(view, ctx) {
   mountMetricCount(view);
 }
 
-/** 首页数字先落 0 再滚到位：一次会话只演一次，后续进入直接显示 */
-let metricsPlayed = false;
+/** 首页数字先落 0 再滚到位：每次进入首页都演示一次 */
 function mountMetricCount(view) {
   const nums = [...view.querySelectorAll(".hero-stat b[data-count]")];
   if (!nums.length) return;
-  if (metricsPlayed || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  metricsPlayed = true;
   nums.forEach((el, i) => {
     const to = Number(el.dataset.count);
     if (!Number.isFinite(to) || to <= 0) return;
