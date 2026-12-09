@@ -16,7 +16,6 @@ import { ensureServiceWorker, clearResourceCaches } from "./resource-cache.js";
 
 export const DEFAULT_PREFS = {
   theme: "light",
-  motion: "full",
   density: "comfortable",
   weeklyGoal: 0,
   dueReminder: true,
@@ -32,8 +31,6 @@ function cachedPrefs() {
     const legacy = localStorage.getItem("cc-theme");
     if (theme === "light" || theme === "dark" || theme === "system") prefs.theme = theme;
     else if (legacy === "dark" || legacy === "light") prefs.theme = legacy;
-    const motion = localStorage.getItem("cc-motion");
-    if (motion === "reduced" || motion === "full") prefs.motion = motion;
     const density = localStorage.getItem("cc-density");
     if (density === "compact" || density === "comfortable") prefs.density = density;
   } catch {}
@@ -56,18 +53,16 @@ function resolveTheme(pref) {
   return pref === "dark" ? "dark" : "light";
 }
 
-/** 把设置铺到 document 上：主题、动效、列表密度 */
+/** 把设置铺到 document 上：主题、列表密度 */
 export function applyPrefs(next = {}, { persist = true } = {}) {
   state.prefs = { ...state.prefs, ...next };
   state.theme = resolveTheme(state.prefs.theme);
   const root = document.documentElement;
-  root.dataset.motion = state.prefs.motion === "reduced" ? "reduce" : "full";
   root.dataset.density = state.prefs.density === "compact" ? "compact" : "comfortable";
   if (persist) {
     try {
       localStorage.setItem("cc-theme-pref", state.prefs.theme);
       localStorage.setItem("cc-theme", state.theme);
-      localStorage.setItem("cc-motion", state.prefs.motion);
       localStorage.setItem("cc-density", state.prefs.density);
     } catch {}
   }
@@ -107,6 +102,15 @@ const NAV = [
   { key: "me", label: "个人中心", icon: "user", hash: "#/me" },
 ];
 
+/** 手机底部固定五项：桌面独有入口（发布、后台）走头像菜单，不再挤掉个人中心 */
+const BOTTOM_ITEMS = [
+  { key: "home", label: "首页", icon: "home", hash: "#/" },
+  { key: "library", label: "资源库", icon: "book", hash: "#/library" },
+  { key: "tasks", label: "任务中心", icon: "tasks", hash: "#/tasks" },
+  { key: "pack", label: "美食卡牌", icon: "stack", hash: "#/pack" },
+  { key: "me", label: "个人中心", icon: "user", hash: "#/me" },
+];
+
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const color = state.theme === "dark" ? "#0d1015" : "#f6f8fc";
@@ -122,7 +126,7 @@ function toggleTheme(e) {
     applyPrefs({ theme: next });
     if (state.user) savePrefs({ theme: next }, { silent: true }).catch(() => {});
   };
-  const reduce = document.documentElement.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!document.startViewTransition || reduce) return apply();
 
   const rect = (e?.currentTarget || document.querySelector("[data-theme-toggle]"))?.getBoundingClientRect();
@@ -248,13 +252,10 @@ function renderShell() {
               )
               .join("")}
             <button class="item" data-need-login="个人中心"><span class="ico-wrap">${icon("lock", 21)}</span><span>我的</span></button>`
-          : `${NAV.filter((n) => ["home", "library", "tasks", "me"].includes(n.key) || (n.roles && n.roles.includes(user.role)))
-              .slice(0, 5)
-              .map(
-                (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}">
-                  <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
-              )
-              .join("")}`
+          : `${BOTTOM_ITEMS.map(
+              (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}">
+                <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
+            ).join("")}`
       }
     </nav>`;
 
@@ -387,6 +388,7 @@ function bindUserMenu() {
       <button class="rail-item" data-menu="me" style="height:40px">${icon("user", 18)}<span>个人中心</span></button>
       <button class="rail-item" data-menu="settings" style="height:40px">${icon("settings", 18)}<span>设置</span></button>
       ${u.role !== "student" ? `<button class="rail-item" data-menu="publish" style="height:40px">${icon("upload", 18)}<span>发布资源</span></button>` : ""}
+      ${u.role === "admin" ? `<button class="rail-item" data-menu="admin" style="height:40px">${icon("settings", 18)}<span>管理后台</span></button>` : ""}
       <button class="rail-item" data-menu="logout" style="height:40px;color:var(--danger-ink)">${icon("logout", 18)}<span>退出登录</span></button>`;
     document.body.appendChild(menu);
     menu.addEventListener("click", async (ev) => {
@@ -396,6 +398,7 @@ function bindUserMenu() {
       if (act === "me") navigate("#/me");
       if (act === "settings") navigate("#/settings");
       if (act === "publish") navigate("#/publish");
+      if (act === "admin") navigate("#/admin");
       if (act === "logout") {
         await auth.logout();
         await clearResourceCaches().catch(() => {});

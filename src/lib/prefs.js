@@ -5,7 +5,6 @@
 
 export const DEFAULT_PREFS = {
   theme: "light",           // light | dark | system
-  motion: "full",           // full | reduced
   density: "comfortable",   // comfortable | compact
   weeklyGoal: 0,            // 每周学习目标分钟，0 表示不设目标（上限 1440）
   dueReminder: true,        // 任务截止前 24 小时在首页提醒
@@ -15,7 +14,6 @@ export const DEFAULT_PREFS = {
 
 const ENUMS = {
   theme: ["light", "dark", "system"],
-  motion: ["full", "reduced"],
   density: ["comfortable", "compact"],
 };
 

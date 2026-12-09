@@ -121,12 +121,6 @@ export async function renderSettings(view, ctx) {
             ])}
           </div>
         </div>
-        ${switchRow(
-          "motion",
-          "减少动效",
-          "关闭入场、过渡和滚动动画，页面切换不位移；勾选开关本身的速度会变快。",
-          prefs.motion === "reduced"
-        )}
       </section>
 
       <section class="set-card" id="s-focus" data-section="focus">
@@ -397,7 +391,7 @@ function bindTokenPanel(view, ctx, tokenMax) {
       bindRevoke(row);
       refreshCount();
       toast("令牌已生成", "success");
-      box.scrollIntoView({ behavior: ctx.prefs.motion === "reduced" ? "auto" : "smooth", block: "center" });
+      box.scrollIntoView({ behavior: "smooth", block: "center" });
     } catch (err) {
       toast(err.message, "error");
     } finally {
@@ -483,7 +477,7 @@ function bindSettings(view, ctx, prefs, week) {
     });
     view.querySelectorAll("[data-pref]").forEach((input) => {
       const key = input.dataset.pref;
-      input.checked = key === "motion" ? current.motion === "reduced" : Boolean(current[key]);
+      input.checked = Boolean(current[key]);
     });
   }
 
@@ -493,11 +487,6 @@ function bindSettings(view, ctx, prefs, week) {
       const btn = e.target.closest("button[data-value]");
       if (!btn || !seg.contains(btn)) return;
       const value = btn.dataset.value;
-      if (key === "motion") {
-        prefs.motion = value === "reduced" ? "reduced" : "full";
-        persist({ motion: prefs.motion });
-        return;
-      }
       if (prefs[key] === value) return;
       prefs[key] = value;
       seg.querySelectorAll("button[data-value]").forEach((b) => {
@@ -523,7 +512,7 @@ function bindSettings(view, ctx, prefs, week) {
   view.querySelectorAll("[data-pref]").forEach((input) => {
     input.addEventListener("change", () => {
       const key = input.dataset.pref;
-      const value = key === "motion" ? (input.checked ? "reduced" : "full") : input.checked;
+      const value = input.checked;
       prefs[key] = value;
       persist({ [key]: value });
     });
@@ -635,7 +624,7 @@ function bindSettings(view, ctx, prefs, week) {
     const btn = e.target.closest("[data-jump]");
     if (!btn) return;
     const target = view.querySelector(`#s-${btn.dataset.jump}`);
-    target?.scrollIntoView({ behavior: ctx.prefs.motion === "reduced" ? "auto" : "smooth", block: "start" });
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   if ("IntersectionObserver" in window) {

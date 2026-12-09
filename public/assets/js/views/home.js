@@ -268,9 +268,7 @@ export async function renderHome(view, ctx) {
         pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
         pane.innerHTML = panes[viewKey];
         bindResourceCards(pane);
-        const reduceMotion =
-          document.documentElement.dataset.motion === "reduce" ||
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!reduceMotion && pane.animate) {
           pane.animate([{ opacity: .55 }, { opacity: 1 }], {
             duration: 180,
