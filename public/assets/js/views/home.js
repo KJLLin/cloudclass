@@ -1,7 +1,7 @@
 import { social, tasks, guest, cards } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
-import { checkinSlot, mountCheckin } from "./checkin.js";
+import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
 import { renderLoginPrompt } from "./guest.js";
 
 function greeting() {
@@ -298,6 +298,7 @@ function mountMetricCount(view) {
 async function renderPublicHome(view, ctx) {
   view.innerHTML = `
     <section class="hero pub-hero skeleton" style="height:200px;border:0"></section>
+    <div class="checkin-slot" id="checkin-slot">${guestPreview()}</div>
     <div class="section">${skeletonGrid(4)}</div>`;
 
   let overview, board;

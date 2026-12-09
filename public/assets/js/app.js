@@ -1,17 +1,21 @@
-import { auth, me } from "./api.js";
+import { auth, me, bootstrap } from "./api.js";
 import { icon, avatarHtml, activateRipples, toast, confirmDialog } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
 import { renderAuth, OAUTH_ERRORS } from "./views/auth.js";
-import { renderHome } from "./views/home.js";
-import { renderLibrary } from "./views/library.js";
-import { renderResource } from "./views/resource.js";
-import { renderTasks } from "./views/tasks.js";
-import { renderPublish } from "./views/publish.js";
-import { renderAdmin } from "./views/admin.js";
-import { renderProfile } from "./views/profile.js";
-import { renderAssets } from "./views/assets.js";
-import { renderSettings } from "./views/settings.js";
 import { GUEST_PAGE_META, renderLeaderboard, renderNotices, renderLoginPrompt } from "./views/guest.js";
+
+/** 页面模块按路由懒加载：首屏只下载真正要用的那份 */
+const loadView = {
+  home: () => import("./views/home.js"),
+  library: () => import("./views/library.js"),
+  resource: () => import("./views/resource.js"),
+  tasks: () => import("./views/tasks.js"),
+  publish: () => import("./views/publish.js"),
+  admin: () => import("./views/admin.js"),
+  profile: () => import("./views/profile.js"),
+  assets: () => import("./views/assets.js"),
+  settings: () => import("./views/settings.js"),
+};
 import { ensureServiceWorker, clearResourceCaches } from "./resource-cache.js";
 
 export const DEFAULT_PREFS = {
@@ -214,6 +218,7 @@ function renderShell() {
     </header>
     <div class="layout">
       <aside class="rail">
+        <span class="rail-glide" aria-hidden="true"></span>
         ${
           guest
             ? `${guestItems
@@ -243,6 +248,7 @@ function renderShell() {
       </main>
     </div>
     <nav class="bottom-nav">
+      <span class="bn-glide" aria-hidden="true"></span>
       ${
         guest
           ? `${guestItems
@@ -441,6 +447,7 @@ function setActiveNav(path) {
     "/admin": "admin",
     "/me": "me",
     "/settings": "me",
+    "/assets": "me",
     "/leaderboard": "leaderboard",
     "/announcements": "announcements",
   };
@@ -451,9 +458,43 @@ function setActiveNav(path) {
     if (on) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
   });
+  requestAnimationFrame(syncGlides);
+}
+
+/** 把侧栏与底栏的选中滑块移到当前项，切换时是一段滑动而不是生硬换色 */
+window.addEventListener("resize", () => requestAnimationFrame(syncGlides), { passive: true });
+
+function syncGlides() {
+  const rail = document.querySelector(".rail");
+  const railGlide = rail && rail.querySelector(".rail-glide");
+  if (rail && railGlide) {
+    const act = rail.querySelector(".rail-item.active");
+    if (act) {
+      rail.classList.add("glide-on");
+      railGlide.style.opacity = "1";
+      railGlide.style.transform = `translateY(${act.offsetTop}px)`;
+    } else {
+      railGlide.style.opacity = "0";
+      rail.classList.remove("glide-on");
+    }
+  }
+  const nav = document.querySelector(".bottom-nav");
+  const bnGlide = nav && nav.querySelector(".bn-glide");
+  if (nav && bnGlide) {
+    const act = nav.querySelector(".item.active");
+    if (act) {
+      const w = 46;
+      bnGlide.style.opacity = "1";
+      bnGlide.style.transform = `translateX(${act.offsetLeft + (act.offsetWidth - w) / 2}px)`;
+    } else {
+      bnGlide.style.opacity = "0";
+    }
+  }
 }
 
 /* 顶部加载进度条 */
+let lastDepth = 0;
+
 let barTimer = null;
 function routeBar() {
   let bar = document.getElementById("route-bar");
@@ -544,6 +585,8 @@ async function route() {
   const view = document.getElementById("view");
   if (!view) return;
   setActiveNav(path);
+  // 点击后立刻把旧页面压暗一档，模块或数据还没到也先有回应
+  view.classList.add("view-switching");
   const pageName = path.startsWith("/r/") ? "资源" : PAGE_TITLES[path] || "";
   document.title = pageName ? `${pageName} · ${state.settings?.appName || "云课堂"}` : state.settings?.appName || "云课堂";
   const seq = ++routeSeq;
@@ -585,15 +628,15 @@ async function route() {
 
   try {
     if (guest) {
-      if (path === "/" || path === "") await renderHome(stage, ctx);
+      if (path === "/" || path === "") await (await loadView.home()).renderHome(stage, ctx);
       else if (path === "/library") {
         if (!state.guest.pages.includes("library")) {
           renderLoginPrompt(stage, ctx, { title: "资源库没有对访客开放", message: "管理员关闭了访客浏览资源库。登录后可以正常进入。", feature: "资源库" });
-        } else await renderLibrary(stage, ctx);
+        } else await (await loadView.library()).renderLibrary(stage, ctx);
       } else if (path.startsWith("/r/")) {
         if (!state.guest.pages.includes("library")) {
           renderLoginPrompt(stage, ctx, { title: "资源详情需要登录", message: "管理员没有对访客开放资源库。登录后即可查看并打开这份资源。" });
-        } else await renderResource(stage, ctx, path.slice(3));
+        } else await (await loadView.resource()).renderResource(stage, ctx, path.slice(3));
       } else if (path === "/leaderboard") {
         if (!state.guest.pages.includes("leaderboard")) {
           renderLoginPrompt(stage, ctx, { title: "排行榜没有对访客开放", message: "管理员关闭了访客查看排行榜。登录后可以看到完整榜单。", feature: "排行榜" });
@@ -609,15 +652,15 @@ async function route() {
           message: need ? need[1] : "访客可以浏览首页、资源库、排行榜和公告；其他页面登录后才可用。",
         });
       }
-    } else if (path === "/" || path === "") await renderHome(stage, ctx);
-    else if (path === "/library") await renderLibrary(stage, ctx);
-    else if (path.startsWith("/r/")) await renderResource(stage, ctx, path.slice(3));
-    else if (path === "/tasks") await renderTasks(stage, ctx, params.get("id"));
-    else if (path === "/publish") await renderPublish(stage, ctx, params.get("id"));
-    else if (path === "/admin") await renderAdmin(stage, ctx);
-    else if (path === "/me") await renderProfile(stage, ctx);
-    else if (path === "/assets") await renderAssets(stage, ctx);
-    else if (path === "/settings") await renderSettings(stage, ctx);
+    } else if (path === "/" || path === "") await (await loadView.home()).renderHome(stage, ctx);
+    else if (path === "/library") await (await loadView.library()).renderLibrary(stage, ctx);
+    else if (path.startsWith("/r/")) await (await loadView.resource()).renderResource(stage, ctx, path.slice(3));
+    else if (path === "/tasks") await (await loadView.tasks()).renderTasks(stage, ctx, params.get("id"));
+    else if (path === "/publish") await (await loadView.publish()).renderPublish(stage, ctx, params.get("id"));
+    else if (path === "/admin") await (await loadView.admin()).renderAdmin(stage, ctx);
+    else if (path === "/me") await (await loadView.profile()).renderProfile(stage, ctx);
+    else if (path === "/assets") await (await loadView.assets()).renderAssets(stage, ctx);
+    else if (path === "/settings") await (await loadView.settings()).renderSettings(stage, ctx);
     else if (path === "/leaderboard") await renderLeaderboard(stage, ctx);
     else if (path === "/announcements") await renderNotices(stage, ctx);
     else stage.innerHTML = `<div class="page-missing">
@@ -645,9 +688,13 @@ async function route() {
   }
   if (seq !== routeSeq) return;
   view.replaceChildren(stage);
+  requestAnimationFrame(() => view.classList.remove("view-switching"));
+  const depth = path.startsWith("/r/") ? 2 : (!path || path === "/" ? 0 : 1);
+  const dir = depth >= lastDepth ? 1 : -1;
+  lastDepth = depth;
   stage.animate?.(
-    [{ opacity: .86, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
-    { duration: 190, easing: "cubic-bezier(.22,1,.36,1)" }
+    [{ opacity: .88, transform: `translateX(${dir * 14}px)` }, { opacity: 1, transform: "none" }],
+    { duration: 210, easing: "cubic-bezier(.22,1,.36,1)" }
   );
   [...stage.querySelectorAll(".res-card, .task-card, .asset-slot.got")].forEach((el, i) => {
     el.style.setProperty("--i", String(Math.min(i, 10)));
@@ -662,8 +709,10 @@ async function boot() {
   const app = document.getElementById("app");
 
   let status = null;
+  let booted = null;
   try {
-    status = await auth.status();
+    booted = await bootstrap();
+    status = booted;
     state.settings = status;
   } catch (err) {
     app.className = "";
@@ -690,14 +739,9 @@ async function boot() {
     return;
   }
 
-  try {
-    const { user, prefs } = await auth.me();
-    state.user = user;
-    // 服务端设置是准绳（换设备也能带走）
-    if (prefs) applyPrefs(prefs);
-  } catch {
-    state.user = null;
-  }
+  state.user = booted.user || null;
+  // 服务端设置是准绳（换设备也能带走）
+  if (booted.prefs) applyPrefs(booted.prefs);
 
   if (!state.user) {
     if (state.guest.enabled) {
@@ -718,6 +762,13 @@ async function boot() {
 
   renderShell();
   route();
+  // 空闲时预取常用页面，切页时不用再等网络
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+  idle(() => {
+    loadView.library();
+    loadView.tasks();
+    loadView.assets();
+  });
 }
 
 function afterLogin(user, prefs) {

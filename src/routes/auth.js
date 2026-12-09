@@ -1,6 +1,6 @@
 import { hashPassword, verifyPassword } from "../lib/crypto.js";
 import { ok, fail, parseBody, str, nowIso } from "../lib/http.js";
-import { publicUser, createSession, sessionCookie, destroySession, clearCookie } from "../lib/session.js";
+import { publicUser, createSession, sessionCookie, destroySession, clearCookie, currentUser } from "../lib/session.js";
 import { getSettings, setSetting, isInstalled } from "../lib/db.js";
 import { normalizeGuestPages } from "../lib/guest.js";
 import { uid } from "../lib/crypto.js";
@@ -44,6 +44,29 @@ export async function setupStatus(env) {
     guestAccess: settings.guest_access === "1",
     guestPages: settings.guest_access === "1" ? normalizeGuestPages(settings.guest_pages) : [],
     oauth: { github: await oauthSetupStatus(env) },
+  });
+}
+
+/** 一次请求拿到启动所需的全部状态：站点设置 + 当前用户 + 偏好 */
+export async function bootstrap(env, req) {
+  const settings = await getSettings(env);
+  let user = null;
+  let prefs = null;
+  try {
+    user = await currentUser(env, req);
+    if (user) prefs = await getUserPrefs(env, user.id);
+  } catch {
+    user = null;
+  }
+  return ok({
+    installed: isInstalled(settings),
+    appName: settings.app_name || env.APP_NAME || "云课堂",
+    allowRegister: settings.allow_register !== "0",
+    guestAccess: settings.guest_access === "1",
+    guestPages: settings.guest_access === "1" ? normalizeGuestPages(settings.guest_pages) : [],
+    oauth: { github: await oauthSetupStatus(env) },
+    user: user ? publicUser(user) : null,
+    prefs,
   });
 }
 

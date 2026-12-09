@@ -2584,3 +2584,66 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
   animation-delay: calc(var(--i, 0) * 32ms);
 }
 
+
+/* ============================================================
+   苹果式动效层：弹簧、滑动指示、触感反馈
+   ============================================================ */
+:root {
+  --spring: cubic-bezier(.34, 1.22, .64, 1);
+  --spring-soft: cubic-bezier(.26, 1.08, .48, 1);
+}
+
+/* 侧栏选中滑块：跟随当前项滑动，替代生硬换色 */
+.rail-glide {
+  position: absolute; top: 0; left: 12px; width: calc(100% - 24px); height: 46px;
+  border-radius: 99px; background: var(--brand-soft); opacity: 0; z-index: 0;
+  pointer-events: none; transition: transform .38s var(--spring), opacity .18s var(--ease-out);
+}
+.rail-item { position: relative; z-index: 1; }
+.rail.glide-on .rail-item.active { background: transparent; }
+.rail.glide-on .rail-item.active:hover { background: var(--brand-soft); }
+
+/* 底部导航选中块 */
+.bn-glide {
+  position: absolute; top: 7px; left: 0; width: 46px; height: 34px; border-radius: 12px;
+  background: var(--brand-soft); opacity: 0; z-index: 0; pointer-events: none;
+  transition: transform .36s var(--spring), opacity .18s var(--ease-out);
+}
+.bottom-nav .item { position: relative; z-index: 1; }
+
+/* 触感：按下即时收缩，回弹带一点弹性 */
+.btn { transition: background .18s var(--ease-out), color .18s var(--ease-out), border-color .18s var(--ease-out), box-shadow .22s var(--ease-out), transform .13s var(--spring); }
+.chip { transition: background .18s var(--ease-out), color .18s var(--ease-out), border-color .18s var(--ease-out), transform .13s var(--spring); }
+.icon-btn, .avatar-btn { transition: background .18s var(--ease-out), transform .14s var(--spring), box-shadow .2s var(--ease-out); }
+.asset-slot.got .asset-art { transition: box-shadow .26s var(--ease-out), transform .2s var(--spring); }
+
+/* 卡片：hover 微抬，缓动更软 */
+.res-card { transition: transform .26s var(--spring-soft), box-shadow .26s var(--ease-out), border-color .22s var(--ease-out); }
+.task-card { transition: transform .26s var(--spring-soft), box-shadow .26s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .res-card:hover { transform: translateY(-2px) scale(1.006); }
+  .task-card:hover { transform: translateY(-2px); }
+  .asset-slot.got:hover .asset-art { transform: translateY(-2px) scale(1.02); }
+}
+
+/* 输入控件：聚焦时描边与光晕平滑亮起 */
+input, textarea, select {
+  transition: border-color .18s var(--ease-out), box-shadow .2s var(--ease-out), background-color .18s var(--ease-out);
+}
+
+/* 弹层与吐司：弹性入场 */
+dialog.modal {
+  transition: opacity .18s var(--ease-out), transform .34s var(--spring), display .2s allow-discrete, overlay .2s allow-discrete;
+  transform: translateY(14px) scale(.96);
+}
+@starting-style { dialog.modal[open] { opacity: 0; transform: translateY(14px) scale(.96); } }
+dialog.modal[open] { transform: none; }
+@starting-style { dialog.modal[open]::backdrop { opacity: 0; } }
+
+.toast { transition: opacity .16s var(--ease-out), transform .34s var(--spring); transform: translateY(16px) scale(.96); }
+.toast.leaving { transition-duration: .16s; transform: translateY(6px) scale(.97); }
+.user-menu { animation: menuIn .26s var(--spring); }
+
+/* 换页第一帧：旧内容先退一档，避免点了没反应 */
+#view { transition: opacity .18s cubic-bezier(.22, 1, .36, 1); }
+#view.view-switching { opacity: .62; }

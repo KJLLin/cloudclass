@@ -28,6 +28,7 @@ const onlyTeacher = { auth: true, role: "teacher" };
 // ---------- 系统 ----------
 add("GET", "/api/health", async () => ok({ time: new Date().toISOString() }));
 add("GET", "/api/setup/status", (ctx) => auth.setupStatus(ctx.env));
+add("GET", "/api/bootstrap", (ctx) => auth.bootstrap(ctx.env, ctx.req));
 add("POST", "/api/setup", (ctx) => auth.setup(ctx.env, ctx.req));
 
 // ---------- 账号 ----------
@@ -277,6 +278,21 @@ export default {
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
       headers.set("cache-control", "no-cache");
       return new Response(asset.body, { status: asset.status, headers });
+    }
+    // 静态缓存策略：带版本号的资源与哈希命名的卡图可以长期缓存，其余保持验证式缓存
+    if (asset.ok) {
+      const path = url.pathname;
+      let cacheControl = "";
+      const versioned = url.searchParams.has("v");
+      if (path.startsWith("/assets/cards/") || versioned) cacheControl = "public, max-age=31536000, immutable";
+      else if (path.startsWith("/assets/img/") || path.startsWith("/assets/avatars/") || path.startsWith("/icon-") || path.startsWith("/apple-touch-icon"))
+        cacheControl = "public, max-age=604800";
+      else if (path.startsWith("/favicon")) cacheControl = "public, max-age=2592000";
+      if (cacheControl) {
+        const headers = new Headers(asset.headers);
+        headers.set("cache-control", cacheControl);
+        return withSecurityHeaders(new Response(asset.body, { status: asset.status, headers }));
+      }
     }
     return withSecurityHeaders(asset);
   },

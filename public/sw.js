@@ -1,5 +1,14 @@
-/* 站点静态图片与上传资源：先把常用图片放进本地缓存，再从缓存返回。 */
+/* 站点静态资源与上传资源缓存：二次访问直接走本地。 */
+const VERSION = new URL(self.location.href).searchParams.get("v") || "0";
 const IMAGE_CACHE = "cc-img-v1";
+const SHELL_CACHE = "cc-shell-" + VERSION;
+const SHELL_ASSETS = [
+  "/assets/css/app.css?v=" + VERSION,
+  "/assets/js/app.js?v=" + VERSION,
+  "/assets/js/api.js",
+  "/assets/js/ui.js",
+  "/assets/js/views/home.js",
+];
 const STATIC_IMAGES = [
   "/favicon.svg",
   "/favicon-32.png",
@@ -23,12 +32,21 @@ const STATIC_IMAGES = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(IMAGE_CACHE);
+      const images = await caches.open(IMAGE_CACHE);
       await Promise.all(
         STATIC_IMAGES.map(async (url) => {
           try {
             const response = await fetch(url, { cache: "reload" });
-            if (response.ok) await cache.put(url, response);
+            if (response.ok) await images.put(url, response);
+          } catch {}
+        })
+      );
+      const shell = await caches.open(SHELL_CACHE);
+      await Promise.all(
+        SHELL_ASSETS.map(async (url) => {
+          try {
+            const response = await fetch(url, { cache: "reload" });
+            if (response.ok) await shell.put(url, response);
           } catch {}
         })
       );
@@ -42,7 +60,13 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => key.startsWith("cc-img-") && key !== IMAGE_CACHE).map((key) => caches.delete(key))
+        keys
+          .filter(
+            (key) =>
+              (key.startsWith("cc-img-") && key !== IMAGE_CACHE) ||
+              (key.startsWith("cc-shell-") && key !== SHELL_CACHE)
+          )
+          .map((key) => caches.delete(key))
       );
       await self.clients.claim();
     })()
@@ -52,6 +76,15 @@ self.addEventListener("activate", (event) => {
 async function fromImageCache(request) {
   const cache = await caches.open(IMAGE_CACHE);
   const hit = await cache.match(request, { ignoreSearch: true });
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response.clone());
+  return response;
+}
+
+async function fromShellCache(request) {
+  const cache = await caches.open(SHELL_CACHE);
+  const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
   if (response.ok) await cache.put(request, response.clone());
@@ -73,6 +106,18 @@ self.addEventListener("fetch", (event) => {
 
   if (request.destination === "image") {
     event.respondWith(fromImageCache(request));
+    return;
+  }
+
+  // 样式、脚本、字体：版本化的本地缓存，二次访问零请求
+  if (
+    url.pathname.startsWith("/assets/") &&
+    (request.destination === "script" ||
+      request.destination === "style" ||
+      request.destination === "font" ||
+      /\.(?:js|css|woff2?)$/.test(url.pathname))
+  ) {
+    event.respondWith(fromShellCache(request));
     return;
   }
 

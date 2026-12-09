@@ -34,6 +34,8 @@ export async function upload(path, formData) {
   return data;
 }
 
+export const bootstrap = () => api("/bootstrap");
+
 export const auth = {
   me: () => api("/auth/me"),
   status: () => api("/setup/status"),

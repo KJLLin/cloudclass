@@ -63,7 +63,7 @@ function monthLabel(key) {
 function artHtml(status, animate = false) {
   const q = quoteOf(status.day);
   return `<article class="checkin-art${animate ? " enter" : ""}" data-checkin-state="done">
-    <img src="${imageOf(status.day)}" alt="" loading="lazy" decoding="async" />
+    <img src="${imageOf(status.day)}" alt="" fetchpriority="high" decoding="async" />
     <div class="ci-art-top">
       <span class="ci-streak">${icon("flame", 13)} 连续 ${status.streak} 天</span>
       <span class="ci-date-mini">${prettyDate(status.day)}</span>
@@ -118,6 +118,11 @@ function guestHtml() {
 
 export function checkinSlot() {
   return `<div class="checkin-slot" id="checkin-slot"></div>`;
+}
+
+/** 访客首页首帧就把今日配图放上，让图片与接口同时出发，LCP 少等一个来回 */
+export function guestPreview() {
+  return guestHtml();
 }
 
 export async function mountCheckin(view, ctx) {

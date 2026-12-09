@@ -701,6 +701,12 @@ export async function renderResource(view, ctx, id) {
       r.likes += res.liked ? 1 : -1;
       view.querySelector("#like-count").textContent = r.likes;
       likeBtn.classList.toggle("tonal", r.liked);
+      if (res.liked && likeBtn.animate) {
+        likeBtn.animate(
+          [{ transform: "scale(1)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }],
+          { duration: 420, easing: "cubic-bezier(.34,1.42,.64,1)" }
+        );
+      }
       likeBtn.classList.toggle("outline", !r.liked);
       likeBtn.classList.remove("pop");
       void likeBtn.offsetWidth;
