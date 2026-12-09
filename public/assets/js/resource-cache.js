@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261209o";
+const SW_URL = "/sw.js?v=20261209t";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -351,9 +351,47 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
       if (signal?.aborted) throw Object.assign(new Error("已跳过缓存"), { name: "AbortError" });
       const res = await fetch(url, { credentials: "same-origin", cache: "reload", signal });
       if (!res.ok) throw new Error(`文件 ${url} 加载失败（${res.status}）`);
-      await cache.put(url, res.clone());
+      const declared = Number(res.headers.get("content-length")) || 0;
+      let received = 0;
+      let body;
+      if (res.body) {
+        // 边读边报字节进度，进度条和速度才不是一格一格跳
+        const chunks = [];
+        const reader = res.body.getReader();
+        while (true) {
+          if (signal?.aborted) throw Object.assign(new Error("已跳过缓存"), { name: "AbortError" });
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length) {
+            chunks.push(value);
+            received += value.length;
+            onProgress?.({
+              doneFiles,
+              totalFiles: files.length,
+              doneBytes: doneBytes + received,
+              totalBytes,
+              fileBytes: received,
+              fileTotal: declared || sizes.get(url) || 0,
+            });
+          }
+        }
+        body = new Blob(chunks);
+      } else {
+        body = await res.blob();
+        received = body.size;
+      }
+      await cache.put(
+        url,
+        new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": res.headers.get("content-type") || "application/octet-stream",
+            "content-length": String(received || body.size || 0),
+          },
+        })
+      );
       doneFiles += 1;
-      doneBytes += sizes.get(url) || 0;
+      doneBytes += received;
       onProgress?.({ doneFiles, totalFiles: files.length, doneBytes, totalBytes });
     }
     const metaBody = {

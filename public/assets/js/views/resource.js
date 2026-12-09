@@ -71,11 +71,12 @@ function packageLauncherHtml(r) {
         <div class="pl-sub">共 ${fmtSize(total)}，点一张卡片就开始；看一半也能随时换。</div>
       </div>
       <div class="pl-cache">
-        <span class="pl-cache-note" data-pl-note>还没保存到本地</span>
-        <button type="button" class="pl-cache-btn" data-pl-cache>${icon("download", 14)} 离线保存整套</button>
+        <span class="pl-cache-note" data-pl-note>准备保存…</span>
+        <button type="button" class="pl-cache-btn" data-pl-cache>${icon("download", 14)} 本地缓存</button>
       </div>
     </div>
     <div class="pl-bar" data-pl-track hidden><i data-pl-bar></i></div>
+    <div class="pl-stat" data-pl-stat hidden><span data-pl-size></span><span data-pl-speed></span></div>
     <div class="pl-grid">
       ${files
         .map(
@@ -88,7 +89,7 @@ function packageLauncherHtml(r) {
         )
         .join("")}
     </div>
-    <div class="pl-foot"><span>提示：先点「离线保存整套」，断网也能打开；视频、图片、PDF 打开时也会顺手存下。</span></div>
+    <div class="pl-foot"><span>提示：点开任意内容会先把整套存到本机再播放，准备好后自动打开；也可以先点「本地缓存」提前存好。</span></div>
   </div>`;
 }
 
@@ -278,6 +279,7 @@ export async function renderResource(view, ctx, id) {
             <span class="spacer"></span>
             <span class="pill kind-pill">${KIND_LABELS[r.kind] || "资源"}</span>
             ${pkgMulti ? `<button class="pill" id="switch-file" style="border:0;cursor:pointer" hidden>切换内容</button>` : ""}
+            ${pkgMulti ? `<span class="pill cache-bg" id="cache-bg" hidden></span>` : ""}
             ${r.kind !== "link" ? `<span class="pill cache-pill" id="cache-pill" hidden></span>` : ""}
             ${r.kind !== "link" ? `<button class="pill" id="fullscreen" style="border:0;cursor:pointer">全屏</button>` : ""}
           </div>
@@ -623,9 +625,29 @@ export async function renderResource(view, ctx, id) {
   };
 
   let viewingFromLaunch = false;
+  let openSeq = 0;
+  let fallbackNotified = false;
+
+  const markPending = (path, labelText = "准备中") => {
+    view.querySelectorAll("[data-open-file]").forEach((card) => {
+      const on = card.dataset.openFile === path;
+      card.classList.toggle("pending", on);
+      if (!on) return;
+      const state = card.querySelector("[data-pl-state]");
+      if (state) {
+        state.classList.remove("on");
+        const t = state.querySelector("[data-pl-text]");
+        if (t) t.textContent = labelText;
+      }
+    });
+  };
+  const clearPending = () => {
+    view.querySelectorAll(".pl-card.pending").forEach((c) => c.classList.remove("pending"));
+  };
 
   const openPackageFile = async (path, { fromLaunch = false } = {}) => {
     if (!frameEl || !path) return;
+    const seq = ++openSeq;
     const ext = extOf(path);
     const online = `/pkg/${r.id}/${encodePath(path)}`;
     const backLabel = fromLaunch ? "返回选择" : "返回课件";
@@ -633,6 +655,17 @@ export async function renderResource(view, ctx, id) {
       setTimeout(() => view.querySelector(".player")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
     };
 
+    // 先等整套存到本机，再播放；失败才退回在线
+    if (!cacheReady) {
+      if (fromLaunch) markPending(path, "准备中");
+      const ok = await autoCache();
+      if (seq !== openSeq) return;
+      if (!ok && !fallbackNotified) {
+        fallbackNotified = true;
+        toast("整套课件没存成功，先在线打开", "error");
+      }
+    }
+    clearPending();
     if (launchEl && !launchEl.hidden) hideLaunch();
     if (switchBtn) switchBtn.hidden = false;
 
@@ -654,7 +687,6 @@ export async function renderResource(view, ctx, id) {
         setPill("在线播放", false);
       }
       frameWrap?.classList.add("loaded");
-      if (!cacheComplete) cacheAll({ silent: true });
       focusPlayer();
       return;
     }
@@ -711,7 +743,16 @@ export async function renderResource(view, ctx, id) {
   const launchEl = view.querySelector("#pkg-launch");
   const switchBtn = view.querySelector("#switch-file");
   let cacheComplete = false;
+  let cacheReady = false;
+  let cacheFailed = false;
   let caching = false;
+  let progressPct = 0;
+
+  const fmtSpeed = (n) => {
+    if (!n || n < 1024) return "正在连接…";
+    if (n < 1048576) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB/s`;
+    return `${(n / 1048576).toFixed(1)} MB/s`;
+  };
 
   const hideLaunch = () => {
     if (!launchEl || launchEl.hidden) return;
@@ -787,22 +828,45 @@ export async function renderResource(view, ctx, id) {
     const total = (r.files || []).length;
     const have = await cachedPaths();
     cacheComplete = total > 0 && have.size >= total;
-    view.querySelectorAll("[data-pl-state]").forEach((el) => {
-      const on = have.has(el.dataset.plState);
-      el.classList.toggle("on", on);
-      const t = el.querySelector("[data-pl-text]");
-      if (t) t.textContent = on ? "已缓存" : "在线";
-    });
+    if (cacheComplete) cacheReady = true;
+    if (!caching) {
+      view.querySelectorAll("[data-pl-state]").forEach((el) => {
+        const on = have.has(el.dataset.plState);
+        el.classList.toggle("on", on);
+        const t = el.querySelector("[data-pl-text]");
+        if (t) t.textContent = on ? "已缓存" : "在线";
+      });
+    }
     const note = view.querySelector("[data-pl-note]");
     const btn = view.querySelector("[data-pl-cache]");
+    const stat = view.querySelector("[data-pl-stat]");
+    const sizeEl = view.querySelector("[data-pl-size]");
+    const speedEl = view.querySelector("[data-pl-speed]");
+    const track = view.querySelector("[data-pl-track]");
+    const bar = view.querySelector("[data-pl-bar]");
     if (cacheComplete) {
       if (note) note.textContent = "整套已保存，断网可看";
       if (btn) {
         btn.disabled = true;
         btn.innerHTML = `${icon("check", 14)} 已保存`;
       }
-    } else if (note && !caching) {
-      note.textContent = have.size ? `本地已存 ${have.size} / ${total}` : "还没保存到本地";
+      if (track) track.hidden = true;
+      if (bar) bar.style.width = "100%";
+      if (stat) stat.hidden = false;
+      if (sizeEl) sizeEl.textContent = `${fmtSize(r.size || 0)} · ${total} 个文件`;
+      if (speedEl) speedEl.textContent = "已在本机";
+    } else if (!caching) {
+      if (note) {
+        note.textContent = cacheFailed
+          ? "本地保存失败，卡片可以直接在线打开"
+          : have.size
+            ? `本地已存 ${have.size} / ${total}`
+            : "还没保存到本地";
+      }
+      if (btn && !caching) {
+        btn.disabled = false;
+        btn.innerHTML = `${icon("download", 14)} ${cacheFailed ? "重试缓存" : "本地缓存"}`;
+      }
     }
   };
 
@@ -819,44 +883,130 @@ export async function renderResource(view, ctx, id) {
     } catch {}
   };
 
-  const cacheAll = async ({ silent = false } = {}) => {
-    if (caching || cacheComplete) return;
-    caching = true;
-    const track = view.querySelector("[data-pl-track]");
-    const bar = view.querySelector("[data-pl-bar]");
-    const note = view.querySelector("[data-pl-note]");
-    const btn = view.querySelector("[data-pl-cache]");
-    if (track) track.hidden = false;
-    if (btn) btn.disabled = true;
-    try {
-      const result = await prepareResource(r, {
-        ownerId: ctx.user?.id || "guest",
-        onProgress: ({ doneFiles, totalFiles, doneBytes, totalBytes }) => {
-          const pct = totalBytes ? (doneBytes / totalBytes) * 100 : totalFiles ? (doneFiles / totalFiles) * 100 : 0;
-          if (bar) bar.style.width = `${Math.max(2, Math.round(pct))}%`;
-          if (note) note.textContent = `正在保存 ${doneFiles} / ${totalFiles}`;
-        },
-      });
-      if (result.mode === "cached" || result.mode === "fresh") {
-        cacheComplete = true;
-        if (bar) bar.style.width = "100%";
-        if (!silent) toast(`整套课件已保存到本地（${result.fileCount || 0} 个文件），下次秒开`, "success");
-      } else if (note) {
-        note.textContent = cacheFallbackText(result.reason);
+  /** 整套存到本机：进度条按字节走，带速度和剩余时间；返回是否成功 */
+  let cachePromise = null;
+  const autoCache = ({ announce = false, retry = false } = {}) => {
+    if (!launchEl) return Promise.resolve(false);
+    if (retry) cacheFailed = false;
+    if (cacheReady) return Promise.resolve(true);
+    if (cacheFailed) return Promise.resolve(false);
+    if (cachePromise) return cachePromise;
+    const run = async () => {
+      caching = true;
+      const track = view.querySelector("[data-pl-track]");
+      const bar = view.querySelector("[data-pl-bar]");
+      const stat = view.querySelector("[data-pl-stat]");
+      const sizeEl = view.querySelector("[data-pl-size]");
+      const speedEl = view.querySelector("[data-pl-speed]");
+      const note = view.querySelector("[data-pl-note]");
+      const btn = view.querySelector("[data-pl-cache]");
+      if (track) track.hidden = false;
+      if (stat) stat.hidden = false;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "保存中…";
       }
-    } catch {
-      if (note) note.textContent = "本地保存失败，仍可在线打开";
-    } finally {
-      caching = false;
-      if (track) setTimeout(() => (track.hidden = true), 600);
-      refreshCacheState();
-    }
+      if (note) note.textContent = "正在检查本地缓存…";
+      let lastT = 0;
+      let lastB = 0;
+      let speed = 0;
+      try {
+        const result = await prepareResource(r, {
+          ownerId: ctx.user?.id || "guest",
+          onProgress: ({ doneFiles, totalFiles, doneBytes, totalBytes }) => {
+            if (!view.isConnected) return;
+            const now = performance.now();
+            if (!lastT) {
+              lastT = now;
+              lastB = doneBytes;
+            }
+            const dt = (now - lastT) / 1000;
+            if (dt >= 0.25) {
+              const inst = (doneBytes - lastB) / dt;
+              speed = speed ? speed * 0.7 + inst * 0.3 : inst;
+              lastT = now;
+              lastB = doneBytes;
+            }
+            const pct = totalBytes
+              ? Math.min(100, (doneBytes / totalBytes) * 100)
+              : totalFiles
+                ? ((doneFiles + 0.2) / totalFiles) * 100
+                : 0;
+            progressPct = Math.round(pct);
+            if (bar) bar.style.width = `${Math.max(2, progressPct)}%`;
+            if (note) note.textContent = `正在保存 ${Math.min(doneFiles + 1, totalFiles)} / ${totalFiles}`;
+            if (sizeEl) sizeEl.textContent = `${fmtSize(doneBytes)} / ${fmtSize(totalBytes)}`;
+            const bg = view.querySelector("#cache-bg");
+            if (bg) {
+              bg.hidden = false;
+              bg.textContent = `本地缓存 ${Math.min(doneFiles + 1, totalFiles)}/${totalFiles}`;
+            }
+            if (speedEl) {
+              const enough = totalBytes && doneBytes > totalBytes * 0.02;
+              if (speed > 0 && enough && totalBytes > doneBytes) {
+                const remain = (totalBytes - doneBytes) / speed;
+                const label = remain < 60 ? `还剩 ${Math.max(1, Math.round(remain))} 秒` : `还剩 ${Math.round(remain / 60)} 分`;
+                speedEl.textContent = `${fmtSpeed(speed)} · ${label}`;
+              } else {
+                speedEl.textContent = fmtSpeed(speed);
+              }
+            }
+          },
+        });
+        if (result.mode === "cached" || result.mode === "fresh") {
+          cacheReady = true;
+          cacheComplete = true;
+          cacheFailed = false;
+          if (bar) bar.style.width = "100%";
+          if (announce) toast(`整套课件已保存到本地（${result.fileCount || 0} 个文件），下次秒开`, "success");
+          const bgDone = view.querySelector("#cache-bg");
+          if (bgDone) {
+            bgDone.textContent = `已保存 ${result.fileCount || totalFiles} 个文件`;
+            setTimeout(() => {
+              if (bgDone) bgDone.hidden = true;
+            }, 2600);
+          }
+        } else {
+          cacheFailed = true;
+          if (note) note.textContent = cacheFallbackText(result.reason);
+          if (speedEl) speedEl.textContent = "改为在线打开";
+          const bgFail = view.querySelector("#cache-bg");
+          if (bgFail) bgFail.hidden = true;
+        }
+      } catch {
+        cacheFailed = true;
+        if (note) note.textContent = "本地保存失败，卡片可以直接在线打开";
+      } finally {
+        caching = false;
+        const btn2 = view.querySelector("[data-pl-cache]");
+        if (btn2 && !cacheComplete) {
+          btn2.disabled = false;
+          btn2.innerHTML = `${icon("download", 14)} ${cacheFailed ? "重试缓存" : "本地缓存"}`;
+        }
+        if (cacheFailed) {
+          const bgFail2 = view.querySelector("#cache-bg");
+          if (bgFail2) bgFail2.hidden = true;
+        }
+        await refreshCacheState();
+      }
+      return cacheReady;
+    };
+    cachePromise = run().finally(() => {
+      cachePromise = null;
+    });
+    return cachePromise;
+  };
+
+  const openCard = (card) => {
+    const path = card.dataset.openFile;
+    if (!path) return;
+    openPackageFile(path, { fromLaunch: true });
   };
 
   view.querySelectorAll("[data-open-file]").forEach((card) => {
-    card.addEventListener("click", () => openPackageFile(card.dataset.openFile, { fromLaunch: true }));
+    card.addEventListener("click", () => openCard(card));
   });
-  view.querySelector("[data-pl-cache]")?.addEventListener("click", () => cacheAll());
+  view.querySelector("[data-pl-cache]")?.addEventListener("click", () => autoCache({ announce: true, retry: true }));
   switchBtn?.addEventListener("click", backToLaunch);
   if (launchEl) refreshCacheState();
 
