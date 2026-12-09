@@ -322,7 +322,7 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
 }
 
 export function activateRipples(root = document) {
-  root.querySelectorAll(".btn, .chip, .rail-item").forEach((el) => {
+  root.querySelectorAll(".btn, .chip").forEach((el) => {
     if (el.dataset.rippleBound) return;
     el.dataset.rippleBound = "1";
     el.addEventListener("pointerdown", (e) => {
