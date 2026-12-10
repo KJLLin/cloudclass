@@ -380,8 +380,8 @@ export async function renderPublish(view, ctx, editId) {
       <div class="pkg-tree">${rows}</div>
       ${
         state.zipEntry
-          ? `<div class="pkg-entry-note">${icon("check", 14)} 入口页面：<code>${escapeHtml(state.zipEntry)}</code></div>`
-          : `<div class="pkg-entry-note err">${icon("close", 14)} 没找到入口页面，请在压缩包根目录放一个 <code>index.html</code></div>`
+          ? `<div class="pkg-entry-note">${icon("check", 14)} 入口页面：<code>${escapeHtml(state.zipEntry)}</code>，发布后不列入内容清单</div>`
+          : `<div class="pkg-entry-note">${icon("check", 14)} 没有入口页面，发布会自动生成一份入口（不占内容清单）</div>`
       }`;
     pkgIdle.hidden = true;
     pkgLoading.hidden = true;
@@ -390,7 +390,7 @@ export async function renderPublish(view, ctx, editId) {
       e.stopPropagation();
       resetPkg();
     });
-    if (!state.zipEntry) showMsg("压缩包里找不到 index.html，发布后无法播放", "error");
+    if (!state.zipEntry) showMsg("没有入口页面，发布会自动生成入口，内容照常打开", "ok");
     else if (files.length > 60) showMsg("文件较多，首次加载可能需要几秒", "ok");
     else pkgMsg.hidden = true;
   }
@@ -490,7 +490,6 @@ export async function renderPublish(view, ctx, editId) {
 
     if (state.kind === "pkg" && !editing) {
       if (!state.zipFile) return toast("请上传一个 zip 课件包", "error");
-      if (!state.zipEntry) return toast("压缩包里缺少入口 index.html", "error");
     }
     if (state.kind !== "link" && state.kind !== "pkg") {
       const html = currentHtml();

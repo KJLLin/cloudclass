@@ -9,6 +9,9 @@ async function migrate(env) {
   if (sql && !/allow_download/i.test(sql)) {
     await env.DB.prepare("ALTER TABLE resources ADD COLUMN allow_download INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (sql && !/entry_generated/i.test(sql)) {
+    await env.DB.prepare("ALTER TABLE resources ADD COLUMN entry_generated INTEGER NOT NULL DEFAULT 0").run();
+  }
 }
 
 /** 首次请求自动建表（幂等），避免部署时必须手动跑迁移 */

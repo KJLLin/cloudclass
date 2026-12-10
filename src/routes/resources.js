@@ -101,7 +101,12 @@ export async function listResources(env, user, url) {
     SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
            r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status, r.allow_download,
            (r.content IS NOT NULL) AS has_file, r.link_url,
-           (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) AS file_count,
+           (CASE WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
+                     AND ( r.entry_generated = 1
+                        OR ( EXISTS (SELECT 1 FROM resource_files f WHERE f.resource_id = r.id AND lower(f.path) = 'index.html')
+                             AND (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id AND (lower(f.path) LIKE '%.html' OR lower(f.path) LIKE '%.htm')) > 1 ) )
+                 THEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) - 1
+                 ELSE (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) END) AS file_count,
            u.display_name AS author, u.avatar AS author_avatar,
            (SELECT COUNT(*) FROM comments c WHERE c.resource_id = r.id) AS comment_count
       FROM resources r JOIN users u ON u.id = r.author_id
@@ -171,18 +176,29 @@ export async function getResource(env, user, id) {
   }
   let files = [];
   let entry = null;
+  let contentSize = 0;
   if (row.kind === "pkg") {
     const fr = await env.DB.prepare(
       "SELECT path, content_type, size FROM resource_files WHERE resource_id = ? ORDER BY path"
     )
       .bind(id)
       .all();
-    files = (fr.results || []).map((f) => ({ path: f.path, type: f.content_type, size: f.size }));
-    entry = pickEntry(files);
+    const all = (fr.results || []).map((f) => ({ path: f.path, type: f.content_type, size: f.size }));
+    const split = splitPackageFiles(all, row.entry_generated === 1);
+    entry = split.entry;
+    files = split.files;
+    contentSize = files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
   }
   // 上传者/管理员自己始终能拿到原文件；普通用户要看资源是否开放下载
   const canDownload = row.allow_download === 1 || Boolean(user && (isAdmin(user) || row.author_id === user.id));
-  const mapped = { ...mapResource(row), liked, size: row.size, files, entry, canDownload };
+  const mapped = {
+    ...mapResource(row),
+    liked,
+    size: row.kind === "pkg" ? contentSize : row.size,
+    files,
+    entry,
+    canDownload,
+  };
   if (row.kind === "pkg") {
     mapped.fileCount = files.length;
     mapped.hasFile = files.length > 0;
@@ -210,6 +226,64 @@ async function readUpload(req) {
   return { fields: body, html: typeof body.html === "string" ? body.html : null, zip: null };
 }
 
+
+/** 没有入口页的压缩包：上传时自动生成一份入口，按文件名列目录 */
+function autoEntryHtml(files, { title, summary }) {
+  const esc = (v) =>
+    String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmt = (n) => (!n ? "—" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+  const rows = files
+    .map((f) => {
+      const href = f.path.split("/").map(encodeURIComponent).join("/");
+      return `<li><a href="${href}"><span>${esc(f.path)}</span><em>${fmt(f.size)}</em></a></li>`;
+    })
+    .join("");
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px 20px;
+    background: #f6f8fc; color: #1b2130; font: 15px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { width: min(640px, 100%); background: #fff; border: 1px solid #e5eaf2; border-radius: 18px;
+    box-shadow: 0 2px 6px rgba(16,24,40,.06), 0 18px 44px rgba(16,24,40,.08); padding: 28px 26px 22px; }
+  .k { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #7c8796; margin: 0; }
+  h1 { margin: 8px 0 6px; font-size: 22px; letter-spacing: -.01em; }
+  .sub { margin: 0 0 18px; color: #5b6676; font-size: 13.5px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  li a { display: flex; justify-content: space-between; gap: 14px; padding: 10px 12px; border-radius: 11px;
+    border: 1px solid #e5eaf2; color: inherit; text-decoration: none; background: #fbfcff; }
+  li a:hover { background: #f1f5fb; border-color: #cdd6e3; }
+  li a span { overflow-wrap: anywhere; }
+  li a em { font-style: normal; color: #7c8796; font-size: 12px; flex: none; }
+  .foot { margin: 18px 0 0; font-size: 12px; color: #7c8796; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0d1015; color: #e8edf6; }
+    main { background: #151a22; border-color: #232b37; box-shadow: none; }
+    li a { background: #1b212b; border-color: #232b37; }
+    li a:hover { background: #222a35; }
+    .sub, .foot, .k, li a em { color: #8b96a8; }
+  }
+</style></head>
+<body><main>
+  <p class="k">课件包 · 入口</p>
+  <h1>${esc(title)}</h1>
+  ${summary ? `<p class="sub">${esc(summary)}</p>` : ""}
+  <ul>${rows}</ul>
+  <p class="foot">这个入口由云课堂在上传时自动生成，点上面的文件即可查看。</p>
+</main></body></html>`;
+}
+
+
+/** 根目录 index.html 作为目录页时不算内容；单页应用的 index.html 仍算内容 */
+function splitPackageFiles(all, entryGenerated = false) {
+  const entry = pickEntry(all);
+  if (!entry || all.length < 2) return { entry, files: all, hidden: false };
+  const htmlCount = all.filter((f) => /\.html?$/i.test(f.path)).length;
+  const hide = entry.toLowerCase() === "index.html" && (entryGenerated || htmlCount > 1);
+  return { entry, files: hide ? all.filter((f) => f.path !== entry) : all, hidden: hide };
+}
+
 export async function createResource(env, user, req) {
   if (!isTeacher(user)) return fail("只有教师或管理员可以发布资源", 403);
   const { fields, html, zip } = await readUpload(req);
@@ -231,6 +305,7 @@ export async function createResource(env, user, req) {
   let content = null;
   let size = 0;
   let prepared = [];
+  let entryGenerated = 0;
 
   if (kind === "link") {
     if (!/^https?:\/\//i.test(linkUrl)) return fail("请填写以 http(s):// 开头的链接");
@@ -248,8 +323,12 @@ export async function createResource(env, user, req) {
     } catch (err) {
       return fail(err.message || "压缩包解析失败");
     }
+    if (!files.length) return fail("压缩包里没有可用的文件");
     if (!pickEntry(files)) {
-      return fail("压缩包里找不到入口页面，请把 index.html 放在根目录");
+      const html = autoEntryHtml(files, { title, summary });
+      const bytes = new TextEncoder().encode(html);
+      files.push({ path: "index.html", bytes, size: bytes.byteLength, type: "text/html; charset=utf-8" });
+      entryGenerated = 1;
     }
 
     let totalGz = 0;
@@ -278,13 +357,13 @@ export async function createResource(env, user, req) {
   const ts = nowIso();
   await env.DB.prepare(
     `INSERT INTO resources (id, title, summary, kind, category, tags, cover, content, link_url, size,
-      author_id, visibility, class_name, status, allow_download, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?)`
+      author_id, visibility, class_name, status, allow_download, entry_generated, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?)`
   )
     .bind(
       id, title, summary, kind, category, tags, cover,
       content, linkUrl || null, size,
-      user.id, visibility, className, allowDownload, ts, ts
+      user.id, visibility, className, allowDownload, entryGenerated, ts, ts
     )
     .run();
 

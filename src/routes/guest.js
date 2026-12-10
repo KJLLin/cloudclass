@@ -41,7 +41,12 @@ export async function overview(env) {
     env.DB.prepare(
       `SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
               r.featured, r.link_url, r.created_at, r.updated_at, (r.content IS NOT NULL) AS has_file,
-              (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) AS file_count,
+              (CASE WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
+                        AND ( r.entry_generated = 1
+                           OR ( EXISTS (SELECT 1 FROM resource_files f WHERE f.resource_id = r.id AND lower(f.path) = 'index.html')
+                                AND (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id AND (lower(f.path) LIKE '%.html' OR lower(f.path) LIKE '%.htm')) > 1 ) )
+                    THEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) - 1
+                    ELSE (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) END) AS file_count,
               (SELECT COUNT(*) FROM comments c WHERE c.resource_id = r.id) AS comment_count,
               u.display_name AS author, u.avatar AS author_avatar
          FROM resources r JOIN users u ON u.id = r.author_id
@@ -51,7 +56,12 @@ export async function overview(env) {
     env.DB.prepare(
       `SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
               r.featured, r.link_url, r.created_at, r.updated_at, (r.content IS NOT NULL) AS has_file,
-              (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) AS file_count,
+              (CASE WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
+                        AND ( r.entry_generated = 1
+                           OR ( EXISTS (SELECT 1 FROM resource_files f WHERE f.resource_id = r.id AND lower(f.path) = 'index.html')
+                                AND (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id AND (lower(f.path) LIKE '%.html' OR lower(f.path) LIKE '%.htm')) > 1 ) )
+                    THEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) - 1
+                    ELSE (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) END) AS file_count,
               (SELECT COUNT(*) FROM comments c WHERE c.resource_id = r.id) AS comment_count,
               u.display_name AS author, u.avatar AS author_avatar
          FROM resources r JOIN users u ON u.id = r.author_id

@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261209t";
+const SW_URL = "/sw.js?v=20261210c";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -73,7 +73,8 @@ function updatedAtOf(resource) {
 function filesFor(resource, entry) {
   if (resource.kind !== "pkg") return entry ? [entry] : [];
   const urls = (resource.files || []).map((f) => `/pkg/${resource.id}/${encodePath(f.path)}`);
-  if (entry && !urls.includes(entry)) urls.unshift(entry);
+  // 入口是上传时自动生成的包装页，不算内容，不参与缓存；单文件包本身就是入口
+  if (!urls.length && entry) urls.push(entry);
   return [...new Set(urls)];
 }
 
@@ -318,20 +319,25 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
   const name = cacheName(resource.id);
   const version = updatedAtOf(resource);
   let cache = await caches.open(name);
+  const files = filesFor(resource, entry);
+  if (!files.length) return { mode: "network", reason: "empty" };
   const meta = await readMeta(cache, resource.id);
-  if (meta && meta.updatedAt === version && (await cache.match(entry, { ignoreSearch: true }))) {
+  if (
+    meta &&
+    meta.updatedAt === version &&
+    Number(meta.fileCount) === files.length &&
+    (await cache.match(files[0], { ignoreSearch: true }))
+  ) {
     return {
       mode: "cached",
       entry,
-      fileCount: Number(meta.fileCount) || 0,
+      fileCount: files.length,
       bytes: Number(meta.bytes) || 0,
     };
   }
 
   if (meta) await caches.delete(name);
   cache = await caches.open(name);
-  const files = filesFor(resource, entry);
-  if (!files.length) return { mode: "network", reason: "empty" };
 
   const sizes = new Map();
   if (resource.kind === "pkg") {

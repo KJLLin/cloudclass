@@ -61,7 +61,7 @@ function plIcoClass(path) {
 
 /** 课件包先摆出内容清单：点哪张卡片就打开哪一个，不用先猜入口 */
 function packageLauncherHtml(r) {
-  const files = (r.files || []).slice().sort((a, b) => (b.path === r.entry) - (a.path === r.entry));
+  const files = (r.files || []).slice();
   const total = files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
   return `<div class="pkg-launch" id="pkg-launch">
     <div class="pl-head">
@@ -82,7 +82,6 @@ function packageLauncherHtml(r) {
         .map(
           (f, i) => `<button type="button" class="pl-card" data-open-file="${escapeHtml(f.path)}" style="--i:${i}" aria-label="打开 ${escapeHtml(f.path)}">
         <span class="pl-ico ${plIcoClass(f.path)}">${fileTypeLabel(f.path)}</span>
-        ${f.path === r.entry ? '<span class="pl-entry">入口</span>' : ""}
         <span class="pl-name">${escapeHtml(f.path)}</span>
         <span class="pl-meta"><span>${fmtSize(f.size)}</span><span class="pl-state" data-pl-state="${escapeHtml(f.path)}"><i class="pl-dot"></i><em data-pl-text>在线</em></span></span>
       </button>`
@@ -237,7 +236,12 @@ export async function renderResource(view, ctx, id) {
          allow="fullscreen" allowfullscreen loading="lazy" referrerpolicy="no-referrer"></iframe>
      </div>`;
 
-  const pkgMulti = r.kind === "pkg" && (r.files || []).length > 1;
+  const pkgFiles = r.files || [];
+  // 有独立入口（上传时自动生成或用户 index）时，整包都走选择界面
+  const pkgMulti =
+    r.kind === "pkg" &&
+    pkgFiles.length > 0 &&
+    !(pkgFiles.length === 1 && pkgFiles[0].path === r.entry);
   const player =
     r.kind === "link"
       ? `<div style="padding:56px 24px;text-align:center">
@@ -343,14 +347,11 @@ export async function renderResource(view, ctx, id) {
                 <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("folder", 17)} 包含文件</h2>
                 <div class="pkg-tree compact">
                   ${r.files
-                    .slice()
-                    .sort((a, b) => (b.path === r.entry) - (a.path === r.entry))
                     .slice(0, 40)
                     .map(
-                      (f) => `<button type="button" class="pkg-row ${f.path === r.entry ? "entry" : ""}" data-open="${escapeHtml(f.path)}" title="在预览区打开 ${escapeHtml(f.path)}">
+                      (f) => `<button type="button" class="pkg-row" data-open="${escapeHtml(f.path)}" title="在预览区打开 ${escapeHtml(f.path)}">
                         <span class="ftype ${fileTypeClass(f.path)}">${fileTypeLabel(f.path)}</span>
                         <span class="pn">${escapeHtml(f.path)}</span>
-                        ${f.path === r.entry ? '<span class="tag brand" style="height:18px">入口</span>' : ""}
                         <span class="sz">${fmtSize(f.size)}</span>
                         ${canDownload ? `<span class="dl-ico" data-dl="${escapeHtml(f.path)}" title="下载这个文件">${icon("download", 13)}</span>` : ""}
                       </button>`
@@ -935,7 +936,7 @@ export async function renderResource(view, ctx, id) {
             progressPct = Math.round(pct);
             if (bar) bar.style.width = `${Math.max(2, progressPct)}%`;
             if (note) note.textContent = `正在保存 ${Math.min(doneFiles + 1, totalFiles)} / ${totalFiles}`;
-            if (sizeEl) sizeEl.textContent = `${fmtSize(doneBytes)} / ${fmtSize(totalBytes)}`;
+            if (sizeEl) sizeEl.textContent = `${doneBytes ? fmtSize(doneBytes) : "0 B"} / ${fmtSize(totalBytes)}`;
             const bg = view.querySelector("#cache-bg");
             if (bg) {
               bg.hidden = false;
@@ -1025,7 +1026,7 @@ export async function renderResource(view, ctx, id) {
   fileView?.addEventListener("click", (e) => {
     const back = e.target.closest("[data-fv-back]");
     if (back) {
-      if (viewingFromLaunch) backToLaunch();
+      if (launchEl) backToLaunch();
       else restoreLesson();
       return;
     }
