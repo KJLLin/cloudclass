@@ -92,21 +92,6 @@ function packageLauncherHtml(r) {
   </div>`;
 }
 
-/** 只有一个入口页的课件包：入口不在播放器里打开 */
-function packageSoloHtml(r, entryUrl, canDownload) {
-  const href = entryUrl || `/pkg/${r.id}/`;
-  return `<div class="pkg-solo">
-    <span class="ps-ico">${icon("folder", 30)}</span>
-    <h3>这个课件包只有一个入口页</h3>
-    <p>入口页不在资源播放器窗口里打开，避免封面或目录被当成课件。用浏览器窗口打开，里面的链接和资源才完整。</p>
-    <div class="ps-actions">
-      <a class="btn" href="${escapeHtml(href)}" target="_blank" rel="noopener">${icon("play", 16)} 在浏览器打开</a>
-      ${canDownload ? `<button type="button" class="btn outline" data-dl-all>${icon("download", 16)} 下载整包</button>` : ""}
-    </div>
-    <span class="ps-hint">也可以点页面下方的「新窗口」，效果一样。</span>
-  </div>`;
-}
-
 function cacheFallbackText(reason) {
   if (reason === "unsupported") return "当前浏览器不支持本地缓存，正在在线播放";
   if (reason === "service-worker") return "本地缓存服务未就绪，正在在线播放";
@@ -266,10 +251,11 @@ export async function renderResource(view, ctx, id) {
            <a class="btn" href="${escapeHtml(r.linkUrl)}" target="_blank" rel="noopener">在新窗口打开 ${icon("link", 16)}</a>
          </div>`
       : pkgMulti
-        ? `${packageLauncherHtml(r)}${frameInner("", true, { hidden: true })}`
-        : r.kind === "pkg"
-          ? packageSoloHtml(r, entryUrl, canDownload)
-          : frameInner(entryUrl || `/files/${r.id}`, Boolean(entryUrl));
+        ? frameInner("", true, { hidden: true })
+        : frameInner(entryUrl || (r.kind === "pkg" ? `/pkg/${r.id}/` : `/files/${r.id}`), Boolean(entryUrl));
+
+  // 选择界面直接摆在资源页上，不套播放器窗口
+  const launcher = pkgMulti ? packageLauncherHtml(r) : "";
 
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
@@ -293,7 +279,9 @@ export async function renderResource(view, ctx, id) {
           </div>
         </div>
 
-        <div class="player">
+        ${launcher}
+
+        <div class="player"${pkgMulti ? " hidden" : ""}>
           <div class="player-bar">
             <span class="dot-red"></span>
             <span class="player-title">${escapeHtml(r.title)}</span>
@@ -302,7 +290,7 @@ export async function renderResource(view, ctx, id) {
             ${pkgMulti ? `<button class="pill" id="switch-file" style="border:0;cursor:pointer" hidden>切换内容</button>` : ""}
             ${pkgMulti ? `<span class="pill cache-bg" id="cache-bg" hidden></span>` : ""}
             ${r.kind !== "link" ? `<span class="pill cache-pill" id="cache-pill" hidden></span>` : ""}
-            ${r.kind !== "link" && !(r.kind === "pkg" && !pkgMulti) ? `<button class="pill" id="fullscreen" style="border:0;cursor:pointer">全屏</button>` : ""}
+            ${r.kind !== "link" ? `<button class="pill" id="fullscreen" style="border:0;cursor:pointer">全屏</button>` : ""}
           </div>
           ${player}
           ${r.kind !== "link" ? `<div class="file-view" id="file-view" hidden></div>` : ""}
@@ -685,6 +673,7 @@ export async function renderResource(view, ctx, id) {
     }
     clearPending();
     if (launchEl && !launchEl.hidden) hideLaunch();
+    setPlayer(true);
     if (switchBtn) switchBtn.hidden = false;
 
     // 课件页面 / 子页面：缓存里有就重建本地文档；没有先在线打开，后台再补缓存
@@ -772,17 +761,24 @@ export async function renderResource(view, ctx, id) {
     return `${(n / 1048576).toFixed(1)} MB/s`;
   };
 
+  // 选择界面摆在资源页上，播放器和它是同一块位置的两态：一显一隐
+  const playerEl = view.querySelector(".player");
+  const setPlayer = (on) => {
+    if (!playerEl) return;
+    playerEl.hidden = !on;
+  };
+
   const hideLaunch = () => {
     if (!launchEl || launchEl.hidden) return;
-    launchEl.classList.add("out");
-    setTimeout(() => {
-      if (launchEl.classList.contains("out")) launchEl.hidden = true;
-    }, 200);
+    launchEl.hidden = true;
+    launchEl.classList.remove("out");
+    setPlayer(true);
   };
 
   const showLaunch = () => {
     if (!launchEl) return;
     launchEl.hidden = false;
+    setPlayer(false);
     requestAnimationFrame(() => launchEl.classList.remove("out"));
   };
 
@@ -1034,7 +1030,6 @@ export async function renderResource(view, ctx, id) {
       openPackageFile(row.dataset.open);
     });
   });
-  view.querySelector("[data-dl-all]")?.addEventListener("click", () => triggerDownload(""));
   view.querySelectorAll("[data-dl]").forEach((chip) => {
     chip.addEventListener("click", (e) => {
       e.stopPropagation();

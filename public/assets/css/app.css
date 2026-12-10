@@ -784,6 +784,7 @@ img { max-width: 100%; display: block; }
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .publish-split { grid-template-columns: minmax(0, 1.35fr) minmax(280px, .9fr); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.player[hidden] { display: none; }
 .player {
   scroll-margin-top: 84px;
   position: relative; background: var(--player-bg); border-radius: var(--r-xl); overflow: hidden;
@@ -2675,17 +2676,14 @@ dialog.modal[open] { transform: none; }
 
 /* 课件包：先选内容，再打开。深色区域沿用播放器的底色，像一层内容抽屉 */
 .pkg-launch {
-  /* 选择界面跟随站点主题：浅色是白卡片，深色沿用深空底 */
-  --pl-panel-1: rgba(25, 103, 210, .075);
-  --pl-panel-2: #fbfcfe;
-  --pl-panel-3: #edf2fa;
+  /* 选择界面直接显示在资源页上，跟站点卡片同一套色 */
   --pl-ink: var(--ink);
   --pl-ink-2: var(--ink-2);
   --pl-ink-3: #6b7686;
   --pl-kicker: #8a94a3;
-  --pl-card-bg: #ffffff;
+  --pl-card-bg: #f8fafd;
   --pl-card-line: var(--line);
-  --pl-card-hover: #f6f9ff;
+  --pl-card-hover: #eef4ff;
   --pl-card-hover-line: #c6d4e8;
   --pl-card-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 26px rgba(16, 24, 40, .08);
   --pl-ico-bg: var(--surface-2);
@@ -2713,41 +2711,40 @@ dialog.modal[open] { transform: none; }
 
   min-height: 0;
   display: flex; flex-direction: column;
-  padding: 22px 24px 18px;
-  background:
-    radial-gradient(130% 120% at 10% -18%, var(--pl-panel-1) 0%, transparent 58%),
-    linear-gradient(180deg, var(--pl-panel-2) 0%, var(--pl-panel-3) 100%);
+  padding: 22px 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   color: var(--pl-ink);
   transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .2s cubic-bezier(.22, 1, .36, 1);
 }
+.pkg-launch::after { content: none; }
 :root[data-theme="dark"] .pkg-launch {
-  --pl-panel-1: #212c44;
-  --pl-panel-2: #131a29;
-  --pl-panel-3: #0c1018;
-  --pl-ink: #eef2fa;
-  --pl-ink-2: rgba(238, 242, 250, .6);
-  --pl-ink-3: rgba(238, 242, 250, .45);
-  --pl-kicker: rgba(238, 242, 250, .5);
-  --pl-card-bg: rgba(255, 255, 255, .045);
-  --pl-card-line: rgba(255, 255, 255, .09);
-  --pl-card-hover: rgba(255, 255, 255, .088);
-  --pl-card-hover-line: rgba(255, 255, 255, .2);
+  --pl-ink: #e9eef7;
+  --pl-ink-2: var(--ink-2);
+  --pl-ink-3: var(--ink-3);
+  --pl-kicker: var(--ink-3);
+  --pl-card-bg: var(--surface-2);
+  --pl-card-line: var(--line);
+  --pl-card-hover: var(--surface-3);
+  --pl-card-hover-line: var(--line-strong);
   --pl-card-shadow: 0 8px 22px rgba(0, 0, 0, .28);
-  --pl-ico-bg: rgba(255, 255, 255, .08);
-  --pl-ico-ink: #cfd9ea;
-  --pl-btn-bg: rgba(255, 255, 255, .06);
-  --pl-btn-line: rgba(255, 255, 255, .16);
-  --pl-btn-ink: #dbe7fb;
-  --pl-btn-hover: rgba(255, 255, 255, .12);
-  --pl-btn-hover-line: rgba(255, 255, 255, .26);
-  --pl-track: rgba(255, 255, 255, .12);
+  --pl-ico-bg: var(--surface-3);
+  --pl-ico-ink: var(--ink-2);
+  --pl-btn-bg: var(--surface-2);
+  --pl-btn-line: var(--line);
+  --pl-btn-ink: var(--ink);
+  --pl-btn-hover: var(--surface-3);
+  --pl-btn-hover-line: var(--line-strong);
+  --pl-track: var(--surface-3);
   --pl-fill-1: #6fa8ff;
   --pl-fill-2: #8fd0ff;
-  --pl-meta: rgba(238, 242, 250, .52);
-  --pl-dot: rgba(255, 255, 255, .35);
+  --pl-meta: var(--ink-3);
+  --pl-dot: #4a566a;
   --pl-dot-on: #6fd7a6;
   --pl-dot-ring: rgba(111, 215, 166, .18);
-  --pl-on: rgba(160, 236, 200, .9);
+  --pl-on: #8ed8a8;
   --pl-pending-bg: rgba(94, 168, 255, .14);
   --pl-pending-line: rgba(143, 194, 255, .6);
   --pl-pending-inset: rgba(143, 194, 255, .22);
