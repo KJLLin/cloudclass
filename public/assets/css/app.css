@@ -2758,6 +2758,22 @@ dialog.modal[open] { transform: none; }
 }
 .pkg-launch.out { opacity: 0; transform: scale(.986); pointer-events: none; }
 .pkg-launch[hidden] { display: none; }
+/* 只有一个入口页的课件包：入口交给浏览器窗口 */
+.pkg-solo {
+  min-height: min(46dvh, 360px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 36px 24px; text-align: center; color: var(--ink);
+  background: radial-gradient(120% 120% at 50% -12%, var(--wash) 0%, transparent 62%);
+}
+.ps-ico {
+  width: 50px; height: 50px; border-radius: 15px; display: grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand-ink);
+}
+.pkg-solo h3 { margin: 4px 0 0; font-size: 17px; letter-spacing: -.01em; }
+.pkg-solo p { margin: 0; max-width: 430px; color: var(--ink-3); font-size: 13px; line-height: 1.65; }
+.ps-actions { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.ps-hint { font-size: 11.5px; color: var(--ink-3); }
+
 .pl-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .pl-head-main { min-width: 0; }
 .pl-kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--pl-kicker); }
@@ -2826,6 +2842,7 @@ dialog.modal[open] { transform: none; }
   .player-bar { flex-wrap: wrap; row-gap: 6px; gap: 8px; }
   .player-bar .cache-bg { display: none !important; }
   .pkg-launch { padding: 16px 14px 14px; min-height: auto; }
+  .pkg-solo { padding: 28px 18px; min-height: 40dvh; }
   .pl-title { font-size: 16.5px; margin-top: 5px; }
   .pl-sub { font-size: 12px; }
   .pl-head { gap: 10px; }
