@@ -1,5 +1,5 @@
 import { auth, me, bootstrap } from "./api.js";
-import { icon, avatarHtml, activateRipples, toast, confirmDialog } from "./ui.js";
+import { icon, avatarHtml, activateRipples, toast, confirmDialog, prefersReducedMotion } from "./ui.js";
 import { renderSetup } from "./views/setup.js";
 import { renderAuth, OAUTH_ERRORS } from "./views/auth.js";
 import { GUEST_PAGE_META, renderLeaderboard, renderNotices, renderLoginPrompt } from "./views/guest.js";
@@ -130,7 +130,7 @@ function toggleTheme(e) {
     applyPrefs({ theme: next });
     if (state.user) savePrefs({ theme: next }, { silent: true }).catch(() => {});
   };
-  if (!document.startViewTransition) return apply();
+  if (!document.startViewTransition || prefersReducedMotion()) return apply();
 
   const rect = (e?.currentTarget || document.querySelector("[data-theme-toggle]"))?.getBoundingClientRect();
   const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 60;
@@ -694,10 +694,12 @@ async function route() {
   const depth = path.startsWith("/r/") ? 2 : (!path || path === "/" ? 0 : 1);
   const dir = depth >= lastDepth ? 1 : -1;
   lastDepth = depth;
-  stage.animate?.(
-    [{ opacity: .88, transform: `translateX(${dir * 14}px)` }, { opacity: 1, transform: "none" }],
-    { duration: 210, easing: "cubic-bezier(.22,1,.36,1)" }
-  );
+  if (!prefersReducedMotion()) {
+    stage.animate?.(
+      [{ opacity: .88, transform: `translateX(${dir * 14}px)` }, { opacity: 1, transform: "none" }],
+      { duration: 210, easing: "cubic-bezier(.22,1,.36,1)" }
+    );
+  }
   [...stage.querySelectorAll(".res-card, .task-card, .asset-slot.got")].forEach((el, i) => {
     el.style.setProperty("--i", String(Math.min(i, 10)));
   });

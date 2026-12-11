@@ -1,5 +1,5 @@
 import { social, tasks, guest, cards } from "../api.js";
-import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp } from "../ui.js";
+import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp, prefersReducedMotion } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
 import { renderLoginPrompt } from "./guest.js";
@@ -268,7 +268,7 @@ export async function renderHome(view, ctx) {
         pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
         pane.innerHTML = panes[viewKey];
         bindResourceCards(pane);
-        if (pane.animate) {
+        if (pane.animate && !prefersReducedMotion()) {
           pane.animate([{ opacity: .55 }, { opacity: 1 }], {
             duration: 180,
             easing: "cubic-bezier(.2, 0, 0, 1)",
@@ -303,7 +303,11 @@ async function renderPublicHome(view, ctx) {
 
   let overview, board;
   try {
-    [overview, board] = await Promise.all([guest.overview(), guest.leaderboard("week").catch(() => ({ items: [] }))]);
+    const boardAllowed = ctx.guestPages.includes("leaderboard");
+    [overview, board] = await Promise.all([
+      guest.overview(),
+      boardAllowed ? guest.leaderboard("week").catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    ]);
   } catch (err) {
     if (err.code === "guest_off" || err.code === "guest_page") {
       return renderLoginPrompt(view, ctx, { title: "这里暂时不对访客开放", message: err.message });

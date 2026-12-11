@@ -1,6 +1,6 @@
 import { resources } from "../api.js";
 import { prepareResource, resourceEntryUrl, buildLocalDocument, clearResourceCache, localMediaAssets } from "../resource-cache.js";
-import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS } from "../ui.js";
+import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS, prefersReducedMotion } from "../ui.js";
 
 const MEDIA_EXT = new Set(["mp4", "webm", "ogv", "ogg", "mp3", "m4a", "wav", "aac", "flac"]);
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
@@ -1117,7 +1117,7 @@ export async function renderResource(view, ctx, id) {
       r.likes += res.liked ? 1 : -1;
       view.querySelector("#like-count").textContent = r.likes;
       likeBtn.classList.toggle("tonal", r.liked);
-      if (res.liked && likeBtn.animate) {
+      if (res.liked && likeBtn.animate && !prefersReducedMotion()) {
         likeBtn.animate(
           [{ transform: "scale(1)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }],
           { duration: 420, easing: "cubic-bezier(.34,1.42,.64,1)" }

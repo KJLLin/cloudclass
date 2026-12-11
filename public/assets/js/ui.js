@@ -387,11 +387,24 @@ export function skeletonGrid(n = 6) {
 
 /* 提交成功的小彩带 */
 /** 数字滚动：只改 textContent，rAF 驱动，系统减弱动效时直接落位 */
+/** 是否跟随系统的「减少动态效果」设置 */
+export function prefersReducedMotion() {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
 export function countUp(el, to, { duration = 420 } = {}) {
   if (!el) return;
   const target = Number(to);
   if (!Number.isFinite(target)) {
     el.textContent = String(to);
+    return;
+  }
+  if (prefersReducedMotion()) {
+    el.textContent = String(target);
     return;
   }
   const start = performance.now();
