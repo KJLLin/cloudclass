@@ -121,6 +121,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (!/^\/(?:pkg|files)\//.test(url.pathname)) return;
+  if (!/^\/(?:pkg|files|embed)\//.test(url.pathname)) return;
   event.respondWith(fromResourceCache(request));
 });

@@ -252,6 +252,30 @@ export default {
       return withSecurityHeaders(await res.serveFile(env, user, fileMatch[1]), { frame: false });
     }
 
+    // 跨包引用：/embed/<外层包>/<被引用包>/<相对路径>
+    const embedMatch = url.pathname.match(/^\/embed\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)(\/.*)?$/);
+    if (embedMatch) {
+      let user = null;
+      try {
+        user = await currentUser(env, request);
+      } catch {
+        user = null;
+      }
+      const resp = await res.serveEmbed(
+        env,
+        user,
+        embedMatch[1],
+        embedMatch[2],
+        (embedMatch[3] || "").replace(/^\//, ""),
+        {
+          referer: request.headers.get("referer"),
+          secFetchSite: request.headers.get("sec-fetch-site"),
+          origin: url.origin,
+        }
+      );
+      return withSecurityHeaders(resp, { frame: false });
+    }
+
     // 课件包：/pkg/:id/相对路径
     const pkgMatch = url.pathname.match(/^\/pkg\/([A-Za-z0-9_-]+)(\/.*)?$/);
     if (pkgMatch) {

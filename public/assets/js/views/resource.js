@@ -232,7 +232,7 @@ export async function renderResource(view, ctx, id) {
          <button type="button" class="cache-skip" data-cache-skip>直接在线播放</button>` : ""}
        </div>
        <iframe data-src="${escapeHtml(src)}" title="${escapeHtml(r.title)}"
-         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
+         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
          allow="fullscreen" allowfullscreen loading="lazy" referrerpolicy="no-referrer"></iframe>
      </div>`;
 
@@ -358,14 +358,12 @@ export async function renderResource(view, ctx, id) {
                         <span class="ftype ${fileTypeClass(f.path)}">${fileTypeLabel(f.path)}</span>
                         <span class="pn">${escapeHtml(f.path)}</span>
                         <span class="sz">${fmtSize(f.size)}</span>
-                        <span class="dl-ico copy-ico" data-copy-url="${escapeHtml(`/pkg/${r.id}/${encodePath(f.path)}`)}" title="复制引用地址">${icon("link", 13)}</span>
                         ${canDownload ? `<span class="dl-ico" data-dl="${escapeHtml(f.path)}" title="下载这个文件">${icon("download", 13)}</span>` : ""}
                       </button>`
                     )
                     .join("")}
                   ${r.files.length > 40 ? `<div class="pkg-row"><span class="pn" style="color:var(--ink-3)">还有 ${r.files.length - 40} 个文件…</span></div>` : ""}
                 </div>
-                <p class="pkg-cite-tip">在课件 HTML 里写 <code>/pkg/${escapeHtml(r.id)}/文件名</code> 引用本包文件，点右边的链接图标可复制完整地址。</p>
               </div>`
             : ""
         }
@@ -374,7 +372,7 @@ export async function renderResource(view, ctx, id) {
           r.kind === "pkg" && (r.nested?.length || r.nestedIn?.length)
             ? `<div class="card nest-card">
                 <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("package", 17)} ${
-                  r.nested?.length ? "内含资源包" : "所属资源包"
+                  r.nested?.length ? "引用的资源包" : "被这些资源包引用"
                 }</h2>
                 <div class="nest-rows">
                   ${(r.nested?.length ? r.nested : r.nestedIn)
@@ -385,17 +383,11 @@ export async function renderResource(view, ctx, id) {
                           <b>${escapeHtml(n.title)}</b>
                           <em>${n.fileCount ? `${n.fileCount} 个文件` : r.nested?.length ? "空包" : "收录了本资源包"}</em>
                         </span>
-                        <span class="nest-row-copy" data-copy-url="/pkg/${n.id}/" title="复制这个包的引用前缀">${icon("link", 14)}</span>
                         <span class="nest-row-go">${icon("chevron", 15)}</span>
                       </a>`
                     )
                     .join("")}
                 </div>
-                ${
-                  r.nested?.length
-                    ? `<p class="pkg-cite-tip">在课件 HTML 里写 <code>/pkg/&lt;子包 id&gt;/文件名</code>，就能嵌入子包的图片、页面或文件；本地缓存时子包会一起存下来。</p>`
-                    : ""
-                }
                 ${
                   r.nested?.length && r.nestedIn?.length
                     ? `<p class="nest-note">这个包同时被「${escapeHtml(r.nestedIn[0].title)}」收录，嵌套只支持一层。</p>`
@@ -479,7 +471,7 @@ export async function renderResource(view, ctx, id) {
           <button type="button" class="cc-fs-exit">退出全屏</button>
         </div>
         <iframe allow="fullscreen" allowfullscreen
-          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
           referrerpolicy="no-referrer"></iframe>`;
       document.body.appendChild(overlay);
       overlayFrame = overlay.querySelector("iframe");
@@ -1063,20 +1055,8 @@ export async function renderResource(view, ctx, id) {
 
   view.querySelectorAll("[data-open]").forEach((row) => {
     row.addEventListener("click", (e) => {
-      if (e.target.closest("[data-dl]") || e.target.closest("[data-copy-url]")) return;
+      if (e.target.closest("[data-dl]")) return;
       openPackageFile(row.dataset.open);
-    });
-  });
-  view.querySelectorAll("[data-copy-url]").forEach((el) => {
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      const path = el.getAttribute("data-copy-url");
-      const abs = `${location.origin}${path}`;
-      navigator.clipboard
-        ?.writeText(abs)
-        .then(() => toast("已复制引用地址", "success"))
-        .catch(() => toast("复制失败，地址是 " + abs, "error"));
     });
   });
 

@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261211e";
+const SW_URL = "/sw.js?v=20261211g";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -233,7 +233,10 @@ function localDocumentFromPackage(html, entry, resource, assets, texts, { navPat
   media.textContent = mediaBridge(resource);
   (doc.head || doc.documentElement).append(media);
 
-  return "<!doctype html>\n" + doc.documentElement.outerHTML;
+  const out = "<!doctype html>\n" + doc.documentElement.outerHTML;
+  // 包内写的 /embed/<引用包>/<文件> 补上本包语境，和在线模式保持一致
+  const self = String(resource.id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return out.replace(new RegExp(`/embed/(?!${self}/)`, "g"), `/embed/${resource.id}/`);
 }
 
 function mediaBridge(resource) {
@@ -321,13 +324,13 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
   let cache = await caches.open(name);
   const files = filesFor(resource, entry);
   if (!files.length) return { mode: "network", reason: "empty" };
-  // 声明了嵌套时，把子包的文件一起存到本包的缓存里：
-  // 课件 HTML 里写的 /pkg/<子包id>/xx 断网也能命中（SW 跨 cache 搜索）
+  // 声明了引用的子包，文件一起存进本包缓存：
+  // 课件里写的 /embed/<本包>/<子包>/xx 断网也能命中（SW 跨 cache 搜索）
   const nestedUrls = [];
   for (const child of resource.nested || []) {
     for (const f of child.files || []) {
       if (!f?.path) continue;
-      nestedUrls.push({ url: `/pkg/${child.id}/${encodePath(f.path)}`, size: Number(f.size) || 0 });
+      nestedUrls.push({ url: `/embed/${resource.id}/${child.id}/${encodePath(f.path)}`, size: Number(f.size) || 0 });
     }
   }
   const targets = [...files, ...nestedUrls.map((n) => n.url)];

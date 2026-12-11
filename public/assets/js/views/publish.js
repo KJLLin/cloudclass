@@ -165,8 +165,8 @@ export async function renderPublish(view, ctx, editId) {
             <div class="nest-pick" id="nest-pick" hidden>
               <div class="nest-head">
                 <div>
-                  <b>嵌套其他资源包</b>
-                  <span>可选，只支持一层，最多 12 个</span>
+                  <b>引用其他资源包</b>
+                  <span>可选，只支持一层，最多 12 个 · 课件里用 /embed/&lt;资源包&gt;/文件名 嵌入</span>
                 </div>
                 <span class="nest-count" id="nest-count">未选择</span>
               </div>
@@ -252,7 +252,7 @@ export async function renderPublish(view, ctx, editId) {
   const TIPS = {
     html: [
       "把 CSS、JS 都写进同一个 HTML 最省事",
-      "沙箱环境里不能用 Cookie、localStorage",
+      "课件跑在沙箱里，只加载本站素材",
       "压缩后需小于 2MB，超出请拆成课件包",
     ],
     game: [
@@ -262,7 +262,8 @@ export async function renderPublish(view, ctx, editId) {
     ],
     pkg: [
       "根目录必须有 <code>index.html</code>",
-      "用相对路径引用 CSS、JS、图片",
+      "用相对路径引用本包 CSS、JS、图片",
+      "要嵌入别的资源包，写 <code>/embed/&lt;资源包 id&gt;/文件名</code>，并在下方声明引用",
       "整包需小于 24MB，最多 120 个文件",
     ],
     link: [
@@ -295,20 +296,20 @@ export async function renderPublish(view, ctx, editId) {
       return;
     }
     if (!items.length) {
-      box.innerHTML = `<div class="nest-tip">还没有别的课件包可以嵌套</div>`;
+      box.innerHTML = `<div class="nest-tip">还没有别的课件包可以引用</div>`;
       return;
     }
     box.innerHTML = items
       .map((r) => {
         const locked = (r.nestedCount || 0) > 0;
         const meta = locked
-          ? "已嵌套其他资源包，不能再作为内层"
+          ? "已在别处被引用，不能再作为被引用方"
           : r.fileCount
             ? `${r.fileCount} 个文件`
             : "空包";
         return `<${locked ? "div" : "label"} class="nest-item${locked ? " is-locked" : ""}"${locked ? "" : ` data-nest="${r.id}"`}>
           ${locked ? `<span class="nest-lock">${icon("lock", 14)}</span>` : `<input type="checkbox" value="${r.id}" />`}
-          <span class="nest-txt"><b>${escapeHtml(r.title)}</b><em>${meta}</em></span>
+          <span class="nest-txt"><b>${escapeHtml(r.title)}</b><em>${meta} · <code class="nest-id">${r.id}</code></em></span>
         </${locked ? "div" : "label"}>`;
       })
       .join("");
@@ -321,7 +322,7 @@ export async function renderPublish(view, ctx, editId) {
         if (cb.checked) {
           if (state.nested.size >= 12) {
             cb.checked = false;
-            toast("最多嵌套 12 个资源包", "error");
+            toast("最多引用 12 个资源包", "error");
             return;
           }
           state.nested.add(id);

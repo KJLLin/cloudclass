@@ -688,12 +688,8 @@ async function resolveEntry(env, id) {
   return list.length === 1 ? list[0].path : null;
 }
 
-/** 课件包：/pkg/:id/<相对路径> */
-export async function servePackage(env, user, id, relPath) {
-  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
-  if (!row || row.kind !== "pkg") return new Response("Not Found", { status: 404 });
-  if (!canSee(user, row)) return new Response("Forbidden", { status: 403 });
-
+/** 读取课件包内的单个文件；路径非法或文件不存在返回 null */
+async function readPackageFile(env, id, relPath) {
   // 浏览器发来的是百分号编码，库里存的是原始文件名，逐段解码后再匹配
   const decoded = (relPath || "")
     .split("/")
@@ -708,35 +704,99 @@ export async function servePackage(env, user, id, relPath) {
   let clean = "";
   if (decoded) {
     clean = normalizePath(decoded);
-    if (!clean) return new Response("Not Found", { status: 404 }); // 目录穿越/非法路径
+    if (!clean) return null; // 目录穿越/非法路径
   }
   const path = clean || (await resolveEntry(env, id));
-  if (!path) return new Response("Not Found", { status: 404 });
+  if (!path) return null;
 
   const f = await env.DB.prepare(
     "SELECT path, content_type, data FROM resource_files WHERE resource_id = ? AND path = ?"
   )
     .bind(id, path)
     .first();
-  if (!f) {
+  if (!f) return null;
+
+  const raw = f.data instanceof ArrayBuffer ? new Uint8Array(f.data) : f.data;
+  const bytes = await gunzipBuffer(new Uint8Array(raw));
+  return { path, type: f.content_type || "application/octet-stream", bytes };
+}
+
+/**
+ * 包内 HTML 里写的 /embed/<目标包>/<文件>，在出站时补上外层包语境，
+ * 变成 /embed/<外层包>/<目标包>/<文件>，服务端才能校验"是否声明过引用"。
+ */
+function rewriteEmbedPaths(text, outerId) {
+  const esc = String(outerId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`/embed/(?!${esc}/)`, "g"), `/embed/${outerId}/`);
+}
+
+function packageResponse(file, outerId) {
+  const headers = {
+    "content-type": file.type,
+    "x-content-type-options": "nosniff",
+    "cache-control": "public, max-age=300",
+    "access-control-allow-origin": "*",
+  };
+  let body = file.bytes;
+  if (file.type.includes("text/html")) {
+    headers["content-security-policy"] = SANDBOX_CSP;
+    body = new TextEncoder().encode(rewriteEmbedPaths(new TextDecoder().decode(file.bytes), outerId));
+  }
+  if (file.type.includes("svg")) headers["content-security-policy"] = "sandbox";
+  return new Response(body, { headers });
+}
+
+/** 课件包：/pkg/:id/<相对路径> */
+export async function servePackage(env, user, id, relPath) {
+  const row = await env.DB.prepare("SELECT * FROM resources WHERE id = ?").bind(id).first();
+  if (!row || row.kind !== "pkg") return new Response("Not Found", { status: 404 });
+  if (!canSee(user, row)) return new Response("Forbidden", { status: 403 });
+
+  const file = await readPackageFile(env, id, relPath);
+  if (!file) {
     return new Response("Not Found", {
       status: 404,
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
   }
+  return packageResponse(file, row.id);
+}
 
-  const raw = f.data instanceof ArrayBuffer ? new Uint8Array(f.data) : f.data;
-  const bytes = await gunzipBuffer(new Uint8Array(raw));
-  const type = f.content_type || "application/octet-stream";
-  const headers = {
-    "content-type": type,
-    "x-content-type-options": "nosniff",
-    "cache-control": "public, max-age=300",
-    "access-control-allow-origin": "*",
-  };
-  if (type.includes("text/html")) headers["content-security-policy"] = SANDBOX_CSP;
-  if (type.includes("svg")) headers["content-security-policy"] = "sandbox";
-  return new Response(bytes, { headers });
+/**
+ * 跨包引用：/embed/<外层包>/<被引用包>/<相对路径>
+ * 三个条件同时满足才返回内容：已登录且可见、外层包在上传时声明了引用该包、请求来自云课堂页面。
+ */
+export async function serveEmbed(env, user, outerId, targetId, relPath, ctx = {}) {
+  const deny = (msg, status = 403) =>
+    new Response(msg, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (!user) return deny("请先登录", 401);
+  if (outerId === targetId) return deny("不能通过引用接口读取自身", 400);
+
+  const outer = await env.DB.prepare(
+    "SELECT id, kind, status, visibility, class_name, author_id, nested FROM resources WHERE id = ?"
+  )
+    .bind(outerId)
+    .first();
+  if (!outer || outer.kind !== "pkg") return deny("Not Found", 404);
+  if (!canSee(user, outer)) return deny("该资源仅对指定班级开放");
+  if (!readNestedIds(outer.nested).includes(targetId)) return deny("这个课件包没有声明引用该资源包");
+
+  const target = await env.DB.prepare(
+    "SELECT id, kind, status, visibility, class_name, author_id FROM resources WHERE id = ?"
+  )
+    .bind(targetId)
+    .first();
+  if (!target || target.kind !== "pkg") return deny("Not Found", 404);
+  if (!canSee(user, target)) return deny("该资源仅对指定班级开放");
+
+  const site = String(ctx.secFetchSite || "").toLowerCase();
+  const referer = String(ctx.referer || "");
+  const fromPage = site === "same-origin" || site === "same-site" || Boolean(ctx.origin && referer.startsWith(ctx.origin + "/"));
+  if (!fromPage) return deny("这个地址只能在云课堂网页内加载");
+
+  const file = await readPackageFile(env, targetId, relPath);
+  if (!file) return deny("Not Found", 404);
+  return packageResponse(file, outerId);
 }
 
 /** 下载原文件：受「允许下载」控制，上传者与管理员自己不受限 */
