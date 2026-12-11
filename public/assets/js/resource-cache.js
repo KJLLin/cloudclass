@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261211d";
+const SW_URL = "/sw.js?v=20261211e";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -321,12 +321,24 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
   let cache = await caches.open(name);
   const files = filesFor(resource, entry);
   if (!files.length) return { mode: "network", reason: "empty" };
+  // 声明了嵌套时，把子包的文件一起存到本包的缓存里：
+  // 课件 HTML 里写的 /pkg/<子包id>/xx 断网也能命中（SW 跨 cache 搜索）
+  const nestedUrls = [];
+  for (const child of resource.nested || []) {
+    for (const f of child.files || []) {
+      if (!f?.path) continue;
+      nestedUrls.push({ url: `/pkg/${child.id}/${encodePath(f.path)}`, size: Number(f.size) || 0 });
+    }
+  }
+  const targets = [...files, ...nestedUrls.map((n) => n.url)];
   const meta = await readMeta(cache, resource.id);
   if (
     meta &&
     meta.updatedAt === version &&
     Number(meta.fileCount) === files.length &&
-    (await cache.match(files[0], { ignoreSearch: true }))
+    Number(meta.nestedFileCount || 0) === nestedUrls.length &&
+    (await cache.match(files[0], { ignoreSearch: true })) &&
+    (!nestedUrls.length || (await cache.match(nestedUrls[0].url, { ignoreSearch: true })))
   ) {
     return {
       mode: "cached",
@@ -342,21 +354,28 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
   const sizes = new Map();
   if (resource.kind === "pkg") {
     for (const f of resource.files || []) sizes.set(`/pkg/${resource.id}/${encodePath(f.path)}`, Number(f.size) || 0);
+    for (const n of nestedUrls) sizes.set(n.url, n.size);
   } else {
     sizes.set(entry, Number(resource.size) || 0);
   }
-  const totalBytes = resource.kind === "pkg"
-    ? (resource.files || []).reduce((sum, f) => sum + (Number(f.size) || 0), 0)
-    : Number(resource.size) || 0;
+  const totalBytes =
+    resource.kind === "pkg"
+      ? (resource.files || []).reduce((sum, f) => sum + (Number(f.size) || 0), 0) +
+        nestedUrls.reduce((sum, n) => sum + n.size, 0)
+      : Number(resource.size) || 0;
 
   let doneBytes = 0;
   let doneFiles = 0;
-  onProgress?.({ doneFiles, totalFiles: files.length, doneBytes, totalBytes });
+  onProgress?.({ doneFiles, totalFiles: targets.length, doneBytes, totalBytes });
   try {
-    for (const url of files) {
+    for (const url of targets) {
       if (signal?.aborted) throw Object.assign(new Error("已跳过缓存"), { name: "AbortError" });
       const res = await fetch(url, { credentials: "same-origin", cache: "reload", signal });
-      if (!res.ok) throw new Error(`文件 ${url} 加载失败（${res.status}）`);
+      if (!res.ok) {
+        // 子包可能改了可见范围，缺一个文件不该让整包缓存失败
+        if (!url.startsWith(`/pkg/${resource.id}/`)) continue;
+        throw new Error(`文件 ${url} 加载失败（${res.status}）`);
+      }
       const declared = Number(res.headers.get("content-length")) || 0;
       let received = 0;
       let body;
@@ -373,7 +392,7 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
             received += value.length;
             onProgress?.({
               doneFiles,
-              totalFiles: files.length,
+              totalFiles: targets.length,
               doneBytes: doneBytes + received,
               totalBytes,
               fileBytes: received,
@@ -398,12 +417,13 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
       );
       doneFiles += 1;
       doneBytes += received;
-      onProgress?.({ doneFiles, totalFiles: files.length, doneBytes, totalBytes });
+      onProgress?.({ doneFiles, totalFiles: targets.length, doneBytes, totalBytes });
     }
     const metaBody = {
       id: resource.id,
       updatedAt: version,
       fileCount: files.length,
+      nestedFileCount: nestedUrls.length,
       bytes: totalBytes,
       cachedAt: Date.now(),
     };
@@ -414,7 +434,7 @@ export async function prepareResource(resource, { ownerId = "guest", onProgress,
       })
     );
     await clearOldCaches(name).catch(() => {});
-    return { mode: "fresh", entry, fileCount: files.length, bytes: totalBytes, serviceWorker: sw };
+    return { mode: "fresh", entry, fileCount: files.length, bytes: totalBytes, nestedFiles: nestedUrls.length, serviceWorker: sw };
   } catch (err) {
     await caches.delete(name).catch(() => {});
     if (err?.name === "AbortError") return { mode: "network", reason: "aborted" };

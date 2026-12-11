@@ -193,6 +193,24 @@ async function loadNestedCards(env, user, ids) {
     .bind(...ids)
     .all();
   const byId = new Map((results || []).map((r) => [r.id, r]));
+  // 顺带带上子包的文件清单：前端要把它们也缓存下来，断网时跨包引用才不破图
+  if (ids.length) {
+    const fr = await env.DB.prepare(
+      `SELECT resource_id, path, content_type, size FROM resource_files WHERE resource_id IN (${ph}) ORDER BY path`
+    )
+      .bind(...ids)
+      .all();
+    const grouped = new Map();
+    for (const f of fr.results || []) {
+      if (!grouped.has(f.resource_id)) grouped.set(f.resource_id, []);
+      grouped.get(f.resource_id).push({ path: f.path, type: f.content_type, size: f.size });
+    }
+    byId.forEach((r) => {
+      const all = grouped.get(r.id) || [];
+      const split = splitPackageFiles(all, r.entry_generated === 1);
+      r.files = split.files;
+    });
+  }
   return ids
     .map((id) => byId.get(id))
     .filter((r) => r && r.status === "published")
@@ -209,6 +227,7 @@ async function loadNestedCards(env, user, ids) {
       category: r.category,
       fileCount: r.file_count || 0,
       size: r.size || 0,
+      files: r.files || [],
     }));
 }
 
