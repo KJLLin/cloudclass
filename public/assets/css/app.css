@@ -89,6 +89,8 @@ html, body { height: 100%; }
 
 /* ---------- 平台基线（触摸 / 视口 / 安全区） ---------- */
 html {
+  /* 根元素也要铺主题底色，否则内容超出视口、滚动到底会露出画布白 */
+  background: var(--bg);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
@@ -295,7 +297,7 @@ img { max-width: 100%; display: block; }
   position: sticky; top: var(--top-h); width: var(--rail-w); flex: none;
   height: calc(100dvh - var(--top-h)); padding: 18px 12px; display: flex; flex-direction: column; gap: 4px;
   overflow-y: auto; overscroll-behavior: contain;
-  background: transparent;
+  background: var(--bg);
 }
 .rail-item {
   position: relative; overflow: hidden;
@@ -313,7 +315,7 @@ img { max-width: 100%; display: block; }
 .rail-label { margin: 20px 16px 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .4px; color: var(--ink-3); }
 .rail-foot { margin-top: auto; padding: 14px 16px; font-size: 11px; color: var(--ink-3); line-height: 1.7; }
 
-.main { position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; padding: 26px 32px 80px; }
+.main { position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; padding: 26px 32px 80px; background: var(--bg); }
 .container { max-width: 1220px; margin: 0 auto; }
 /* 普通横屏电脑：1920 宽屏别把内容锁在 1220 里，两侧空太多 */
 @media (min-width: 1500px) { .container { max-width: 1320px; } }
@@ -2676,6 +2678,7 @@ dialog.modal[open] { transform: none; }
 
 /* 课件包：先选内容，再打开。深色区域沿用播放器的底色，像一层内容抽屉 */
 .pkg-launch {
+  position: relative; z-index: 1; isolation: isolate;
   /* 选择界面直接显示在资源页上，跟站点卡片同一套色 */
   --pl-ink: var(--ink);
   --pl-ink-2: var(--ink-2);
