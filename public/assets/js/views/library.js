@@ -111,7 +111,17 @@ export async function renderLibrary(view, ctx) {
       load(true).catch((e) => toast(e.message, "error"));
     });
     const pristine = !state.q && !state.kind && !state.category && !state.mine && data.total === 0;
-    grid.innerHTML = state.loaded.length
+    // 加载更多只把新卡片接在后面，已经看过的卡片不再重播入场动画
+    const appendMode = !reset && state.loaded.length > data.items.length && data.items.length > 0;
+    const box = appendMode ? grid.querySelector(".grid") : null;
+    if (box) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = data.items.map(resourceCard).join("");
+      [...tmp.children].forEach((el, i) => {
+        el.style.setProperty("--i", String(Math.min(i, 10)));
+        box.appendChild(el);
+      });
+    } else grid.innerHTML = state.loaded.length
       ? `<div class="grid">${state.loaded.map(resourceCard).join("")}</div>`
       : pristine
         ? `<div class="empty">

@@ -1,5 +1,6 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261211m";
+/* 版本号由 index.html 注入，全站共用一份 */
+const SW_URL = "/sw.js?v=" + (window.__CC_V || "dev");
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";

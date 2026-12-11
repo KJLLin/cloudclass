@@ -60,8 +60,8 @@ export async function status(env, user) {
   });
 }
 
-export async function setupStatus(env) {
-  const settings = await getSettings(env);
+export async function setupStatus(env, presetSettings = null) {
+  const settings = presetSettings || (await getSettings(env));
   const cfg = githubConfig(env, settings);
   return {
     enabled: settings.oauth_github === "1",

@@ -4,6 +4,7 @@ const IMAGE_CACHE = "cc-img-v1";
 const SHELL_CACHE = "cc-shell-" + VERSION;
 
 /* 首屏与全部前端模块：装一次就能离线打开任何页面 */
+/* 地址必须和页面实际请求的一致（带 ?v= 的要带），否则预缓存了也用不上 */
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -12,24 +13,34 @@ const SHELL_ASSETS = [
   "/assets/js/app.js?v=" + VERSION,
   "/assets/js/api.js",
   "/assets/js/ui.js",
+  "/assets/js/sw-reg.js",
   "/assets/js/unzip.js",
-  "/assets/js/resource-cache.js",
-  "/assets/js/views/admin.js",
-  "/assets/js/views/assets.js",
-  "/assets/js/views/auth.js",
-  "/assets/js/views/checkin.js",
-  "/assets/js/views/components.js",
-  "/assets/js/views/guest.js",
-  "/assets/js/views/home.js",
-  "/assets/js/views/library.js",
+  "/assets/js/resource-cache.js?v=" + VERSION,
+  "/assets/js/views/home.js?v=" + VERSION,
+  "/assets/js/views/library.js?v=" + VERSION,
+  "/assets/js/views/resource.js?v=" + VERSION,
+  "/assets/js/views/tasks.js?v=" + VERSION,
+  "/assets/js/views/publish.js?v=" + VERSION,
+  "/assets/js/views/admin.js?v=" + VERSION,
+  "/assets/js/views/assets.js?v=" + VERSION,
+  "/assets/js/views/settings.js?v=" + VERSION,
   "/assets/js/views/profile.js",
-  "/assets/js/views/publish.js",
-  "/assets/js/views/resource.js",
-  "/assets/js/views/settings.js",
-  "/assets/js/views/setup.js",
-  "/assets/js/views/tasks.js",
+  "/assets/js/views/guest.js",
+  "/assets/js/views/components.js",
+  "/assets/js/views/checkin.js",
   "/pack/index.html",
 ];
+
+/* 首访只预缓存这几项，别跟首屏抢带宽；其余等页面空闲时再补 */
+const CRITICAL = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/assets/css/app.css?v=" + VERSION,
+  "/assets/js/app.js?v=" + VERSION,
+  "/pack/index.html",
+];
+const SHELL_LATER = SHELL_ASSETS.filter((url) => !CRITICAL.includes(url));
 
 const STATIC_IMAGES = [
   "/favicon.svg",
@@ -64,26 +75,26 @@ async function fetchQuiet(url, ms = 6000) {
   }
 }
 
-async function precache(cacheName, urls) {
+async function precache(cacheName, urls, concurrency = 4) {
   const cache = await caches.open(cacheName);
-  await Promise.all(
-    urls.map(async (url) => {
+  const queue = [...urls];
+  const worker = async () => {
+    while (queue.length) {
+      const url = queue.shift();
       try {
         const response = await fetchQuiet(url);
         if (response.ok) await cache.put(url, response);
       } catch {}
-    })
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, urls.length)) }, worker));
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      // 最多 18 秒：宁可少缓存几个文件，也要让 Service Worker 立刻可用
-      await Promise.race([
-        Promise.all([precache(IMAGE_CACHE, STATIC_IMAGES), precache(SHELL_CACHE, SHELL_ASSETS)]),
-        sleep(18000),
-      ]);
+      // 只等最关键的几项，最多 8 秒：先让 Service Worker 可用，别拖住首访
+      await Promise.race([precache(SHELL_CACHE, CRITICAL, 6), sleep(8000)]);
       await self.skipWaiting().catch(() => {});
     })()
   );
@@ -105,6 +116,15 @@ self.addEventListener("activate", (event) => {
       await self.clients.claim();
     })()
   );
+});
+
+/* 页面空闲时会来一条消息：把剩下的模块和图片慢慢补齐，不影响首屏 */
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "cc-precache") return;
+  Promise.all([
+    precache(SHELL_CACHE, SHELL_LATER, 2),
+    precache(IMAGE_CACHE, STATIC_IMAGES, 2),
+  ]).catch(() => {});
 });
 
 async function fromImageCache(request) {

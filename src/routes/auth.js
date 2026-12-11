@@ -49,22 +49,19 @@ export async function setupStatus(env) {
 
 /** 一次请求拿到启动所需的全部状态：站点设置 + 当前用户 + 偏好 */
 export async function bootstrap(env, req) {
-  const settings = await getSettings(env);
-  let user = null;
-  let prefs = null;
-  try {
-    user = await currentUser(env, req);
-    if (user) prefs = await getUserPrefs(env, user.id);
-  } catch {
-    user = null;
-  }
+  // 站点设置和当前用户互不依赖，一起查；oauth 状态复用同一份设置，不再多查一次库
+  const settingsPromise = getSettings(env);
+  const userPromise = currentUser(env, req).catch(() => null);
+  const settings = await settingsPromise;
+  const [user, oauth] = await Promise.all([userPromise, setupStatus(env, settings).catch(() => ({ enabled: false, configured: false }))]);
+  const prefs = user ? await getUserPrefs(env, user.id).catch(() => null) : null;
   return ok({
     installed: isInstalled(settings),
     appName: settings.app_name || env.APP_NAME || "云课堂",
     allowRegister: settings.allow_register !== "0",
     guestAccess: settings.guest_access === "1",
     guestPages: settings.guest_access === "1" ? normalizeGuestPages(settings.guest_pages) : [],
-    oauth: { github: await oauthSetupStatus(env) },
+    oauth: { github: oauth },
     user: user ? publicUser(user) : null,
     prefs,
   });

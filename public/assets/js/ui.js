@@ -6,6 +6,7 @@ const ICONS = {
   tasks: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8 12 2.6 2.6L16.5 9"/>',
   megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l4.5 3.6V6.4L6 10H4a1 1 0 0 0-1 1z"/><path d="M14 8.5a4.6 4.6 0 0 1 0 7"/><path d="M17 6a8.4 8.4 0 0 1 0 12"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   settings: '<path d="M4 7h9M18.5 7H21M4 17h3M12.5 17H21"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="9.5" cy="17" r="2.4"/>',
   user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.6 20c.9-3.6 3.9-5.5 7.4-5.5s6.5 1.9 7.4 5.5"/>',
   search: '<circle cx="11" cy="11" r="6.6"/><path d="m16 16 4.5 4.5"/>',

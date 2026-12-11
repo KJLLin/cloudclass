@@ -1369,9 +1369,11 @@ dialog.modal[open]::backdrop { opacity: 1; }
 .skeleton { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 12px; }
 .skeleton::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background: var(--surface-3);
-  opacity: 0; animation: skelPulse 1.6s ease-in-out infinite;
+  background: linear-gradient(100deg, transparent 24%, var(--surface) 48%, transparent 72%);
+  transform: translateX(-100%);
+  animation: skelSweep 1.5s cubic-bezier(.4, 0, .2, 1) infinite;
 }
+@keyframes skelSweep { 0% { transform: translateX(-100%) } 65%, 100% { transform: translateX(100%) } }
 @keyframes skelPulse { 0%, 100% { opacity: .25 } 50% { opacity: .7 } }
 
 .bottom-nav { display: none; }
@@ -2932,6 +2934,91 @@ dialog.modal[open] { transform: none; }
 }
 
 .nest-id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--ink-3); }
+
+/* 键盘操作时给一个清楚的焦点环，鼠标点击不显示 */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* 封面图轻微推进，卡片像被"拿起来" */
+@media (hover: hover) and (pointer: fine) {
+  .res-cover img { transition: transform .5s var(--ease-out); }
+  .res-card:hover .res-cover img { transform: scale(1.035); }
+}
+
+/* ============================================================
+   细节动效：进场、图片渐显、更新提示、回到顶部
+   ============================================================ */
+@keyframes cardRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 列表错峰铺开：一眼能看出内容是新加载的，而不是突然出现 */
+.view-stage .res-card,
+.view-stage .task-card,
+.view-stage .asset-slot.got,
+.view-stage .pl-card {
+  animation: cardRise .42s var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 26ms);
+}
+
+/* 图片就位时淡入，避免半张图闪一下 */
+.img-fade { opacity: 0; transform: scale(1.012); transition: opacity .45s var(--ease-out), transform .6s var(--ease-out); }
+.img-fade.img-ready { opacity: 1; transform: none; }
+
+/* 新版本提示条 */
+.cc-update {
+  position: fixed; left: 50%; bottom: 22px; z-index: 120;
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px 9px 14px; border-radius: 99px;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow-2);
+  font-size: 13px; white-space: nowrap;
+  transform: translate(-50%, 16px); opacity: 0;
+  transition: transform .28s var(--ease-out), opacity .28s var(--ease-out);
+}
+.cc-update.on { transform: translate(-50%, 0); opacity: 1; }
+.cc-update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+.cc-update-btn {
+  border: 0; border-radius: 99px; padding: 6px 14px; cursor: pointer;
+  background: var(--brand); color: #fff; font: inherit; font-size: 12.5px;
+  transition: background .18s var(--ease), transform .18s var(--ease);
+}
+.cc-update-btn:hover { background: var(--brand-hover); }
+.cc-update-btn:active { transform: scale(.97); }
+.cc-update-x {
+  border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+  width: 26px; height: 26px; border-radius: 50%; font-size: 16px; line-height: 1;
+  transition: background .18s var(--ease), color .18s var(--ease);
+}
+.cc-update-x:hover { background: var(--surface-2); color: var(--ink); }
+@media (max-width: 720px) {
+  .cc-update { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+/* 回到顶部 */
+.to-top {
+  position: fixed; right: 22px; bottom: 24px; z-index: 80;
+  width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--surface); color: var(--ink-2);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow-2);
+  opacity: 0; transform: translateY(10px) scale(.94); pointer-events: none;
+  transition: opacity .24s var(--ease-out), transform .24s var(--ease-out), color .18s var(--ease), background .18s var(--ease);
+}
+.to-top.on { opacity: 1; transform: none; pointer-events: auto; }
+.to-top:hover { color: var(--ink); background: var(--surface-2); }
+.to-top:active { transform: scale(.94); }
+@media (max-width: 720px) {
+  .to-top { right: 14px; bottom: calc(78px + env(safe-area-inset-bottom)); width: 38px; height: 38px; }
+}
+
+/* 可点卡片轻微按压，手感更实在 */
+.res-card:active,
+.pl-card:active,
+.task-card:active { transform: scale(.994); }
 
 /* ============================================================
    系统级「减少动态效果」：跟随 macOS / iOS / Windows / Android 的

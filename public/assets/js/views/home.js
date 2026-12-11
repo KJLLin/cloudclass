@@ -2,7 +2,6 @@ import { social, tasks, guest, cards } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp, prefersReducedMotion } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
-import { renderLoginPrompt } from "./guest.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -310,10 +309,11 @@ async function renderPublicHome(view, ctx) {
     ]);
   } catch (err) {
     if (err.code === "guest_off" || err.code === "guest_page") {
+      const { renderLoginPrompt } = await import("./guest.js");
       return renderLoginPrompt(view, ctx, { title: "这里暂时不对访客开放", message: err.message });
     }
     view.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div>
-      <p>${escapeHtml(err.message || "加载失败")}</p><p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
+      <p>${escapeHtml(err.message || "加载失败")}</p><p><button class="btn tonal" data-retry>重新加载</button></p></div>`;
     return;
   }
 

@@ -1,22 +1,32 @@
 import { auth, me, bootstrap } from "./api.js";
 import { icon, avatarHtml, activateRipples, toast, confirmDialog, prefersReducedMotion } from "./ui.js";
-import { renderSetup } from "./views/setup.js";
-import { renderAuth, OAUTH_ERRORS } from "./views/auth.js";
-import { GUEST_PAGE_META, renderLeaderboard, renderNotices, renderLoginPrompt } from "./views/guest.js";
+import { registerSW } from "./sw-reg.js";
+
+/* 版本号由 index.html 给出：页面模块带上它，浏览器与服务端都能长期缓存，
+   换版本时整站一次换新，平时二次访问不再多跑一轮 304。 */
+const V = window.__CC_V || "dev";
+const lazyView = (name) => () => import(`./views/${name}.js?v=${V}`);
+/* 会被其它页面直接 import 的模块（访客页、个人中心）不加版本，
+   否则同一个文件会被当成两个地址下载两次 */
+const lazyShared = (name) => () => import(`./views/${name}.js`);
 
 /** 页面模块按路由懒加载：首屏只下载真正要用的那份 */
 const loadView = {
-  home: () => import("./views/home.js"),
-  library: () => import("./views/library.js"),
-  resource: () => import("./views/resource.js"),
-  tasks: () => import("./views/tasks.js"),
-  publish: () => import("./views/publish.js"),
-  admin: () => import("./views/admin.js"),
-  profile: () => import("./views/profile.js"),
-  assets: () => import("./views/assets.js"),
-  settings: () => import("./views/settings.js"),
+  home: lazyView("home"),
+  library: lazyView("library"),
+  resource: lazyView("resource"),
+  tasks: lazyView("tasks"),
+  publish: lazyView("publish"),
+  admin: lazyView("admin"),
+  profile: lazyShared("profile"),
+  assets: lazyView("assets"),
+  settings: lazyView("settings"),
 };
-import { ensureServiceWorker, clearResourceCaches } from "./resource-cache.js";
+
+/* 只在特定分支才需要的页面：先装登录页/访客页，普通用户永远不用下载它们 */
+const lazySetup = lazyView("setup");
+const lazyAuth = lazyView("auth");
+const lazyGuest = lazyShared("guest");
 
 export const DEFAULT_PREFS = {
   theme: "light",
@@ -95,7 +105,12 @@ function syncThemeIcon() {
   });
 }
 
-const GUEST_NAV = GUEST_PAGE_META;
+const GUEST_NAV = [
+  { key: "home", label: "首页", hash: "#/", icon: "home", title: "首页" },
+  { key: "library", label: "资源库", hash: "#/library", icon: "book", title: "资源库" },
+  { key: "leaderboard", label: "排行榜", hash: "#/leaderboard", icon: "trophy", title: "排行榜" },
+  { key: "announcements", label: "公告", hash: "#/announcements", icon: "megaphone", title: "公告" },
+];
 
 const NAV = [
   { key: "home", label: "首页", icon: "home", hash: "#/" },
@@ -178,6 +193,7 @@ function renderShell() {
   const items = guest ? [] : NAV.filter((n) => !n.roles || n.roles.includes(user.role));
   const canSearch = !guest || allowed.includes("library");
   const app = document.getElementById("app");
+  const firstPaint = app.classList.contains("boot-screen");
   app.className = "";
   app.innerHTML = `
     <a class="skip-link" href="#view">跳到主要内容</a>
@@ -264,7 +280,8 @@ function renderShell() {
                 <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
             ).join("")}`
       }
-    </nav>`;
+    </nav>
+    <button type="button" class="to-top" id="to-top" aria-label="回到顶部">${icon("arrowUp", 19)}</button>`;
 
   const searchInput = document.getElementById("global-search");
   const searchClear = document.getElementById("search-clear");
@@ -336,9 +353,22 @@ function renderShell() {
     });
   }
 
-  window.onscroll = () => {
-    document.getElementById("topbar")?.classList.toggle("scrolled", window.scrollY > 4);
+  const toTop = document.getElementById("to-top");
+  let topVisible = false;
+  const syncScrollUI = () => {
+    const y = window.scrollY || 0;
+    document.getElementById("topbar")?.classList.toggle("scrolled", y > 4);
+    const show = y > 720;
+    if (toTop && show !== topVisible) {
+      topVisible = show;
+      toTop.classList.toggle("on", show);
+    }
   };
+  window.onscroll = syncScrollUI;
+  syncScrollUI();
+  toTop?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  });
 
   document.querySelectorAll("[data-login-cta]").forEach((el) => {
     el.addEventListener("click", (e) => {
@@ -353,6 +383,13 @@ function renderShell() {
   bindNav();
   bindUserMenu();
   activateRipples(document);
+  // 第一次把启动屏换成正式界面：淡入而不是硬切
+  if (firstPaint && !prefersReducedMotion()) {
+    app.animate?.(
+      [{ opacity: 0, transform: "translateY(8px) scale(.995)" }, { opacity: 1, transform: "none" }],
+      { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" }
+    );
+  }
 }
 
 function bindNav() {
@@ -408,7 +445,8 @@ function bindUserMenu() {
       if (act === "admin") navigate("#/admin");
       if (act === "logout") {
         await auth.logout();
-        await clearResourceCaches().catch(() => {});
+        const { clearResourceCaches } = await import(`./resource-cache.js?v=${V}`).catch(() => ({}));
+        await clearResourceCaches?.().catch(() => {});
         state.user = null;
         location.hash = "";
         await boot();
@@ -541,7 +579,32 @@ function endBar() {
   }, 170);
 }
 
+/* 样式表是异步加载的：首屏骨架先出来，正式界面等样式到位再铺，避免裸样式闪一下 */
+function waitForAppCss(timeout = 900) {
+  const link = document.querySelector("link[data-app-css]");
+  if (!link || link.sheet) return Promise.resolve();
+  return Promise.race([
+    new Promise((resolve) => link.addEventListener("load", resolve, { once: true })),
+    new Promise((resolve) => setTimeout(resolve, timeout)),
+  ]);
+}
+
+/* 还没加载完的图片先隐形，就位再淡入；已经加载好的不动，避免闪一下 */
+function fadeInImages(root) {
+  root.querySelectorAll("img").forEach((img) => {
+    if (img.complete && img.naturalWidth > 0) return;
+    img.classList.add("img-fade");
+    const done = () => img.classList.add("img-ready");
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+  });
+}
+
 let routeSeq = 0;
+
+/* 记住每个页面滚到哪了：从详情返回列表时不用重新找位置 */
+const scrollMemo = new Map();
+let lastRouteKey = "";
 
 async function route() {
   const guest = !state.user;
@@ -586,6 +649,11 @@ async function route() {
 
   const view = document.getElementById("view");
   if (!view) return;
+  const routeKey = location.hash || "#/";
+  if (lastRouteKey && lastRouteKey !== routeKey) {
+    scrollMemo.set(lastRouteKey, window.scrollY || 0);
+    if (scrollMemo.size > 24) scrollMemo.delete(scrollMemo.keys().next().value);
+  }
   setActiveNav(path);
   // 点击后立刻把旧页面压暗一档，模块或数据还没到也先有回应
   view.classList.add("view-switching");
@@ -630,6 +698,8 @@ async function route() {
 
   try {
     if (guest) {
+      const g = await lazyGuest();
+      const renderLoginPrompt = g.renderLoginPrompt;
       if (path === "/" || path === "") await (await loadView.home()).renderHome(stage, ctx);
       else if (path === "/library") {
         if (!state.guest.pages.includes("library")) {
@@ -642,11 +712,11 @@ async function route() {
       } else if (path === "/leaderboard") {
         if (!state.guest.pages.includes("leaderboard")) {
           renderLoginPrompt(stage, ctx, { title: "排行榜没有对访客开放", message: "管理员关闭了访客查看排行榜。登录后可以看到完整榜单。", feature: "排行榜" });
-        } else await renderLeaderboard(stage, ctx);
+        } else await g.renderLeaderboard(stage, ctx);
       } else if (path === "/announcements") {
         if (!state.guest.pages.includes("announcements")) {
           renderLoginPrompt(stage, ctx, { title: "公告没有对访客开放", message: "管理员关闭了访客查看公告。登录后可以查看全校与班级公告。", feature: "公告" });
-        } else await renderNotices(stage, ctx);
+        } else await g.renderNotices(stage, ctx);
       } else {
         const need = NEED[path];
         renderLoginPrompt(stage, ctx, {
@@ -663,8 +733,13 @@ async function route() {
     else if (path === "/me") await (await loadView.profile()).renderProfile(stage, ctx);
     else if (path === "/assets") await (await loadView.assets()).renderAssets(stage, ctx);
     else if (path === "/settings") await (await loadView.settings()).renderSettings(stage, ctx);
-    else if (path === "/leaderboard") await renderLeaderboard(stage, ctx);
-    else if (path === "/announcements") await renderNotices(stage, ctx);
+    else if (path === "/leaderboard") {
+      const { renderLeaderboard } = await lazyGuest();
+      await renderLeaderboard(stage, ctx);
+    } else if (path === "/announcements") {
+      const { renderNotices } = await lazyGuest();
+      await renderNotices(stage, ctx);
+    }
     else stage.innerHTML = `<div class="page-missing">
       <div class="pm-ico">${icon("compass", 34)}</div>
       <h2>这个页面走丢了</h2>
@@ -677,6 +752,7 @@ async function route() {
   } catch (err) {
     if (err.status === 401) {
       if (guest) {
+        const { renderLoginPrompt } = await lazyGuest();
         renderLoginPrompt(stage, ctx, { title: "登录状态已失效", message: "请重新登录后再试。" });
       } else {
         state.user = null;
@@ -689,15 +765,16 @@ async function route() {
           <p>当前没有网络</p>
           <p style="font-size:12.5px;color:var(--ink-3)">这台设备上缓存过的页面和课件都能打开，联网后这里会自动恢复。</p>
           <p><a class="btn tonal" href="#/library">看看缓存里的资源</a>
-             <button class="btn" onclick="location.reload()">重新加载</button></p></div>`;
+             <button class="btn" data-retry>重新加载</button></p></div>`;
       } else {
         stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
-          <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
+          <p><button class="btn tonal" data-retry>重新加载</button></p></div>`;
       }
     }
   }
   if (seq !== routeSeq) return;
   view.replaceChildren(stage);
+  fadeInImages(stage);
   requestAnimationFrame(() => view.classList.remove("view-switching"));
   const depth = path.startsWith("/r/") ? 2 : (!path || path === "/" ? 0 : 1);
   const dir = depth >= lastDepth ? 1 : -1;
@@ -711,7 +788,9 @@ async function route() {
   [...stage.querySelectorAll(".res-card, .task-card, .asset-slot.got")].forEach((el, i) => {
     el.style.setProperty("--i", String(Math.min(i, 10)));
   });
-  window.scrollTo({ top: 0, behavior: "instant" });
+  const restoreY = scrollMemo.get(routeKey) || 0;
+  window.scrollTo({ top: restoreY, behavior: "instant" });
+  lastRouteKey = routeKey;
   endBar();
 }
 
@@ -738,6 +817,7 @@ async function boot() {
   state.guest = { enabled: Boolean(status.guestAccess), pages: Array.isArray(status.guestPages) ? status.guestPages : [] };
 
   if (!status.installed) {
+    const { renderSetup } = await lazySetup();
     renderSetup(app, {
       onDone: (user, prefs) => {
         state.user = user;
@@ -766,16 +846,19 @@ async function boot() {
       route();
       const oauthCode = new URLSearchParams(location.search).get("oauth");
       if (oauthCode) {
+        const { OAUTH_ERRORS } = await lazyAuth();
         toast(OAUTH_ERRORS[oauthCode] || "第三方登录没有完成，请重试", "error");
         history.replaceState(null, "", location.pathname + location.hash);
       }
       return;
     }
     state.guestMode = false;
+    const { renderAuth } = await lazyAuth();
     renderAuth(app, { settings: state.settings, onLogin: afterLogin });
     return;
   }
 
+  await waitForAppCss();
   renderShell();
   route();
   // 空闲时预取常用页面，切页时不用再等网络
@@ -823,11 +906,13 @@ function leaveGuest() {
   }
   state.guestMode = false;
   const app = document.getElementById("app");
-  renderAuth(app, {
-    settings: state.settings,
-    onLogin: afterLogin,
-    onGuest: state.guest.enabled ? resumeGuest : null,
-  });
+  lazyAuth().then(({ renderAuth }) =>
+    renderAuth(app, {
+      settings: state.settings,
+      onLogin: afterLogin,
+      onGuest: state.guest.enabled ? resumeGuest : null,
+    })
+  );
 }
 
 async function promptLogin(feature = "这个页面") {
@@ -842,12 +927,22 @@ async function promptLogin(feature = "这个页面") {
   if (yes) leaveGuest();
 }
 
+// 页面内的"重新加载"只重跑当前路由，不整页刷新，快得多
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-retry]");
+  if (!btn) return;
+  event.preventDefault();
+  btn.disabled = true;
+  btn.textContent = "正在重试…";
+  route();
+});
+
 // 路由只注册一次：登录 / 初始化完成后同样生效
 window.addEventListener("hashchange", () => {
   if (state.user || state.guestMode) route();
 });
 
-ensureServiceWorker().catch(() => {});
+registerSW();
 
 // 断网/恢复时给一次明确反馈，避免以为页面卡住
 window.addEventListener("offline", () => {

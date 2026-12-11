@@ -1,6 +1,40 @@
 const BASE = "/api";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function api(path, { method = "GET", body, signal } = {}) {
+/* 同一时刻的同一个 GET 只发一次：首屏几个模块常会同时要同一份数据 */
+const inflight = new Map();
+
+export function api(path, opts = {}) {
+  const { method = "GET", signal } = opts;
+  if (method !== "GET" || signal) return request(path, opts, method === "GET");
+  const running = inflight.get(path);
+  if (running) return running;
+  const task = request(path, opts, true);
+  inflight.set(path, task);
+  task
+    .finally(() => {
+      if (inflight.get(path) === task) inflight.delete(path);
+    })
+    .catch(() => {});
+  return task;
+}
+
+/* GET 遇到网络抖动或 5xx 自动重试一次，用户不必手动刷新 */
+async function request(path, opts, allowRetry) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await once(path, opts);
+    } catch (err) {
+      const retriable =
+        !opts.signal?.aborted &&
+        (err.code === "offline" || err.status === 0 || (err.status >= 500 && err.status < 600));
+      if (!allowRetry || !retriable || attempt >= 1) throw err;
+      await sleep(180 + Math.random() * 160);
+    }
+  }
+}
+
+async function once(path, { method = "GET", body, signal } = {}) {
   let res;
   try {
     res = await fetch(BASE + path, {
