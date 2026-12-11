@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261211j";
+const SW_URL = "/sw.js?v=20261211m";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -25,7 +25,10 @@ export async function ensureServiceWorker() {
       });
   }
   try {
-    await swPromise;
+    // 兜底：安装卡住时不要一直等，先按在线方式播放
+    await Promise.race([swPromise, new Promise((r) => setTimeout(r, 12000))]);
+    const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+    if (!navigator.serviceWorker.controller && !reg?.active) return false;
   } catch {
     return false;
   }

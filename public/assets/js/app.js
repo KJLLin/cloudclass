@@ -684,8 +684,16 @@ async function route() {
       }
     } else {
       endBar();
-      stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
-        <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
+      if (err.code === "offline") {
+        stage.innerHTML = `<div class="empty" style="padding-top:9vh"><div class="ico">${icon("plug", 44)}</div>
+          <p>当前没有网络</p>
+          <p style="font-size:12.5px;color:var(--ink-3)">这台设备上缓存过的页面和课件都能打开，联网后这里会自动恢复。</p>
+          <p><a class="btn tonal" href="#/library">看看缓存里的资源</a>
+             <button class="btn" onclick="location.reload()">重新加载</button></p></div>`;
+      } else {
+        stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
+          <p><button class="btn tonal" onclick="location.reload()">重新加载</button></p></div>`;
+      }
     }
   }
   if (seq !== routeSeq) return;
@@ -744,6 +752,10 @@ async function boot() {
   }
 
   state.user = booted.user || null;
+  if (status.offline) {
+    // 离线启动：界面和上次的偏好照常，数据部分由各页面自己兜底
+    setTimeout(() => toast("离线模式：这里是上次同步的内容", "error"), 800);
+  }
   // 服务端设置是准绳（换设备也能带走）
   if (booted.prefs) applyPrefs(booted.prefs);
 
@@ -836,4 +848,12 @@ window.addEventListener("hashchange", () => {
 });
 
 ensureServiceWorker().catch(() => {});
+
+// 断网/恢复时给一次明确反馈，避免以为页面卡住
+window.addEventListener("offline", () => {
+  if (!state.settings?.installed) return;
+  toast("网络已断开，正在用本地缓存", "error");
+});
+window.addEventListener("online", () => toast("网络已恢复", "success"));
+
 boot();

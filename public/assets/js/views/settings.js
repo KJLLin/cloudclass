@@ -222,6 +222,12 @@ export async function renderSettings(view, ctx) {
           </div>
         </div>
         <div class="set-row">
+          <div class="copy"><b>离线缓存</b><span id="cache-usage">统计本地缓存占用…</span></div>
+          <div class="set-ctl">
+            <button class="btn outline" id="clear-site-cache">${icon("trash", 16)} 清空缓存</button>
+          </div>
+        </div>
+        <div class="set-row">
           <div class="copy"><b>清空学习记录</b><span>学习时长、热力图、连续天数会归零；积分、作业成绩和已发布资源保留。清空后无法恢复。</span></div>
           <div class="set-ctl">
             <button class="btn danger" id="clear-activity">${icon("trash", 16)} 清空记录</button>
@@ -566,6 +572,60 @@ function bindSettings(view, ctx, prefs, week) {
     } finally {
       btn.disabled = false;
       btn.innerHTML = label;
+    }
+  });
+
+  /* 离线缓存：显示占用，可一键清空（课件包、图片、整站外壳） */
+  const fmtBytes = (n) => {
+    if (!Number.isFinite(n) || n <= 0) return "0 B";
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  };
+  const usageEl = view.querySelector("#cache-usage");
+  const refreshUsage = async () => {
+    if (!usageEl) return;
+    let total = 0;
+    let names = 0;
+    try {
+      const keys = await caches.keys();
+      names = keys.length;
+      for (const key of keys) {
+        const cache = await caches.open(key);
+        const reqs = await cache.keys();
+        for (const req of reqs) {
+          const res = await cache.match(req);
+          const len = Number(res?.headers.get("content-length")) || 0;
+          total += len;
+        }
+      }
+    } catch {}
+    if (!total && navigator.storage?.estimate) {
+      try {
+        const est = await navigator.storage.estimate();
+        total = Number(est?.usage) || 0;
+      } catch {}
+    }
+    usageEl.textContent = names
+      ? `已缓存约 ${fmtBytes(total)}：课件包、图片和整站外壳都在这台设备上，断网也能打开看过的内容。`
+      : "还没有本地缓存。打开过的课件会自动存下来，断网也能继续用。";
+  };
+  refreshUsage();
+  view.querySelector("#clear-site-cache").addEventListener("click", async () => {
+    const yes = await confirmDialog({
+      title: "清空本地缓存？",
+      message: "会删掉这台设备上的课件包、图片和整站离线文件。记录与积分不受影响，但断网将无法打开页面，下次联网访问会重新缓存。",
+      okText: "清空缓存",
+      danger: true,
+    });
+    if (!yes) return;
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+      toast(`已清空 ${keys.length} 个缓存空间`, "success");
+      refreshUsage();
+    } catch (err) {
+      toast(err.message || "清空失败", "error");
     }
   });
 
