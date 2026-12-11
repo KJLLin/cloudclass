@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS resources (
   status      TEXT NOT NULL DEFAULT 'published',
   allow_download INTEGER NOT NULL DEFAULT 0,
   entry_generated INTEGER NOT NULL DEFAULT 0,
+  nested      TEXT NOT NULL DEFAULT '[]',
   views       INTEGER NOT NULL DEFAULT 0,
   likes       INTEGER NOT NULL DEFAULT 0,
   featured    INTEGER NOT NULL DEFAULT 0,

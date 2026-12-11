@@ -12,6 +12,9 @@ async function migrate(env) {
   if (sql && !/entry_generated/i.test(sql)) {
     await env.DB.prepare("ALTER TABLE resources ADD COLUMN entry_generated INTEGER NOT NULL DEFAULT 0").run();
   }
+  if (sql && !/\bnested\b/i.test(sql)) {
+    await env.DB.prepare("ALTER TABLE resources ADD COLUMN nested TEXT NOT NULL DEFAULT '[]'").run();
+  }
 }
 
 /** 首次请求自动建表（幂等），避免部署时必须手动跑迁移 */

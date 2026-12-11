@@ -369,6 +369,35 @@ export async function renderResource(view, ctx, id) {
         }
 
         ${
+          r.kind === "pkg" && (r.nested?.length || r.nestedIn?.length)
+            ? `<div class="card nest-card">
+                <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("package", 17)} ${
+                  r.nested?.length ? "内含资源包" : "所属资源包"
+                }</h2>
+                <div class="nest-rows">
+                  ${(r.nested?.length ? r.nested : r.nestedIn)
+                    .map(
+                      (n) => `<a class="nest-row" href="#/r/${n.id}">
+                        <span class="nest-row-ico">${icon("package", 15)}</span>
+                        <span class="nest-row-txt">
+                          <b>${escapeHtml(n.title)}</b>
+                          <em>${n.fileCount ? `${n.fileCount} 个文件` : r.nested?.length ? "空包" : "收录了本资源包"}</em>
+                        </span>
+                        <span class="nest-row-go">${icon("chevron", 15)}</span>
+                      </a>`
+                    )
+                    .join("")}
+                </div>
+                ${
+                  r.nested?.length && r.nestedIn?.length
+                    ? `<p class="nest-note">这个包同时被「${escapeHtml(r.nestedIn[0].title)}」收录，嵌套只支持一层。</p>`
+                    : ""
+                }
+              </div>`
+            : ""
+        }
+
+        ${
           related.items.filter((x) => x.id !== r.id).length
             ? `<div class="card">
                 <h2 class="section-title" style="font-size:15px;margin-bottom:10px">${icon("stack", 17)} 同类资源</h2>

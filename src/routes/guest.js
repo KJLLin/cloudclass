@@ -41,6 +41,7 @@ export async function overview(env) {
     env.DB.prepare(
       `SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
               r.featured, r.link_url, r.created_at, r.updated_at, (r.content IS NOT NULL) AS has_file,
+              r.nested,
               (CASE WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
                         AND ( r.entry_generated = 1
                            OR ( EXISTS (SELECT 1 FROM resource_files f WHERE f.resource_id = r.id AND lower(f.path) = 'index.html')
@@ -56,6 +57,7 @@ export async function overview(env) {
     env.DB.prepare(
       `SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
               r.featured, r.link_url, r.created_at, r.updated_at, (r.content IS NOT NULL) AS has_file,
+              r.nested,
               (CASE WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
                         AND ( r.entry_generated = 1
                            OR ( EXISTS (SELECT 1 FROM resource_files f WHERE f.resource_id = r.id AND lower(f.path) = 'index.html')

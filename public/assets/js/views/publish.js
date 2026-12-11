@@ -38,6 +38,8 @@ export async function renderPublish(view, ctx, editId) {
     html: null,
     fileName: "",
     zipFile: null,
+    nested: new Set(),
+    nestLoaded: false,
     zipFiles: null,
     zipEntry: null,
     zipError: "",
@@ -159,6 +161,17 @@ export async function renderPublish(view, ctx, editId) {
               <div id="pkg-ready" hidden></div>
             </div>
             <div id="pkg-msg" class="pkg-msg" hidden></div>
+
+            <div class="nest-pick" id="nest-pick" hidden>
+              <div class="nest-head">
+                <div>
+                  <b>嵌套其他资源包</b>
+                  <span>可选，只支持一层，最多 12 个</span>
+                </div>
+                <span class="nest-count" id="nest-count">未选择</span>
+              </div>
+              <div class="nest-list" id="nest-list"></div>
+            </div>
           </div>
 
           <div class="field" id="link-field" style="display:none;margin-top:12px">
@@ -259,6 +272,69 @@ export async function renderPublish(view, ctx, editId) {
     ],
   };
 
+  function updateNestCount() {
+    const el = view.querySelector("#nest-count");
+    if (!el) return;
+    const n = state.nested.size;
+    el.textContent = n ? `已选 ${n} / 12` : "未选择";
+    el.classList.toggle("on", n > 0);
+  }
+
+  async function loadNestCandidates() {
+    if (state.nestLoaded) return;
+    state.nestLoaded = true;
+    const box = view.querySelector("#nest-list");
+    if (!box) return;
+    box.innerHTML = `<div class="nest-tip">正在读取课件包…</div>`;
+    let items = [];
+    try {
+      const data = await resources.list({ kind: "pkg", size: 60 });
+      items = (data.items || []).filter((x) => x.kind === "pkg");
+    } catch (err) {
+      box.innerHTML = `<div class="nest-tip">读取失败：${escapeHtml(err.message || "请稍后重试")}</div>`;
+      return;
+    }
+    if (!items.length) {
+      box.innerHTML = `<div class="nest-tip">还没有别的课件包可以嵌套</div>`;
+      return;
+    }
+    box.innerHTML = items
+      .map((r) => {
+        const locked = (r.nestedCount || 0) > 0;
+        const meta = locked
+          ? "已嵌套其他资源包，不能再作为内层"
+          : r.fileCount
+            ? `${r.fileCount} 个文件`
+            : "空包";
+        return `<${locked ? "div" : "label"} class="nest-item${locked ? " is-locked" : ""}"${locked ? "" : ` data-nest="${r.id}"`}>
+          ${locked ? `<span class="nest-lock">${icon("lock", 14)}</span>` : `<input type="checkbox" value="${r.id}" />`}
+          <span class="nest-txt"><b>${escapeHtml(r.title)}</b><em>${meta}</em></span>
+        </${locked ? "div" : "label"}>`;
+      })
+      .join("");
+    box.querySelectorAll("[data-nest]").forEach((el) => {
+      const id = el.dataset.nest;
+      const cb = el.querySelector("input");
+      cb.checked = state.nested.has(id);
+      el.classList.toggle("on", cb.checked);
+      cb.addEventListener("change", () => {
+        if (cb.checked) {
+          if (state.nested.size >= 12) {
+            cb.checked = false;
+            toast("最多嵌套 12 个资源包", "error");
+            return;
+          }
+          state.nested.add(id);
+        } else {
+          state.nested.delete(id);
+        }
+        el.classList.toggle("on", cb.checked);
+        updateNestCount();
+      });
+    });
+    updateNestCount();
+  }
+
   function setKind(kind) {
     state.kind = kind;
     const tips = view.querySelector("#upload-tips");
@@ -268,6 +344,11 @@ export async function renderPublish(view, ctx, editId) {
     linkField.style.display = kind === "link" ? "" : "none";
     singlePane.style.display = kind === "pkg" ? "none" : "";
     pkgPane.style.display = kind === "pkg" && !editing ? "" : "none";
+    const nestPick = view.querySelector("#nest-pick");
+    if (nestPick) {
+      nestPick.hidden = !(kind === "pkg" && !editing);
+      if (!nestPick.hidden) loadNestCandidates();
+    }
     if (editing && kind === "pkg") {
       pkgPane.style.display = "";
       pkgIdle.innerHTML = `<div class="pkg-locked">${icon("shield", 26)}
@@ -480,6 +561,7 @@ export async function renderPublish(view, ctx, editId) {
       allowDownload: data.get("allowDownload") === "1" ? "1" : "0",
       kind: state.kind,
       linkUrl: data.get("linkUrl") || "",
+      nested: state.kind === "pkg" ? [...state.nested].join(",") : "",
     };
 
     const btn = $("#submit-btn");

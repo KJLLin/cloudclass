@@ -99,7 +99,7 @@ export async function listResources(env, user, url) {
 
   const sql = `
     SELECT r.id, r.title, r.summary, r.kind, r.category, r.tags, r.cover, r.views, r.likes,
-           r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status, r.allow_download,
+           r.featured, r.visibility, r.class_name, r.created_at, r.updated_at, r.status, r.allow_download, r.nested,
            (r.content IS NOT NULL) AS has_file, r.link_url,
            (CASE WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
                      AND ( r.entry_generated = 1
@@ -129,6 +129,23 @@ export async function listResources(env, user, url) {
   });
 }
 
+/** 单层嵌套上限：一个课件包最多挂 12 个其他课件包 */
+const MAX_NESTED = 12;
+
+function readNestedIds(raw) {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string" && /^r_[a-z0-9]+$/i.test(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function nestedCount(row) {
+  return readNestedIds(row.nested).length;
+}
+
 function mapResource(row) {
   return {
     id: row.id,
@@ -147,6 +164,7 @@ function mapResource(row) {
     allowDownload: row.allow_download === 1,
     hasFile: Boolean(row.has_file) || (row.file_count || 0) > 0,
     fileCount: row.file_count || 0,
+    nestedCount: nestedCount(row),
     linkUrl: row.link_url || "",
     author: row.author || "未知",
     authorAvatar: row.author_avatar || "grad",
@@ -155,6 +173,60 @@ function mapResource(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/** 详情页的“内含资源包”卡片：只要 id / 标题 / 封面 / 文件数，够了 */
+async function loadNestedCards(env, user, ids) {
+  const ph = ids.map(() => "?").join(",");
+  const { results } = await env.DB.prepare(
+    `SELECT r.id, r.title, r.summary, r.cover, r.category, r.kind, r.size, r.visibility, r.class_name,
+       r.author_id, r.status,
+       (CASE WHEN r.kind <> 'pkg' THEN 1
+         WHEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) > 1
+              AND ( r.entry_generated = 1
+                 OR ( EXISTS (SELECT 1 FROM resource_files f WHERE f.resource_id = r.id AND lower(f.path) = 'index.html')
+                      AND (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id AND (lower(f.path) LIKE '%.html' OR lower(f.path) LIKE '%.htm')) > 1 ) )
+         THEN (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) - 1
+         ELSE (SELECT COUNT(*) FROM resource_files f WHERE f.resource_id = r.id) END) AS file_count
+     FROM resources r WHERE r.id IN (${ph})`
+  )
+    .bind(...ids)
+    .all();
+  const byId = new Map((results || []).map((r) => [r.id, r]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((r) => r && r.status === "published")
+    .filter(
+      (r) =>
+        r.visibility === "public" ||
+        Boolean(user && (isAdmin(user) || r.author_id === user.id || (user.class_name && r.class_name === user.class_name)))
+    )
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      summary: r.summary || "",
+      cover: r.cover,
+      category: r.category,
+      fileCount: r.file_count || 0,
+      size: r.size || 0,
+    }));
+}
+
+/** 这个包被哪些上层资源包嵌套了（只可能有一层） */
+async function loadNestedParents(env, user, id) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, title, cover, visibility, class_name, author_id FROM resources
+      WHERE kind = 'pkg' AND status = 'published' AND nested LIKE ?`
+  )
+    .bind(`%"${id}"%`)
+    .all();
+  return (results || [])
+    .filter(
+      (r) =>
+        r.visibility === "public" ||
+        Boolean(user && (isAdmin(user) || r.author_id === user.id || (user.class_name && r.class_name === user.class_name)))
+    )
+    .map((r) => ({ id: r.id, title: r.title, cover: r.cover }));
 }
 
 export async function getResource(env, user, id) {
@@ -202,6 +274,12 @@ export async function getResource(env, user, id) {
   if (row.kind === "pkg") {
     mapped.fileCount = files.length;
     mapped.hasFile = files.length > 0;
+    const childIds = readNestedIds(row.nested);
+    mapped.nested = childIds.length ? await loadNestedCards(env, user, childIds) : [];
+    mapped.nestedIn = await loadNestedParents(env, user, row.id);
+  } else {
+    mapped.nested = [];
+    mapped.nestedIn = [];
   }
   return ok({ resource: mapped });
 }
@@ -284,6 +362,34 @@ function splitPackageFiles(all, entryGenerated = false) {
   return { entry, files: hide ? all.filter((f) => f.path !== entry) : all, hidden: hide };
 }
 
+/** 校验待嵌套的课件包：必须是已发布的 pkg、可见、且自身还没嵌套过（只允许一层） */
+async function resolveNestedIds(env, user, raw, selfId) {
+  const ids = [...new Set(String(raw || "").split(",").map((v) => v.trim()).filter(Boolean))];
+  if (!ids.length) return { ids: [] };
+  if (ids.length > MAX_NESTED) return { error: `最多嵌套 ${MAX_NESTED} 个资源包` };
+  if (selfId && ids.includes(selfId)) return { error: "不能把资源包嵌套到自己里面" };
+  const ph = ids.map(() => "?").join(",");
+  const { results } = await env.DB.prepare(
+    `SELECT id, title, kind, status, visibility, class_name, author_id, nested FROM resources WHERE id IN (${ph})`
+  )
+    .bind(...ids)
+    .all();
+  const rows = results || [];
+  if (rows.length !== ids.length) return { error: "有资源包不存在或已被删除" };
+  for (const r of rows) {
+    if (r.kind !== "pkg") return { error: `「${r.title}」不是课件包，不能放进课件包里` };
+    if (r.status !== "published") return { error: `「${r.title}」还没发布，不能嵌套` };
+    if (readNestedIds(r.nested).length) {
+      return { error: `「${r.title}」本身已经嵌套了别的资源包，最多只支持一层嵌套` };
+    }
+    const visible =
+      r.visibility === "public" ||
+      Boolean(user && (isAdmin(user) || r.author_id === user.id || (user.class_name && r.class_name === user.class_name)));
+    if (!visible) return { error: `「${r.title}」的可见范围不包含你，不能嵌套` };
+  }
+  return { ids };
+}
+
 export async function createResource(env, user, req) {
   if (!isTeacher(user)) return fail("只有教师或管理员可以发布资源", 403);
   const { fields, html, zip } = await readUpload(req);
@@ -301,6 +407,8 @@ export async function createResource(env, user, req) {
   const className = visibility === "class" ? str(fields.className, 30) : "";
   const linkUrl = str(fields.linkUrl, 500);
   const allowDownload = truthyFlag(fields.allowDownload) ? 1 : 0;
+  const nestedIds = fields.nested !== undefined ? await resolveNestedIds(env, user, fields.nested, null) : { ids: [] };
+  if (nestedIds.error) return fail(nestedIds.error);
 
   let content = null;
   let size = 0;
@@ -357,13 +465,14 @@ export async function createResource(env, user, req) {
   const ts = nowIso();
   await env.DB.prepare(
     `INSERT INTO resources (id, title, summary, kind, category, tags, cover, content, link_url, size,
-      author_id, visibility, class_name, status, allow_download, entry_generated, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?)`
+      author_id, visibility, class_name, status, allow_download, entry_generated, nested, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?)`
   )
     .bind(
       id, title, summary, kind, category, tags, cover,
       content, linkUrl || null, size,
-      user.id, visibility, className, allowDownload, entryGenerated, ts, ts
+      user.id, visibility, className, allowDownload, entryGenerated,
+      JSON.stringify(kind === "pkg" ? nestedIds.ids : []), ts, ts
     )
     .run();
 
