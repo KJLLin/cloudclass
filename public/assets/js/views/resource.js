@@ -229,10 +229,10 @@ export async function renderResource(view, ctx, id) {
          <span data-cache-label aria-live="polite">${canCache ? "正在检查本地缓存…" : "正在加载…"}</span>
          ${canCache ? `<div class="cache-track"><i data-cache-bar></i></div>
          <span class="cache-count" data-cache-count></span>
-         <button type="button" class="cache-skip" data-cache-skip>直接在线播放</button>` : ""}
+         ${r.nested?.length ? "" : `<button type="button" class="cache-skip" data-cache-skip>直接在线播放</button>`}` : ""}
        </div>
        <iframe data-src="${escapeHtml(src)}" title="${escapeHtml(r.title)}"
-         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
+         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
          allow="fullscreen" allowfullscreen loading="lazy" referrerpolicy="no-referrer"></iframe>
      </div>`;
 
@@ -471,7 +471,7 @@ export async function renderResource(view, ctx, id) {
           <button type="button" class="cc-fs-exit">退出全屏</button>
         </div>
         <iframe allow="fullscreen" allowfullscreen
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
+          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads"
           referrerpolicy="no-referrer"></iframe>`;
       document.body.appendChild(overlay);
       overlayFrame = overlay.querySelector("iframe");

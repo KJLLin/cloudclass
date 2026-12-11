@@ -107,3 +107,13 @@ node dist/index.js --check
 | `413` 或压缩后仍过大 | 单文件 gzip 上限 1.9MB，压缩图片或拆分课件包 |
 | `路径不在 CLOUDCLASS_MCP_ROOTS 允许范围内` | 把课件目录加入 `CLOUDCLASS_MCP_ROOTS` |
 | 客户端显示 server disconnected | 先手动执行第 3 节的 `--check`，再看 stderr |
+
+## 6. 让 AI 声明跨资源包引用
+
+连接器 1.1 起，`cloudclass_upload_resource` 与 `cloudclass_create_html_resource` 支持 `nested` 参数（资源 ID 数组，最多 12 个、只支持一层）。声明后课件里写 `/embed/<资源包 id>/<文件名>` 即可嵌入那个包的图片、页面和文件。
+
+给 AI 的指令可以写成：
+
+> 把 `~/课件/课堂合集` 发布成课件包，标题「课堂合集」，声明引用 `r_pic0001` 和 `r_page0002` 两个资源包。
+
+如果 AI 不知道资源 ID，先让它用 `cloudclass_list_resources`（`kind: "pkg"`）列一遍；`cloudclass_get_resource` 的返回里也会带 `nested`、`nestedIn`，能看出谁引用了谁。

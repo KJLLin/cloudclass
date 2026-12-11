@@ -55,6 +55,29 @@ curl -s "$CC_URL/api/v1/resources" \
 
 上传后打开 `https://你的站点/#/r/<id>` 即可预览。
 
+### 3.1.1 声明引用其他资源包（跨包嵌入）
+
+如果这个课件包要用到别的资源包里的图片、页面或文件，上传时用 `nested` 声明（逗号分隔的资源 ID，最多 12 个，只支持一层）：
+
+```bash
+curl -s "$CC_URL/api/v1/resources" \
+  -H "Authorization: Bearer $CC_TOKEN" \
+  -F "file=@课堂合集.zip;type=application/zip" \
+  -F "title=课堂合集" \
+  -F "kind=pkg" \
+  -F "nested=r_pic0001,r_page0002"
+```
+
+声明之后，课件 HTML 里写 `/embed/<资源包 id>/<文件名>` 就能引用：
+
+```html
+<img src="/embed/r_pic0001/农田分布.svg">
+<iframe src="/embed/r_page0002/交互演示.html"></iframe>
+<a href="/embed/r_pic0001/资料.txt">下载资料</a>
+```
+
+放行条件三个同时满足：已登录且对该包可见、外层包在上传时声明过、请求来自云课堂页面。把地址复制到浏览器地址栏或别的网站会返回 403。整包本地缓存时，被引用包的文件会一起存下来。
+
 ### 3.2 上传单个 HTML
 
 ```bash

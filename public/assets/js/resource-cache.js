@@ -1,5 +1,5 @@
 /* 资源本地缓存：Cache Storage + Service Worker；完整下载后整理成本地课件再播放。 */
-const SW_URL = "/sw.js?v=20261211g";
+const SW_URL = "/sw.js?v=20261211h";
 const CACHE_PREFIX = "cc-res-v1-";
 const META_PREFIX = "/__cc-res-meta__/";
 const OWNER_KEY = "cc-res-owner";
@@ -163,7 +163,112 @@ function rewriteCssUrls(css, cssPath, assets, used) {
   });
 }
 
-function localDocumentFromPackage(html, entry, resource, assets, texts, { navPaths = [] } = {}) {
+/** 读入被引用资源包的全部文件（缓存里已有），供沙箱内联 */
+async function loadEmbedAssets(resource) {
+  const map = new Map();
+  if (!resource.nested?.length) return map;
+  let cache = null;
+  try {
+    cache = await caches.open(cacheName(resource.id));
+  } catch {
+    return map;
+  }
+  for (const child of resource.nested) {
+    for (const f of child.files || []) {
+      if (!f?.path) continue;
+      const key = `/embed/${resource.id}/${child.id}/${encodePath(f.path)}`;
+      const res = await cache.match(key, { ignoreSearch: true });
+      if (!res) continue;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const type = f.type || res.headers.get("content-type") || "application/octet-stream";
+      const text = /^(?:text\/|image\/svg|application\/(?:json|javascript|xml))/i.test(type)
+        ? new TextDecoder().decode(bytes)
+        : null;
+      map.set(key, { dataUrl: `data:${type};base64,${bytesToBase64(bytes)}`, type, text });
+    }
+  }
+  return map;
+}
+
+/** 把文档里指向 /embed/… 的图片等资源换成缓存里的 data URL（沙箱内请求带不上登录态） */
+function applyEmbedAssets(doc, prefix, embedAssets) {
+  if (!embedAssets?.size) return;
+  for (const [selector, attr] of [
+    ["img", "src"],
+    ["source", "src"],
+    ["video", "poster"],
+    ["audio", "src"],
+  ]) {
+    for (const node of [...doc.querySelectorAll(`${selector}[${attr}]`)]) {
+      const raw = node.getAttribute(attr) || "";
+      if (!raw || raw.startsWith("data:")) continue;
+      let path = "";
+      try {
+        path = new URL(raw, `https://e${prefix}`).pathname;
+      } catch {
+        continue;
+      }
+      const hit = embedAssets.get(path);
+      if (hit?.dataUrl) node.setAttribute(attr, hit.dataUrl);
+    }
+  }
+}
+
+/** 把 <iframe src="/embed/…"> 换成 srcdoc 内联，保持沙箱隔离又能带上登录态 */
+async function inlineEmbedFrames(doc, resource, embedAssets = new Map()) {
+  const frames = [...doc.querySelectorAll("iframe[src]")];
+  if (!frames.length) return;
+  let cache = null;
+  for (const node of frames) {
+    const raw = node.getAttribute("src") || "";
+    if (!raw.includes("/embed/")) continue;
+    let pathname = "";
+    try {
+      pathname = new URL(raw, location.origin).pathname;
+    } catch {
+      continue;
+    }
+    const m = pathname.match(/^\/embed\/(?:[A-Za-z0-9_-]+\/)?([A-Za-z0-9_-]+)\/(.+)$/);
+    if (!m) continue;
+    const targetId = m[1];
+    let rel = m[2];
+    try {
+      rel = decodeURIComponent(rel);
+    } catch {
+      continue;
+    }
+    const key = `/embed/${resource.id}/${targetId}/${encodePath(rel)}`;
+    let html = null;
+    try {
+      cache = cache || (await caches.open(cacheName(resource.id)));
+      const hit = await cache.match(key, { ignoreSearch: true });
+      if (hit) html = await hit.text();
+    } catch {
+      html = null;
+    }
+    if (!html) {
+      try {
+        // 退路：缓存里还没有（手动打开的子页面），用页面凭证取一次
+        const res = await fetch(key, { credentials: "same-origin" });
+        if (res.ok) html = await res.text();
+      } catch {
+        html = null;
+      }
+    }
+    if (!html) continue;
+    const inner = new DOMParser().parseFromString(html, "text/html");
+    inner.querySelectorAll("base").forEach((n) => n.remove());
+    const base = inner.createElement("base");
+    base.href = `/embed/${resource.id}/${targetId}/`;
+    (inner.head || inner.documentElement).prepend(base);
+    // 引用页面自己的图片也是相对路径，同样换成缓存里的 data URL
+    applyEmbedAssets(inner, `/embed/${resource.id}/${targetId}/`, embedAssets);
+    node.setAttribute("srcdoc", "<!doctype html>\n" + inner.documentElement.outerHTML);
+    node.removeAttribute("src");
+  }
+}
+
+async function localDocumentFromPackage(html, entry, resource, assets, texts, { navPaths = [], embedAssets = new Map() } = {}) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const used = new Set();
   const entryDir = entry.includes("/") ? entry.slice(0, entry.lastIndexOf("/") + 1) : "";
@@ -233,6 +338,10 @@ function localDocumentFromPackage(html, entry, resource, assets, texts, { navPat
   media.textContent = mediaBridge(resource);
   (doc.head || doc.documentElement).append(media);
 
+  // 跨资源包引用：沙箱内的请求带不上登录态，统一改成内联。
+  applyEmbedAssets(doc, `/embed/${resource.id}/`, embedAssets);
+  await inlineEmbedFrames(doc, resource, embedAssets);
+
   const out = "<!doctype html>\n" + doc.documentElement.outerHTML;
   // 包内写的 /embed/<引用包>/<文件> 补上本包语境，和在线模式保持一致
   const self = String(resource.id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -275,10 +384,11 @@ export async function buildLocalDocument(resource, path = "") {
   }
   const entryPath = target || "index.html";
   if (!texts.has(entryPath)) return null;
+  const embedAssets = await loadEmbedAssets(resource);
   const navPaths = (resource.files || [])
     .map((f) => f.path)
     .filter((p) => p && /\.(?:html|htm)$/i.test(p));
-  return localDocumentFromPackage(html, entryPath, resource, assets, texts, { navPaths });
+  return await localDocumentFromPackage(html, entryPath, resource, assets, texts, { navPaths, embedAssets });
 }
 
 /**

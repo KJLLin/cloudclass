@@ -666,7 +666,7 @@ export async function serveFile(env, user, id) {
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": SANDBOX_CSP,
       "x-content-type-options": "nosniff",
-      "cache-control": "public, max-age=120",
+      "cache-control": "private, max-age=120",
     },
   });
 }
@@ -734,7 +734,7 @@ function packageResponse(file, outerId) {
   const headers = {
     "content-type": file.type,
     "x-content-type-options": "nosniff",
-    "cache-control": "public, max-age=300",
+    "cache-control": "private, max-age=300",
     "access-control-allow-origin": "*",
   };
   let body = file.bytes;
