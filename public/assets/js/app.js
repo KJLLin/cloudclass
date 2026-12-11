@@ -217,7 +217,8 @@ function renderShell() {
       </div>
     </header>
     <div class="layout">
-      <aside class="rail">
+      <aside class="rail-shell">
+       <div class="rail">
         <span class="rail-glide" aria-hidden="true"></span>
         ${
           guest
@@ -242,6 +243,7 @@ function renderShell() {
         <div class="rail-foot">
           云课堂 v1.0<br />Powered by Cloudflare Workers
         </div>
+       </div>
       </aside>
       <main class="main">
         <div class="container" id="view" tabindex="-1"></div>
