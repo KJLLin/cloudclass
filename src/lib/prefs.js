@@ -10,11 +10,13 @@ export const DEFAULT_PREFS = {
   dueReminder: true,        // 任务截止前 24 小时在首页提醒
   anonymousBoard: false,    // 学习榜显示为匿名同学
   hideClass: false,         // 榜单隐藏班级
+  assetView: "grid",        // 我的资产：grid 平铺 | album 卡槽
 };
 
 const ENUMS = {
   theme: ["light", "dark", "system"],
   density: ["comfortable", "compact"],
+  assetView: ["grid", "album"],
 };
 
 export function normalizePrefs(raw) {

@@ -2580,6 +2580,131 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
   .asset-art img { transition: transform .35s cubic-bezier(.22,1,.36,1); }
 }
 
+/* ---------- 我的资产：展示方式切换 ---------- */
+.asset-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
+.seg {
+  position: relative; display: inline-flex; padding: 4px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.seg-glide {
+  position: absolute; top: 4px; left: 4px; width: calc(50% - 4px); height: calc(100% - 8px);
+  border-radius: 999px; background: var(--surface);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+  transition: transform .34s var(--spring);
+}
+.seg[data-active="grid"] .seg-glide { transform: translateX(100%); }
+.seg button {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px;
+  padding: 7px 16px; border-radius: 999px; cursor: pointer;
+  transition: color .2s var(--ease-out);
+}
+.seg button svg { opacity: .75; }
+.seg button.on { color: var(--ink); font-weight: 600; }
+.seg button.on svg { opacity: 1; }
+.asset-toolbar-hint { font-size: 12px; color: var(--ink-3); }
+@media (max-width: 560px) {
+  .asset-toolbar { gap: 0; margin-top: 18px; }
+  .asset-toolbar-hint { display: none; }
+  .seg { width: 100%; }
+  .seg button { flex: 1; justify-content: center; }
+}
+
+/* ---------- 我的资产：卡槽（卡册）视图 ---------- */
+.album { margin-top: 14px; }
+.album-bar {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+}
+.album-title { display: flex; flex-direction: column; line-height: 1.25; }
+.album-title b { font-size: 14px; }
+.album-title b i { font-style: normal; font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+.album-title span { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.album-nav {
+  width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer;
+  transition: background .18s var(--ease-out), color .18s var(--ease-out), transform .14s var(--spring);
+}
+.album-nav:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.album-nav:active:not(:disabled) { transform: scale(.94); }
+.album-nav:disabled { opacity: .32; cursor: default; }
+.album-nav.flip svg { transform: rotate(180deg); }
+.album-count { margin-left: auto; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.album-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+@media (max-width: 1100px) { .album-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .album-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; } }
+@media (max-width: 420px) { .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
+
+.album-slot {
+  position: relative; display: block; padding: 0; border: 0; background: transparent;
+  text-align: left; font: inherit; color: var(--ink); cursor: default;
+  animation: cardRise .3s var(--ease-out-quint) backwards;
+  animation-delay: calc(var(--i, 0) * 18ms);
+}
+.album-slot .as-art {
+  position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden;
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
+}
+.album-slot.empty .as-art {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 7px, var(--line) 7px 14px),
+    var(--surface-2);
+}
+.album-slot .as-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.album-slot .as-no {
+  position: absolute; top: 5px; left: 6px; z-index: 2;
+  font: 600 9.5px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .3px;
+  color: var(--ink-3); background: transparent; padding: 0;
+}
+/* 已收集：编号像印在卡面底部 */
+.album-slot.got .as-no {
+  top: auto; left: 0; right: 0; bottom: 0;
+  padding: 16px 7px 5px; border-radius: 0 0 12px 12px; text-align: left;
+  color: #fff; letter-spacing: .6px;
+  background: linear-gradient(to top, rgba(0, 0, 0, .58), rgba(0, 0, 0, 0));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.album-slot .as-name {
+  display: block; margin-top: 6px; font-size: 11.5px; font-weight: 550; color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.album-slot.got { cursor: pointer; }
+.album-slot.got .as-name { color: var(--ink); }
+.album-slot .as-lock { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); opacity: .26; }
+.album-slot .as-count {
+  position: absolute; right: 5px; top: 5px; z-index: 2; padding: 1px 6px; border-radius: 99px;
+  background: rgba(14, 16, 20, .72); color: #fff; font-size: 9.5px; font-variant-numeric: tabular-nums;
+}
+.album-slot.got .as-art { transition: box-shadow .24s var(--ease-out), transform .2s var(--spring); }
+@media (hover: hover) and (pointer: fine) {
+  .album-slot .as-art img { transition: transform .4s var(--ease-out); }
+  .album-slot.got:hover .as-art { transform: translateY(-2px); box-shadow: 0 10px 22px -14px rgba(0, 0, 0, .5); }
+  .album-slot.got:hover .as-art img { transform: scale(1.04); }
+}
+.album-slot.got:active .as-art { transform: scale(.985); }
+
+.asset-more {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 18px; padding: 13px 16px; border-radius: 16px; text-decoration: none;
+  border: 1px dashed var(--line-strong); background: var(--surface); color: var(--ink-2);
+  font-size: 12.5px; transition: border-color .2s var(--ease-out), background .2s var(--ease-out), color .2s var(--ease-out);
+}
+.asset-more b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.asset-more .am-go { display: inline-flex; align-items: center; gap: 2px; color: var(--brand-ink); font-weight: 550; }
+.asset-more:hover { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
+.asset-more .am-go svg { transition: transform .2s var(--ease-out); }
+.asset-more:hover .am-go svg { transform: translateX(3px); }
+
+.album-dots { display: flex; justify-content: center; align-items: center; gap: 7px; margin-top: 16px; }
+.album-dot {
+  width: 7px; height: 7px; padding: 0; border: 0; border-radius: 99px; cursor: pointer;
+  background: var(--line-strong);
+  transition: width .28s var(--spring), background .2s var(--ease-out), opacity .2s;
+}
+.album-dot.has { background: var(--brand); opacity: .42; }
+.album-dot.on { width: 20px; background: var(--brand); opacity: 1; }
+
 .card-detail {
   position: fixed; inset: 0; z-index: 220; display: grid; place-items: center;
   padding: clamp(12px, 3vh, 32px);
@@ -2633,7 +2758,10 @@ button.pkg-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 
   .asset-head { padding: 20px; gap: 16px; }
   .asset-head-title h1 { font-size: 22px; }
   .asset-head-acts { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
-  .asset-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .asset-stat { padding: 11px 12px; border-radius: 14px; }
+  .asset-stat b { font-size: 18px; letter-spacing: -.3px; }
+  .asset-stat span { font-size: 10.5px; margin-top: 1px; }
   .asset-grid-wrap { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
   .card-detail { padding: 10px; align-items: end; }
   .cd-panel { grid-template-columns: 1fr; gap: 18px; width: 100%; max-height: 92vh; border-radius: 22px 22px 18px 18px; padding: 16px; }
