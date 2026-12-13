@@ -2,7 +2,7 @@ import { social, tasks, guest, cards } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp, prefersReducedMotion } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
-import { todaySlot, mountToday } from "./today.js";
+import { todaySlot, mountToday, prefetchToday } from "./today.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -26,6 +26,8 @@ export async function renderHome(view, ctx) {
   view.innerHTML = `
     <div class="hero skeleton" style="height:212px;border:0"></div>
     <div class="section">${skeletonGrid(4)}</div>`;
+
+  prefetchToday();
 
   const [overview, board, profile, myTasks, cardSummary] = await Promise.all([
     social.overview(),
@@ -304,6 +306,8 @@ async function renderPublicHome(view, ctx) {
     <div class="checkin-slot" id="checkin-slot">${guestPreview()}</div>
     ${todaySlot()}
     <div class="section">${skeletonGrid(4)}</div>`;
+
+  prefetchToday();
 
   let overview, board;
   try {

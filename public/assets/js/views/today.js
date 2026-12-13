@@ -133,14 +133,25 @@ function paint(host, data, round) {
   });
 }
 
+let todayTask = null;
+
+/** 首页主体数据还在路上时就把「今天」先要回来，两者并行，不叠在一起等 */
+export function prefetchToday() {
+  if (!todayTask) {
+    todayTask = api("/today")
+      .then((data) => ({ data }))
+      .catch((error) => ({ error }));
+  }
+  return todayTask;
+}
+
 export async function mountToday(view) {
   const host = view.querySelector("#today-slot");
   if (!host) return;
 
-  let data = null;
-  try {
-    data = await api("/today");
-  } catch {
+  const result = await prefetchToday();
+  let data = result?.data || null;
+  if (!data) {
     const cached = readStore();
     if (cached && sameDate(cached)) data = { ...cached, offline: true };
   }
