@@ -446,7 +446,7 @@ img { max-width: 100%; display: block; }
   margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line);
 }
 .masthead .hero-stat {
-  min-width: 0; padding: 0 30px 0 0; margin: 0 30px 0 0;
+  flex: 1 1 0; min-width: 0; padding: 0 24px 0 0; margin: 0 24px 0 0;
   border-right: 1px solid var(--line);
 }
 .masthead .hero-stat:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
@@ -906,9 +906,10 @@ img { max-width: 100%; display: block; }
   .resource-spotlight .res-cover, .home-res-grid.one .res-cover { width: 100%; height: auto; min-height: 0; aspect-ratio: 16 / 9; }
   .resource-spotlight .res-body, .home-res-grid.one .res-body { padding: 14px 16px 16px; }
   .resource-spotlight .res-title, .home-res-grid.one .res-title { font-size: 15px; }
-  .masthead .hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }
+  .masthead .hero-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; }
   .masthead .hero-stat { border-right: 0; margin: 0; padding: 0; }
-  .masthead .hero-stat b { font-size: 19px; }
+  .masthead .hero-stat b { font-size: 18px; }
+  .masthead .hero-stat span { font-size: 11px; }
   .resume-card { padding: 6px 14px; }
   /* 手机首屏只留两条「接着上次」，避免把打卡图挤出屏幕 */
   .resume-card .resume-grid > :nth-child(n+3) { display: none; }
@@ -2284,100 +2285,119 @@ a.pkg-row:focus-visible::after { opacity: 1; }
 /* ---------- 每日打卡 ---------- */
 /* ---------- 历史上的今天 ---------- */
 .today-card {
-  position: relative; display: grid; grid-template-columns: 134px minmax(0, 1fr);
-  margin-top: 18px; border: 1px solid var(--line); border-radius: var(--r-lg);
-  background: var(--surface); box-shadow: var(--shadow-1); overflow: hidden;
+  display: grid; grid-template-columns: 116px minmax(0, 1fr);
+  margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--surface); overflow: hidden;
   transition: opacity .2s var(--ease-out);
 }
 .today-card.is-gone { opacity: 0; }
 .today-date {
-  display: flex; flex-direction: column; justify-content: center; gap: 3px;
-  padding: 16px 18px; background: var(--surface-2); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 13px 15px; background: var(--surface-2); border-right: 1px solid var(--line);
 }
 .td-num {
-  font-size: 30px; font-weight: 650; letter-spacing: -1.2px; line-height: 1;
+  font-size: 25px; font-weight: 650; letter-spacing: -1px; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.td-num i { font-style: normal; font-weight: 400; font-size: 22px; color: var(--ink-3); margin: 0 1px; }
-.td-week { font-size: 11.5px; color: var(--ink-3); }
-.td-fest {
-  margin-top: 3px; width: fit-content; padding: 2px 6px; border-radius: 5px;
-  font-size: 10.5px; color: var(--brand-ink); background: var(--brand-soft);
-}
-.today-main { padding: 13px 18px 15px; min-width: 0; }
+.td-num i { font-style: normal; font-weight: 400; font-size: 18px; color: var(--ink-3); margin: 0 1px; }
+.td-week { font-size: 11px; color: var(--ink-3); }
+.today-main { padding: 11px 15px 12px; min-width: 0; }
 .today-head { display: flex; align-items: center; gap: 8px; }
 .today-head .spacer { flex: 1; }
 .today-title {
-  display: flex; align-items: center; gap: 6px; margin: 0;
-  font-size: 13px; font-weight: 600; color: var(--ink-2);
+  display: flex; align-items: center; gap: 5px; margin: 0;
+  font-size: 12px; font-weight: 600; color: var(--ink-3); letter-spacing: .1px;
 }
-.today-title .icon { color: var(--ink-3); opacity: .85; }
-.today-flag {
-  font-size: 10.5px; color: var(--ink-3); padding: 1px 5px;
-  border: 1px solid var(--line); border-radius: 4px;
-}
-.today-src { font-size: 10.5px; color: var(--ink-3); opacity: .85; }
-.today-more {
-  display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px;
-  border: 0; border-radius: 6px; background: transparent; color: var(--brand-ink);
-  font: inherit; font-size: 11.5px; cursor: pointer;
+.today-title .icon { opacity: .9; }
+.today-src { font-size: 10.5px; color: var(--ink-3); opacity: .75; text-decoration: none; }
+.today-src:hover { opacity: 1; text-decoration: underline; }
+.today-flag { font-size: 10px; color: var(--ink-3); padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; }
+.today-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.today-item {
+  display: flex; gap: 10px; align-items: baseline;
+  padding: 6px 8px; margin: 0 -8px; border-radius: 8px;
+  text-decoration: none; color: inherit;
+  animation: todayIn .4s var(--ease-out-quint) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
   transition: background .16s var(--ease-out);
 }
-.today-more .icon { transition: transform .45s var(--ease-out); }
-.today-more.flash .icon { transform: rotate(180deg); }
+.today-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) {
-  .today-more:hover { background: var(--brand-soft); }
+  a.today-item:hover { background: var(--surface-2); }
 }
-.today-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 24px; margin-top: 10px; }
-.today-item {
-  display: block; min-width: 0; text-decoration: none; color: inherit; border-radius: 8px;
-  animation: todayIn .42s var(--ease-out-quint) backwards;
-  animation-delay: calc(var(--i, 0) * 45ms);
+.ti-year {
+  flex: none; width: 42px;
+  font: 600 11px/1.55 ui-monospace, Menlo, Consolas, monospace;
+  color: var(--brand-ink); letter-spacing: .1px;
 }
-.today-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
-.ti-year { font: 600 11px/1 ui-monospace, Menlo, Consolas, monospace; color: var(--brand-ink); letter-spacing: .2px; }
-.ti-title {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  margin-top: 5px; font-size: 13px; font-weight: 550; line-height: 1.45; color: var(--ink);
-  transition: color .18s var(--ease-out);
+.ti-copy { min-width: 0; flex: 1; }
+.ti-copy b {
+  display: block; font-size: 13px; font-weight: 550; line-height: 1.45; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ti-desc {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3);
+.ti-copy span {
+  display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.45; color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-@media (hover: hover) and (pointer: fine) {
-  a.today-item:hover .ti-title { color: var(--brand-ink); }
-}
-.today-load { display: flex; gap: 20px; padding: 5px 0 3px; }
+.today-load { display: flex; flex-direction: column; gap: 9px; padding: 9px 0 4px; }
 .today-load i {
-  flex: 1; height: 36px; border-radius: 8px; background: var(--surface-2);
+  height: 13px; border-radius: 6px; background: var(--surface-2);
   position: relative; overflow: hidden;
 }
+.today-load i:nth-child(2) { width: 58%; }
 .today-load i::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, transparent, var(--surface-3), transparent);
   animation: skelSweep 1.4s var(--ease-out) infinite;
 }
-@keyframes todayIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
-@media (max-width: 900px) {
-  .today-list { gap: 10px 16px; }
-  .ti-desc { -webkit-line-clamp: 1; }
-}
+@keyframes todayIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 720px) {
   .today-card { grid-template-columns: 1fr; }
   .today-date {
-    flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 8px;
-    padding: 11px 16px; border-right: 0; border-bottom: 1px solid var(--line);
+    flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 7px;
+    padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line);
   }
-  .td-num { font-size: 24px; letter-spacing: -.6px; }
-  .td-num i { font-size: 18px; }
-  .td-week { font-size: 11px; }
-  .td-fest { margin-top: 0; }
-  .today-main { padding: 11px 15px 13px; }
-  .today-list { grid-template-columns: 1fr; gap: 11px; margin-top: 9px; }
-  .ti-title { -webkit-line-clamp: 1; }
-  .ti-desc { -webkit-line-clamp: 1; }
-  .today-src { display: none; }
+  .td-num { font-size: 21px; letter-spacing: -.5px; }
+  .td-num i { font-size: 15px; }
+  .today-main { padding: 9px 13px 10px; }
+  .today-list { margin-top: 4px; }
+  .today-list { gap: 8px; }
+  .today-item { padding: 6px 6px; margin: 0 -6px; }
+  .ti-year { width: 38px; }
+  .ti-copy b { font-size: 12.5px; }
+  .ti-copy span { font-size: 11px; }
+}
+
+/* ---------- 继续上次：资源区上方的一条窄带 ---------- */
+.continue-bar {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 14px; padding: 9px 14px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); text-decoration: none; color: inherit;
+  transition: border-color .18s var(--ease-out), background .18s var(--ease-out);
+}
+.cb-ico {
+  flex: none; width: 30px; height: 30px; display: grid; place-items: center;
+  border-radius: 9px; background: var(--brand-soft); color: var(--brand-ink);
+}
+.cb-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.cb-copy b { font-size: 11px; font-weight: 600; color: var(--ink-3); letter-spacing: .2px; }
+.cb-copy span {
+  font-size: 13.5px; font-weight: 550; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cb-go {
+  flex: none; display: inline-flex; align-items: center; gap: 2px;
+  font-size: 12.5px; font-weight: 550; color: var(--brand-ink);
+}
+.cb-go .icon { transition: transform .18s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .continue-bar:hover { border-color: var(--line-strong); background: var(--surface-2); }
+  .continue-bar:hover .cb-go .icon { transform: translateX(3px); }
+}
+@media (max-width: 560px) {
+  .continue-bar { padding: 8px 12px; gap: 10px; }
+  .cb-copy span { font-size: 13px; }
 }
 
 .checkin-slot { margin-top: 18px; }
@@ -2504,7 +2524,8 @@ a.pkg-row:focus-visible::after { opacity: 1; }
   .masthead h1 { font-size: 27px; margin-bottom: 8px; }
   .masthead p { margin-bottom: 16px; }
   .masthead .hero-stats { margin-top: 18px; padding-top: 12px; }
-  .masthead .hero-stat b { font-size: 19px; }
+  .masthead .hero-stat b { font-size: 18px; }
+  .masthead .hero-stat span { font-size: 11px; }
   .checkin-slot { margin-top: 14px; }
   .checkin-card { padding: 11px 16px 11px 12px; }
   .section { margin-top: 30px; }

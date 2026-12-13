@@ -50,7 +50,7 @@ export async function renderHome(view, ctx) {
 
   const { stats, recent, featured, announcements } = overview;
   const user = ctx.user;
-  const continueList = (profile.history || []).slice(0, 3);
+  const continueList = (profile.history || []).slice(0, 1);
   const isEmpty = stats.resources === 0;
   const staff = user.role !== "student";
   const intro = isEmpty
@@ -58,7 +58,7 @@ export async function renderHome(view, ctx) {
       ? "这是一间全新的云课堂，发布第一个课件就能开课了。"
       : "资源库还是空的，等老师上传第一节课件就能开始上课了。"
     : staff
-    ? `全校已有 ${stats.students} 名学生、${stats.teachers} 位老师在用云课堂，资源库里有 ${stats.resources} 个课件。`
+    ? "课程内容都在这里，挑一个继续往下讲。"
     : `${stats.pendingTasks > 0 ? `还有 ${stats.pendingTasks} 个任务没完成，` : ""}挑一个课件，接着上次的进度往下学。`;
 
   // 学生关心自己的积分与任务，老师关心班级规模
@@ -67,7 +67,6 @@ export async function renderHome(view, ctx) {
       ? [
           [stats.resources, "教学资源"],
           [user.points, "我的积分"],
-          [stats.myMinutes, "学习分钟"],
           [stats.pendingTasks, "待完成任务", stats.pendingTasks > 0],
           ...(assetsOwned !== null ? [[assetsOwned, "我的资产"]] : []),
         ]
@@ -75,47 +74,26 @@ export async function renderHome(view, ctx) {
           [stats.resources, "教学资源"],
           [stats.students, "在校学生"],
           [stats.teachers, "授课教师"],
-          [stats.myMinutes, "我的学习分钟"],
           ...(assetsOwned !== null ? [[assetsOwned, "我的资产"]] : []),
         ];
 
-  const recentCards = recent.slice(0, 6);
+  const recentCards = recent.slice(0, 4);
   const resourcePane = `<div class="${recentCards.length === 1 ? "resource-spotlight" : "grid wide home-res-grid"}" id="res-pane">${recentCards
     .map(resourceCard)
     .join("")}</div>`;
 
-  const resumePane = continueList.length
-    ? `<aside class="home-top-side">
-        <div class="section-head">
-          <h2 class="section-title">${icon("clock", 18)} 接着上次</h2>
-          <span class="spacer"></span>
-          <a class="link-more" href="#/me">学习档案</a>
-        </div>
-        <div class="card resume-card">
-          <div class="resume-grid">
-            ${continueList
-              .map(
-                (h) => `<a class="resume-row" href="#/r/${h.id}">
-                  <div class="mini-cover ${coverClass(h.cover)}">${icon(
-                  CATEGORY_ICONS[h.category] || "stack",
-                  21
-                )}</div>
-                  <div class="resume-copy">
-                    <b>${escapeHtml(h.title)}</b>
-                    <span>${timeAgo(h.at)}学习过</span>
-                  </div>
-                  ${icon("chevron", 16)}
-                </a>`
-              )
-              .join("")}
-          </div>
-        </div>
-      </aside>`
+  const resume = continueList[0] || null;
+  const continueBar = resume
+    ? `<a class="continue-bar" href="#/r/${resume.id}">
+        <span class="cb-ico">${icon("clock", 16)}</span>
+        <span class="cb-copy"><b>继续上次</b><span>${escapeHtml(resume.title)} · ${timeAgo(resume.at)}学过</span></span>
+        <span class="cb-go">接着学 ${icon("chevron", 15)}</span>
+      </a>`
     : "";
 
   view.innerHTML = `
     <div class="home-intro">
-    <div class="home-top${continueList.length ? " has-side" : ""}">
+    <div class="home-top">
     <section class="hero masthead">
       <div class="masthead-copy">
         <h1>${greeting()}，${escapeHtml(user.displayName)}</h1>
@@ -139,7 +117,6 @@ export async function renderHome(view, ctx) {
           .join("")}
       </div>
     </section>
-    ${resumePane}
     </div>
 
     ${checkinSlot()}
@@ -177,6 +154,7 @@ export async function renderHome(view, ctx) {
         }
         ${recent.length ? `<a class="link-more" href="#/library">全部资源</a>` : ""}
       </div>
+      ${continueBar}
       ${
         recent.length
           ? resourcePane
@@ -240,7 +218,7 @@ export async function renderHome(view, ctx) {
                 <span class="spacer"></span>
                 <a class="link-more" href="#/me">我的数据</a>
               </div>
-              ${board.items.length ? board.items.slice(0, 6).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
+              ${board.items.length ? board.items.slice(0, 4).map(leaderboardRow).join("") : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`}
             </section>
           </div>`
     }
@@ -254,11 +232,11 @@ export async function renderHome(view, ctx) {
   if (featured.length) {
     const panes = {
       recent: recentCards.map(resourceCard).join(""),
-      popular: featured.slice(0, 6).map(resourceCard).join(""),
+      popular: featured.slice(0, 4).map(resourceCard).join(""),
     };
     const paneCounts = {
       recent: recentCards.length,
-      popular: featured.slice(0, 6).length,
+      popular: featured.slice(0, 4).length,
     };
     const pane = view.querySelector("#res-pane");
     view.querySelectorAll("[data-res-view]").forEach((b) =>
@@ -327,7 +305,7 @@ async function renderPublicHome(view, ctx) {
   }
 
   const { stats, latest, featured, announcements } = overview;
-  const picks = (featured.length ? featured : latest).slice(0, 6);
+  const picks = (featured.length ? featured : latest).slice(0, 4);
   const canLibrary = ctx.guestPages.includes("library");
   const canBoard = ctx.guestPages.includes("leaderboard");
   const canAnn = ctx.guestPages.includes("announcements");
@@ -352,7 +330,7 @@ async function renderPublicHome(view, ctx) {
     </div>
     ${
       board.items.length
-        ? board.items.slice(0, 6).map((it, i) =>
+        ? board.items.slice(0, 4).map((it, i) =>
             leaderboardRow({ ...it, minutes: Math.round((it.seconds || 0) / 60), rank: i + 1, isMe: false })
           ).join("")
         : `<div class="empty" style="padding:24px"><p>本周还没有学习记录</p></div>`

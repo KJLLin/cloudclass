@@ -56,15 +56,45 @@ function normalize(raw) {
   };
 }
 
-function sortYear(a, b) {
-  const num = (x) => {
-    const m = String(x.year).match(/\d{1,4}/);
-    if (!m) return 9999;
-    const n = Number(m[0]);
-    return /公元前/.test(x.year) ? -n : n;
-  };
-  return num(a) - num(b);
+/* 哪些更值得放在首页：与课程相关的近现代事件优先，纯生卒条目往后放 */
+const IMPORTANT = /南京大屠杀|九一八|七七事变|卢沟桥|抗战|新中国成立|开国大典|改革开放|五四运动|辛亥革命|长征|抗美援朝|两弹一星|神舟|申奥|入世/;
+const CHINA = /中国|我国|中华|北京|上海|南京|香港|澳门|台湾|人民/;
+const EVENTFUL = /成立|宣布|签署|签订|发表|通过|首次|第一|发明|发现|发射|通车|建成|起义|革命|战争|条约|宣言|独立|解放|创刊/;
+const LIFELOG = /出生|诞生|逝世|去世|病逝/;
+
+function yearNum(item) {
+  const m = String(item.year || "").match(/\d{1,4}/);
+  if (!m) return 0;
+  const n = Number(m[0]);
+  return /公元前/.test(item.year) ? -n : n;
 }
+
+function weight(item) {
+  const text = `${item.title || ""} ${item.desc || ""}`.slice(0, 140);
+  let score = 0;
+  if (IMPORTANT.test(text)) score += 12;
+  if (CHINA.test(text)) score += 4;
+  if (EVENTFUL.test(text)) score += 5;
+  if (LIFELOG.test(text)) score -= 4;
+  const y = yearNum(item);
+  if (y >= 1840 && y <= 2015) score += 3;
+  else if (y >= 1000 && y < 1840) score += 1;
+  if (item.link) score += 1;
+  return score;
+}
+
+function rankAll(items) {
+  return items
+    .map((it) => ({ it, w: weight(it) }))
+    .sort((a, b) => b.w - a.w || yearNum(b.it) - yearNum(a.it));
+}
+
+/** 首页只放最有分量的一两条：够格（>=3 分）的最多两条，都不够格就留一条最靠前的 */
+function pickTop(ranked) {
+  const strong = ranked.filter((x) => x.w >= 3).slice(0, 2).map((x) => x.it);
+  return strong.length ? strong : ranked.slice(0, 1).map((x) => x.it);
+}
+
 
 async function fetchDay(mm, key) {
   const ctrl = new AbortController();
@@ -85,7 +115,7 @@ async function fetchDay(mm, key) {
     if (!Array.isArray(bucket) || !bucket.length) return null;
     const items = bucket.map(normalize).filter(Boolean);
     if (!items.length) return null;
-    return items.sort(sortYear).slice(0, 8);
+    return items;
   } catch {
     return null;
   } finally {
@@ -102,12 +132,14 @@ export async function today(env) {
     row = null;
   }
   if (row && Date.now() - Date.parse(row.fetched_at) < TTL_MS) {
-    return ok({ ...JSON.parse(row.payload), cached: true });
+    const cached = JSON.parse(row.payload);
+    return ok({ ...cached, picked: pickTop(rankAll(cached.items || [])), cached: true });
   }
 
   const items = await fetchDay(mm, key);
   if (items) {
-    const payload = { date, weekday, items };
+    const ranked = rankAll(items);
+    const payload = { date, weekday, items: ranked.slice(0, 12).map((x) => x.it) };
     try {
       await env.DB.prepare(
         "INSERT INTO today_cache (day, payload, fetched_at) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at"
@@ -117,9 +149,12 @@ export async function today(env) {
     } catch {
       /* 缓存写失败不影响这次返回 */
     }
-    return ok({ ...payload, cached: false });
+    return ok({ ...payload, picked: pickTop(ranked), cached: false });
   }
 
-  if (row) return ok({ ...JSON.parse(row.payload), stale: true });
-  return ok({ date, weekday, items: [], unavailable: true });
+  if (row) {
+    const cached = JSON.parse(row.payload);
+    return ok({ ...cached, picked: pickTop(rankAll(cached.items || [])), stale: true });
+  }
+  return ok({ date, weekday, items: [], picked: [], unavailable: true });
 }
