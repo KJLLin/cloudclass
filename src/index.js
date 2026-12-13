@@ -14,6 +14,7 @@ import * as guest from "./routes/guest.js";
 import * as checkin from "./routes/checkin.js";
 import * as cards from "./routes/cards.js";
 import * as oauth from "./routes/oauth.js";
+import * as today from "./routes/today.js";
 import { getUserPrefs } from "./lib/prefs.js";
 
 const routes = [];
@@ -27,6 +28,7 @@ const onlyTeacher = { auth: true, role: "teacher" };
 
 // ---------- 系统 ----------
 add("GET", "/api/health", async () => ok({ time: new Date().toISOString() }));
+add("GET", "/api/today", (ctx) => today.today(ctx.env));
 add("GET", "/api/setup/status", (ctx) => auth.setupStatus(ctx.env));
 add("GET", "/api/bootstrap", (ctx) => auth.bootstrap(ctx.env, ctx.req));
 add("POST", "/api/setup", (ctx) => auth.setup(ctx.env, ctx.req));

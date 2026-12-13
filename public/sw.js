@@ -28,6 +28,7 @@ const SHELL_ASSETS = [
   "/assets/js/views/guest.js",
   "/assets/js/views/components.js",
   "/assets/js/views/checkin.js",
+  "/assets/js/views/today.js",
   "/pack/index.html",
 ];
 

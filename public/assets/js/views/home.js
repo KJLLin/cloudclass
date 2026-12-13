@@ -2,6 +2,7 @@ import { social, tasks, guest, cards } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp, prefersReducedMotion } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
+import { todaySlot, mountToday } from "./today.js";
 
 function greeting() {
   const h = new Date().getHours();
@@ -142,6 +143,8 @@ export async function renderHome(view, ctx) {
     ${checkinSlot()}
     </div>
 
+    ${todaySlot()}
+
     ${
       soon.length
         ? `<a class="due-banner" href="#/tasks">
@@ -244,6 +247,7 @@ export async function renderHome(view, ctx) {
   bindResourceCards(view);
   view.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.go)));
   mountCheckin(view, ctx);
+  mountToday(view);
 
   if (featured.length) {
     const panes = {
@@ -298,6 +302,7 @@ async function renderPublicHome(view, ctx) {
   view.innerHTML = `
     <section class="hero pub-hero skeleton" style="height:200px;border:0"></section>
     <div class="checkin-slot" id="checkin-slot">${guestPreview()}</div>
+    ${todaySlot()}
     <div class="section">${skeletonGrid(4)}</div>`;
 
   let overview, board;
@@ -371,6 +376,8 @@ async function renderPublicHome(view, ctx) {
 
     ${checkinSlot()}
 
+    ${todaySlot()}
+
     ${
       canLibrary || picks.length
         ? `<section class="section">
@@ -408,6 +415,7 @@ async function renderPublicHome(view, ctx) {
   bindResourceCards(view);
   view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
   mountCheckin(view, ctx);
+  mountToday(view);
 }
 
 function openAnnounceDialog(ctx) {
