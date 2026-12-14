@@ -33,13 +33,35 @@
       .boot-screen { transition-duration: 1ms; }
     }
   </style>
-  <script>window.__CC_V = "20261211s";</script>
-  <link rel="preload" href="/assets/css/app.css?v=20261211s" as="style" />
-  <link rel="stylesheet" href="/assets/css/app.css?v=20261211s" media="print" onload="this.media='all'" data-app-css />
-  <noscript><link rel="stylesheet" href="/assets/css/app.css?v=20261211s" /></noscript>
+  <script>window.__CC_V = "20261214a";</script>
+  <script>
+    /* 注册放在文档里：HTML 永远走网络，这是唯一不会被上一版缓存卡住的入口。
+       显式 updateViaCache:none + update()，保证一发版就能装上新的 Service Worker。 */
+    if ("serviceWorker" in navigator) {
+      var swVer = window.__CC_V || "dev";
+      var hadCtrl = !!navigator.serviceWorker.controller;
+      // 新版 Service Worker 上线后会广播自己的构建号；页面发现不一致就自动换页。
+      // 这比 controllerchange 可靠：首次访问版本一致，不会多刷一次。
+      navigator.serviceWorker.addEventListener("message", function (e) {
+        var d = e.data || {};
+        if (d.type !== "cc-build") return;
+        if (d.build === swVer) return;
+        if (sessionStorage.getItem("cc-sw-reload") === d.build) return;
+        sessionStorage.setItem("cc-sw-reload", d.build);
+        location.reload();
+      });
+      navigator.serviceWorker
+        .register("/sw.js?v=" + swVer, { scope: "/", updateViaCache: "none" })
+        .then(function (reg) { reg.update().catch(function () {}); })
+        .catch(function () {});
+    }
+  </script>
+  <link rel="preload" href="/assets/css/app.css?v=20261214a" as="style" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=20261214a" media="print" onload="this.media='all'" data-app-css />
+  <noscript><link rel="stylesheet" href="/assets/css/app.css?v=20261214a" /></noscript>
   <link rel="modulepreload" href="/assets/js/api.js" />
   <link rel="modulepreload" href="/assets/js/ui.js" />
-  <link rel="modulepreload" href="/assets/js/views/home.js?v=20261211s" />
+  <link rel="modulepreload" href="/assets/js/views/home.js?v=20261214a" />
 </head>
 <body>
   <div id="app" class="boot-screen">
@@ -48,6 +70,6 @@
     <div class="boot-bar"><i></i></div>
   </div>
   <div id="toast-root" class="toast-root"></div>
-  <script type="module" src="/assets/js/app.js?v=20261211s"></script>
+  <script type="module" src="/assets/js/app.js?v=20261214a"></script>
 </body>
 </html>

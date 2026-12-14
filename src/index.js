@@ -298,6 +298,24 @@ export default {
       return withSecurityHeaders(resp, { frame: false });
     }
 
+    // Service Worker 脚本：不缓存，并把构建版本注入进去。
+    // 版本只有 index.html 的 __CC_V 一个来源，避免两处写死对不上导致更新卡住。
+    if (url.pathname === "/sw.js") {
+      const [swRes, htmlRes] = await Promise.all([
+        env.ASSETS.fetch(new Request(new URL("/sw.js", url), request)),
+        // 注意别用 /index.html：静态资源会 307 跳到 / ，读不到正文
+        env.ASSETS.fetch(new Request(new URL("/", url), request)),
+      ]);
+      const html = await htmlRes.text();
+      const build = (html.match(/__CC_V = "([^"]+)"/) || [])[1] || "dev";
+      const body = (await swRes.text()).replace("__BUILD__", build);
+      const swHeaders = new Headers(swRes.headers);
+      swHeaders.set("content-type", "text/javascript; charset=utf-8");
+      swHeaders.set("cache-control", "no-cache, max-age=0, must-revalidate");
+      swHeaders.delete("etag");
+      return withSecurityHeaders(new Response(body, { status: 200, headers: swHeaders }), { frame: false });
+    }
+
     const asset = await env.ASSETS.fetch(request);
     if ((asset.headers.get("content-type") || "").includes("text/html")) {
       const headers = new Headers(asset.headers);

@@ -1,29 +1,36 @@
-/* 只做一件事：注册 Service Worker，并在装好新版本时给一条可点提示。
-   独立成很小的文件，首屏不用为它拖上整个资源缓存模块。 */
+/* Service Worker 的注册已经内联在 index.html 里（HTML 永远走网络，不会被上一版缓存挡住）。
+   这里只做两件事：
+   1) 新版本接管时自动刷新一次，用户不用手动清缓存就能看到新界面；
+   2) 页面空闲后通知 SW 把其余模块和图片补齐，供离线使用。 */
 
 const V = window.__CC_V || "dev";
+const RELOAD_KEY = "cc-sw-reload";
 
 export function registerSW() {
   if (!("serviceWorker" in navigator)) return Promise.resolve(false);
-  const hadController = Boolean(navigator.serviceWorker.controller);
 
-  // 首次安装不提示；之后每次被新版本接管才提示刷新
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (hadController) showUpdateBar();
+  // 自动换页在 index.html 的内联脚本里做（它比这里更早、不会错过广播）。
+  // 这里只兜底：同一个构建已经自动刷过一次，就不再刷，改成可点提示。
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    const d = e.data || {};
+    if (d.type !== "cc-build" || d.build === V) return;
+    if (sessionStorage.getItem(RELOAD_KEY) === d.build) showUpdateBar();
   });
 
-  return navigator.serviceWorker
-    .register(`/sw.js?v=${V}`, { scope: "/" })
+  // 兜底：如果页面是旧文档打开、内联注册没跑过，这里补一次
+  navigator.serviceWorker
+    .getRegistration()
     .then((reg) => {
-      if (reg.waiting && hadController) showUpdateBar();
-      reg.addEventListener("updatefound", () => {
-        const worker = reg.installing;
-        if (!worker) return;
-        worker.addEventListener("statechange", () => {
-          if (worker.state === "installed" && hadController) showUpdateBar();
-        });
-      });
-      // 页面稳定后再让它后台补齐剩下的模块与图片，不跟首屏抢带宽
+      if (reg) return reg.update().catch(() => {});
+      return navigator.serviceWorker
+        .register(`/sw.js?v=${V}`, { scope: "/", updateViaCache: "none" })
+        .then((r) => r.update())
+        .catch(() => {});
+    })
+    .catch(() => {});
+
+  return navigator.serviceWorker.ready
+    .then(() => {
       const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1600));
       idle(() => {
         setTimeout(() => {

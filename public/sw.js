@@ -1,5 +1,7 @@
 /* 站点静态资源、上传资源与整站离线缓存：二次访问直接走本地，断网也能打开。 */
 const VERSION = new URL(self.location.href).searchParams.get("v") || "0";
+/* 构建版本由 Worker 按 index.html 的 __CC_V 注入，页面拿到的是同一个值 */
+const BUILD = "__BUILD__";
 const IMAGE_CACHE = "cc-img-v1";
 const SHELL_CACHE = "cc-shell-" + VERSION;
 
@@ -94,6 +96,8 @@ async function precache(cacheName, urls, concurrency = 4) {
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
+      // 同名缓存里可能躺着上一版的文件（旧页面注册过来的），先清掉再装，避免新旧混用
+      await caches.delete(SHELL_CACHE).catch(() => {});
       // 只等最关键的几项，最多 8 秒：先让 Service Worker 可用，别拖住首访
       await Promise.race([precache(SHELL_CACHE, CRITICAL, 6), sleep(8000)]);
       await self.skipWaiting().catch(() => {});
@@ -115,6 +119,9 @@ self.addEventListener("activate", (event) => {
           .map((key) => caches.delete(key))
       );
       await self.clients.claim();
+      // 主动告诉每个页面「现在跑的是哪个构建」：页面发现自己是旧的就自己换页
+      const pages = await self.clients.matchAll({ type: "window" });
+      pages.forEach((client) => client.postMessage({ type: "cc-build", build: BUILD }));
     })()
   );
 });
@@ -130,26 +137,46 @@ self.addEventListener("message", (event) => {
 
 async function fromImageCache(request) {
   const cache = await caches.open(IMAGE_CACHE);
-  const hit = await cache.match(request, { ignoreSearch: true });
-  if (hit) return hit;
-  const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
-  return response;
+  const exact = await cache.match(request);
+  if (exact) return exact;
+  try {
+    const response = await fetch(request);
+    if (response.ok) cache.put(request, response.clone()).catch(() => {});
+    return response;
+  } catch (err) {
+    const loose = await cache.match(request, { ignoreSearch: true });
+    if (loose) return loose;
+    throw err;
+  }
 }
 
+/* 带 ?v= 的前端资源：先按完整地址精确命中。换版本时自然 miss、回源取新代码，
+   不会再出现「发了新版、页面还是旧界面」；只有断网时才退回模糊匹配。 */
 async function fromShellCache(request) {
   const cache = await caches.open(SHELL_CACHE);
-  const hit = await cache.match(request, { ignoreSearch: true });
-  if (hit) return hit;
-  const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
-  return response;
+  const exact = await cache.match(request);
+  if (exact) return exact;
+  try {
+    const response = await fetch(request);
+    if (response.ok) cache.put(request, response.clone()).catch(() => {});
+    return response;
+  } catch (err) {
+    const loose = await cache.match(request, { ignoreSearch: true });
+    if (loose) return loose;
+    throw err;
+  }
 }
 
 async function fromResourceCache(request) {
-  const hit = await caches.match(request, { ignoreSearch: true });
-  if (hit) return hit;
-  return fetch(request);
+  const exact = await caches.match(request);
+  if (exact) return exact;
+  try {
+    return await fetch(request);
+  } catch (err) {
+    const loose = await caches.match(request, { ignoreSearch: true });
+    if (loose) return loose;
+    throw err;
+  }
 }
 
 function offlinePage() {
