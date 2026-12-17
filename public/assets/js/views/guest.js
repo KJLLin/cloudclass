@@ -60,10 +60,13 @@ export async function renderLeaderboard(view, ctx) {
     <div id="rank-body">${skeletonGrid(1)}</div>`;
 
   const body = view.querySelector("#rank-body");
+  let loadSeq = 0;
   const load = async (r) => {
+    const seq = ++loadSeq;
     body.innerHTML = `<div class="guest-board-skel">${Array.from({ length: 6 }, () => "<i></i>").join("")}</div>`;
     try {
       const data = ctx.guest ? await guest.leaderboard(r) : await social.leaderboard({ range: r });
+      if (seq !== loadSeq) return;
       const items = data.items || [];
       body.innerHTML = items.length
         ? `<ol class="guest-board">
@@ -91,13 +94,18 @@ export async function renderLeaderboard(view, ctx) {
           }</div>`;
       body.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
     } catch (err) {
+      if (seq !== loadSeq) return;
       if (err.code === "guest_off" || err.code === "guest_page") {
         renderLoginPrompt(view, ctx, { title: "这里暂时不对访客开放", message: err.message });
         return;
       }
       body.innerHTML = `<div class="guest-empty">${icon("refresh", 28)}<p>${escapeHtml(err.message || "加载失败")}</p>
         <button class="btn tonal sm" data-retry>重试</button></div>`;
-      body.querySelector("[data-retry]")?.addEventListener("click", () => load(r));
+      // 只重拉榜单，不触发全局的整页重路由
+      body.querySelector("[data-retry]")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        load(r);
+      });
     }
   };
 
@@ -166,6 +174,7 @@ export async function renderNotices(view, ctx) {
       renderLoginPrompt(view, ctx, { title: "这里暂时不对访客开放", message: err.message });
       return;
     }
-    body.innerHTML = `<div class="guest-empty">${icon("refresh", 28)}<p>${escapeHtml(err.message || "加载失败")}</p></div>`;
+    body.innerHTML = `<div class="guest-empty">${icon("refresh", 28)}<p>${escapeHtml(err.message || "加载失败")}</p>
+      <button class="btn tonal sm" data-retry>重试</button></div>`;
   }
 }

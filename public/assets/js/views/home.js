@@ -1,5 +1,5 @@
 import { social, tasks, guest, cards } from "../api.js";
-import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp, prefersReducedMotion } from "../ui.js";
+import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass, CATEGORY_ICONS, countUp, prefersReducedMotion, activateRipples } from "../ui.js";
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
 import { todaySlot, mountToday, prefetchToday } from "./today.js";
@@ -16,9 +16,14 @@ function greeting() {
 function formatDue(iso) {
   const diff = Date.parse(iso) - Date.now();
   if (diff <= 0) return "已截止";
-  const hours = Math.floor(diff / 3600000);
-  const mins = Math.round((diff % 3600000) / 60000);
-  return hours > 0 ? `${hours} 小时 ${mins} 分后` : `${mins} 分钟后`;
+  let hours = Math.floor(diff / 3600000);
+  let mins = Math.round((diff % 3600000) / 60000);
+  if (mins === 60) {
+    hours += 1;
+    mins = 0;
+  }
+  if (hours <= 0) return `${Math.max(1, mins)} 分钟后`;
+  return mins ? `${hours} 小时 ${mins} 分后` : `${hours} 小时后`;
 }
 
 export async function renderHome(view, ctx) {
@@ -404,7 +409,8 @@ function openAnnounceDialog(ctx) {
   const dlg = document.createElement("dialog");
   dlg.className = "modal";
   dlg.innerHTML = `<div class="modal-inner">
-    <div class="modal-head"><h3>发布校园公告</h3></div>
+    <div class="modal-head"><h3>发布校园公告</h3><span class="spacer"></span>
+      <button type="button" class="icon-btn modal-x" data-cancel aria-label="关闭">${icon("close", 18)}</button></div>
     <form id="ann-form">
       <div class="field"><label>标题</label>
         <input class="input" name="title" maxlength="60" placeholder="例如：本周学习任务已发布" required /></div>
@@ -426,8 +432,9 @@ function openAnnounceDialog(ctx) {
   </div>`;
   document.body.appendChild(dlg);
   dlg.showModal();
-  dlg.querySelector("[data-cancel]").addEventListener("click", () => dlg.close());
+  dlg.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
   dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
+  activateRipples(dlg);
   dlg.querySelector("#ann-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = new FormData(e.target);

@@ -150,6 +150,7 @@ export const resources = {
   like: (id) => api(`/resources/${id}/like`, { method: "POST" }),
   comments: (id) => api(`/resources/${id}/comments`),
   comment: (id, content) => api(`/resources/${id}/comments`, { method: "POST", body: { content } }),
+  removeComment: (id) => api(`/comments/${id}`, { method: "DELETE" }),
   progress: (id, seconds) => api(`/resources/${id}/progress`, { method: "POST", body: { seconds } }),
   mine: () => api("/my/resources"),
 };

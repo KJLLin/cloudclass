@@ -83,6 +83,7 @@ export async function renderPublish(view, ctx, editId) {
               <button type="button" data-kind="pkg" class="${state.kind === "pkg" ? "active" : ""}">课件包</button>
               <button type="button" data-kind="link" class="${state.kind === "link" ? "active" : ""}">外链</button>
             </div>
+            ${editing ? `<p class="hint" style="margin:6px 0 0">资源类型和内容在发布后不可更改，这里只能修改标题、简介、学科等信息。</p>` : ""}
           </div>
         </div>
 
@@ -359,7 +360,10 @@ export async function renderPublish(view, ctx, editId) {
     updatePreview();
   }
 
-  view.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => setKind(b.dataset.kind)));
+  view.querySelectorAll("[data-kind]").forEach((b) => {
+    if (editing) { b.disabled = true; return; } // 编辑时类型不可改，避免切到外链/课件包后保存出空内容
+    b.addEventListener("click", () => setKind(b.dataset.kind));
+  });
   setKind(state.kind);
 
   view.querySelectorAll("[data-mode]").forEach((b) =>
@@ -385,6 +389,7 @@ export async function renderPublish(view, ctx, editId) {
     if (file.size > 4 * 1024 * 1024) return toast("文件超过 4MB，请精简后重试", "error");
     const reader = new FileReader();
     reader.onload = () => {
+      fileInput.value = ""; // 允许再次选择同一个文件
       state.html = String(reader.result || "");
       state.fileName = file.name + " · " + (file.size / 1024).toFixed(1) + " KB";
       $("#file-name").textContent = "已选择：" + state.fileName;
@@ -544,6 +549,7 @@ export async function renderPublish(view, ctx, editId) {
     }
     if (!currentHtml()) return toast("还没有内容可以预览", "error");
     const win = window.open("about:blank", "_blank");
+    if (!win) return toast("浏览器拦截了新窗口，请允许弹出窗口后再预览", "error");
     win.document.write(currentHtml());
     win.document.close();
   });

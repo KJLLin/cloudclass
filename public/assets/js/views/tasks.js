@@ -1,6 +1,6 @@
 import { tasks, resources } from "../api.js";
 import {
-  escapeHtml, icon, toast, timeAgo, formatDate, countdown, emptyState, avatarHtml, confirmDialog, celebrate,
+  escapeHtml, icon, toast, timeAgo, formatDate, countdown, emptyState, avatarHtml, confirmDialog, celebrate, activateRipples,
 } from "../ui.js";
 
 export async function renderTasks(view, ctx, selectedId) {
@@ -14,6 +14,11 @@ export async function renderTasks(view, ctx, selectedId) {
   const done = items.filter((t) => t.myStatus);
 
   if (ctx.params.get("new") === "1") {
+    // 打开弹窗后把 new=1 从地址里去掉：刷新页面不会又弹一次
+    const clean = new URLSearchParams(location.hash.split("?")[1] || "");
+    clean.delete("new");
+    const qs = clean.toString();
+    history.replaceState(null, "", "#/tasks" + (qs ? "?" + qs : ""));
     setTimeout(() => openCreateDialog(ctx), 50);
   }
 
@@ -267,6 +272,7 @@ async function openCreateDialog(ctx) {
   </div>`;
   document.body.appendChild(dialog);
   dialog.showModal();
+  activateRipples(dialog);
   dialog.querySelector('input[name="title"]')?.focus();
   dialog.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("close", () => setTimeout(() => dialog.remove(), 60));

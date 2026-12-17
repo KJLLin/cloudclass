@@ -587,6 +587,7 @@ function bindSettings(view, ctx, prefs, week) {
     if (!usageEl) return;
     let total = 0;
     let names = 0;
+    let unknown = 0;
     try {
       const keys = await caches.keys();
       names = keys.length;
@@ -596,14 +597,16 @@ function bindSettings(view, ctx, prefs, week) {
         for (const req of reqs) {
           const res = await cache.match(req);
           const len = Number(res?.headers.get("content-length")) || 0;
-          total += len;
+          if (len) total += len;
+          else unknown += 1;
         }
       }
     } catch {}
-    if (!total && navigator.storage?.estimate) {
+    // 部分缓存响应没带 content-length，统计不全时用浏览器给出的占用估算兜底
+    if ((!total || unknown > 0) && navigator.storage?.estimate) {
       try {
         const est = await navigator.storage.estimate();
-        total = Number(est?.usage) || 0;
+        if (Number(est?.usage)) total = Math.max(total, Number(est.usage));
       } catch {}
     }
     usageEl.textContent = names
@@ -622,8 +625,17 @@ function bindSettings(view, ctx, prefs, week) {
     try {
       const keys = await caches.keys();
       await Promise.all(keys.map((key) => caches.delete(key)));
-      toast(`已清空 ${keys.length} 个缓存空间`, "success");
+      // 离线详情快照也一起清掉，免得「清空了缓存却还能在断网时翻到旧内容」
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith("cc-res-snap-v1:") || k === "cc-boot-v1")
+          .forEach((k) => localStorage.removeItem(k));
+      } catch {}
+      // 通知 Service Worker 立刻在后台重新预缓存整站外壳，尽快恢复离线能力
+      navigator.serviceWorker?.controller?.postMessage({ type: "cc-recache" });
+      toast(`已清空 ${keys.length} 个缓存空间，正在后台重新缓存`, "success");
       refreshUsage();
+      setTimeout(refreshUsage, 2500);
     } catch (err) {
       toast(err.message || "清空失败", "error");
     }

@@ -10,7 +10,8 @@ const KIND_TABS = [
   { key: "link", label: "外部链接" },
 ];
 
-const CATS = ["", "math", "chinese", "english", "physics", "chemistry", "biology", "history", "geography", "it", "art"];
+/* 学科下拉直接跟全站 CATEGORY_LABELS 走，发布页能选的这里都能筛 */
+const CATS = ["", ...Object.keys(CATEGORY_LABELS)];
 
 export async function renderLibrary(view, ctx) {
   const { params, user } = ctx;
@@ -28,7 +29,7 @@ export async function renderLibrary(view, ctx) {
   };
 
   view.innerHTML = `
-    <div class="page-head">
+    <div class="page-head library-head">
       <div>
         <h1 class="page-title">资源库</h1>
         <p class="page-sub">${
@@ -78,7 +79,10 @@ export async function renderLibrary(view, ctx) {
     history.replaceState(null, "", "#/library" + (qs ? "?" + qs : ""));
   }
 
+  let loadSeq = 0;
+
   async function load(reset = false) {
+    const seq = ++loadSeq;
     if (reset) {
       state.page = 1;
       state.loaded = [];
@@ -95,6 +99,8 @@ export async function renderLibrary(view, ctx) {
     if (state.mine) query.mine = "1";
 
     const data = isGuest ? await guest.resources(query) : await resources.list(query);
+    // 连续切换筛选时，晚到的旧响应直接丢掉，别把新结果盖回去
+    if (seq !== loadSeq) return;
     state.total = data.total;
     state.loaded = state.loaded.concat(data.items);
 

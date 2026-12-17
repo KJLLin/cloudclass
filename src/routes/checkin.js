@@ -1,10 +1,9 @@
-import { ok, nowIso } from "../lib/http.js";
+import { ok, nowIso, today } from "../lib/http.js";
 import { uid } from "../lib/crypto.js";
 
-/** 以北京时间切日，避免早八点前出现“昨天已打卡” */
+/** 以北京时间切日，避免早八点前出现“昨天已打卡”（与 today() 同一口径） */
 export function checkinDay(offsetDays = 0) {
-  const d = new Date(Date.now() + 8 * 3600 * 1000 + offsetDays * 86400000);
-  return d.toISOString().slice(0, 10);
+  return today(offsetDays);
 }
 
 function prevDay(day) {

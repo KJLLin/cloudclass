@@ -105,6 +105,16 @@ function syncThemeIcon() {
   });
 }
 
+/* 「跟随系统」时，系统深浅色切换要即时生效，不用刷新页面 */
+try {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (state.prefs.theme !== "system") return;
+    state.theme = resolveTheme("system");
+    applyTheme();
+    syncThemeIcon();
+  });
+} catch {}
+
 const GUEST_NAV = [
   { key: "home", label: "首页", hash: "#/", icon: "home", title: "首页" },
   { key: "library", label: "资源库", hash: "#/library", icon: "book", title: "资源库" },
@@ -649,9 +659,17 @@ async function route() {
 
   const view = document.getElementById("view");
   if (!view) return;
+  // 换页前收掉可能残留的浮层（卡牌详情等挂在 body 上的层），避免页面滚不动
+  const floating = document.querySelectorAll(".card-detail");
+  if (floating.length) {
+    floating.forEach((el) => el.remove());
+    if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+  }
   const routeKey = location.hash || "#/";
-  if (lastRouteKey && lastRouteKey !== routeKey) {
-    scrollMemo.set(lastRouteKey, window.scrollY || 0);
+  const sameRoute = routeKey === lastRouteKey;
+  const keepY = window.scrollY || 0;
+  if (lastRouteKey && !sameRoute) {
+    scrollMemo.set(lastRouteKey, keepY);
     if (scrollMemo.size > 24) scrollMemo.delete(scrollMemo.keys().next().value);
   }
   setActiveNav(path);
@@ -788,7 +806,7 @@ async function route() {
   [...stage.querySelectorAll(".res-card, .task-card, .asset-slot.got")].forEach((el, i) => {
     el.style.setProperty("--i", String(Math.min(i, 10)));
   });
-  const restoreY = scrollMemo.get(routeKey) || 0;
+  const restoreY = sameRoute ? keepY : scrollMemo.get(routeKey) || 0;
   window.scrollTo({ top: restoreY, behavior: "instant" });
   lastRouteKey = routeKey;
   endBar();
@@ -939,6 +957,8 @@ document.addEventListener("click", (event) => {
 
 // 路由只注册一次：登录 / 初始化完成后同样生效
 window.addEventListener("hashchange", () => {
+  // 记录站内跳转次数：资源页「返回」按钮据此决定 history.back() 还是回资源库
+  window.__ccNavDepth = (window.__ccNavDepth || 0) + 1;
   if (state.user || state.guestMode) route();
 });
 

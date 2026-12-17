@@ -1,5 +1,5 @@
 import { admin as api } from "../api.js";
-import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, formDialog, roleLabel, KIND_LABELS } from "../ui.js";
+import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, formDialog, roleLabel, KIND_LABELS, dayKey } from "../ui.js";
 
 export async function renderAdmin(view, ctx) {
   if (ctx.user.role !== "admin") {
@@ -44,7 +44,7 @@ async function renderOverview(body) {
   const t = data.totals;
   const byDay = new Map(data.daily.map((d) => [d.day, d]));
   const daily = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(0, 10);
+    const d = dayKey(-(13 - i));
     const hit = byDay.get(d);
     return { day: d, actions: hit?.actions || 0, minutes: hit?.minutes || 0 };
   });

@@ -1,5 +1,5 @@
 import { checkin } from "../api.js";
-import { icon, toast } from "../ui.js";
+import { icon, toast, dayKey } from "../ui.js";
 
 const QUOTES = [
   "把今天的一小步，留给明天的自己。",
@@ -27,10 +27,6 @@ const QUOTES = [
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const IMG_COUNT = 4;
 
-// 与服务端一致，按北京时间切日；日期运算统一用 UTC，避免设备时区影响一言与配图
-function dayKey(d = new Date()) {
-  return new Date(d.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-}
 
 function dayIndex(key) {
   return Math.floor(Date.parse(key + "T00:00:00Z") / 86400000);
@@ -141,9 +137,13 @@ export async function mountCheckin(view, ctx) {
     status = await checkin.status();
   } catch {
     slot.innerHTML = `<div class="checkin-card">
-      <div class="ci-copy"><h2>打卡暂时没加载出来</h2><p>网络不稳定，稍后刷新页面再试。</p></div>
-      <button class="btn ghost sm" onclick="location.reload()">重新加载</button>
+      <div class="ci-copy"><h2>打卡暂时没加载出来</h2><p>网络不稳定，点一下重试即可。</p></div>
+      <button class="btn ghost sm" data-checkin-retry>重新加载</button>
     </div>`;
+    // 只重新挂载这一小块，不整页刷新
+    slot.querySelector("[data-checkin-retry]")?.addEventListener("click", () => {
+      if (slot.isConnected) mountCheckin(view, ctx);
+    });
     return;
   }
 

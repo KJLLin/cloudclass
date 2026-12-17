@@ -1,5 +1,5 @@
 import { uid } from "../lib/crypto.js";
-import { ok, fail, parseBody, str, num, clamp, nowIso } from "../lib/http.js";
+import { ok, fail, parseBody, str, num, clamp, nowIso, today } from "../lib/http.js";
 import { isTeacher, isAdmin } from "../lib/session.js";
 
 export async function listAssignments(env, user, url) {
@@ -221,7 +221,7 @@ export async function submitAssignment(env, user, id, req) {
     env.DB.prepare("UPDATE users SET points = points + 10 WHERE id = ?").bind(user.id),
     env.DB.prepare(
       "INSERT INTO activities (id, user_id, resource_id, action, seconds, day, created_at) VALUES (?, ?, NULL, 'submit', 0, ?, ?)"
-    ).bind(uid("a_"), user.id, new Date().toISOString().slice(0, 10), nowIso()),
+    ).bind(uid("a_"), user.id, today(), nowIso()),
   ]);
   return ok({ id: sid });
 }

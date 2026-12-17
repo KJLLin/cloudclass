@@ -88,13 +88,25 @@ function paint(host, data) {
 }
 
 let todayTask = null;
+let todayDay = "";
+
+function beijingDay() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
 
 /** 首页主体数据还在路上时就把「今天」先要回来，两者并行，不叠在一起等 */
 export function prefetchToday() {
-  if (!todayTask) {
+  const day = beijingDay();
+  // 跨过午夜后重新拉当天的数据；失败不缓存，下次进首页自动重试
+  if (!todayTask || todayDay !== day) {
+    todayDay = day;
     todayTask = api("/today")
       .then((data) => ({ data }))
-      .catch((error) => ({ error }));
+      .catch((error) => {
+        todayTask = null;
+        return { error };
+      });
   }
   return todayTask;
 }

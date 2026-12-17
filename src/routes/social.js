@@ -214,9 +214,9 @@ export async function profile(env, user) {
 
   const dayList = (days.results || []).map((d) => d.day);
   let streak = 0;
-  const cursor = new Date();
   for (let i = 0; i < 60; i++) {
-    const key = new Date(cursor.getTime() - i * 86400000).toISOString().slice(0, 10);
+    // 与 activities.day 的写入口径一致：北京时间切日
+    const key = today(-i);
     if (dayList.includes(key)) streak += 1;
     else if (i > 0) break;
   }

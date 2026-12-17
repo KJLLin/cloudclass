@@ -15,6 +15,7 @@ import {
   initialAvatarValue,
   presetAvatarSrc,
   parseAvatar,
+  dayKey,
 } from "../ui.js";
 
 function goalStrip(goal, weekMinutes) {
@@ -41,7 +42,8 @@ export async function renderProfile(view, ctx) {
   const heatMap = new Map(heat.map((h) => [h.day, h.seconds]));
   const days = [];
   for (let i = 27; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    // 与服务端 activities.day 一致，按北京时间切日
+    const d = dayKey(-i);
     days.push({ day: d, seconds: heatMap.get(d) || 0 });
   }
   const maxSec = Math.max(1, ...days.map((d) => d.seconds));
@@ -87,7 +89,7 @@ export async function renderProfile(view, ctx) {
             <div class="ae-mark">${icon("stack", 20)}</div>
             <div class="ae-copy">
               <b>我的资产</b>
-              <span>已收集 ${assets.owned} / ${assets.total} 张美食卡，共 ${assets.copies} 张</span>
+              <span>已收集 ${assets.owned}/${assets.total} 张 · 共 ${assets.copies} 张美食卡</span>
             </div>
             <div class="ae-side">
               <span>${assets.points} 积分</span>

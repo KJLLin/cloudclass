@@ -257,6 +257,8 @@ export function confirmDialog({ title = "确认操作", message = "", okText = "
     document.body.appendChild(dlg);
     dlg.showModal();
     dlg.addEventListener("click", (e) => {
+      // 点弹窗外的遮罩等同取消；点内容区不关
+      if (e.target === dlg) { dlg.close(); resolve(false); return; }
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (act === "ok") { dlg.close(); resolve(true); }
       if (act === "cancel") { dlg.close(); resolve(false); }
@@ -319,6 +321,7 @@ export function formDialog({ title, fields = [], okText = "提交" }) {
       resolve(data);
     });
     dlg.addEventListener("close", () => { setTimeout(() => dlg.remove(), 240); resolve(null); });
+    requestAnimationFrame(() => activateRipples(dlg));
   });
 }
 
@@ -338,6 +341,11 @@ export function activateRipples(root = document) {
       setTimeout(() => span.remove(), 520);
     });
   });
+}
+
+/** 北京时间（UTC+8）的日期键 YYYY-MM-DD，与服务端 today() 保持同一口径 */
+export function dayKey(offsetDays = 0) {
+  return new Date(Date.now() + 8 * 3600 * 1000 + offsetDays * 86400000).toISOString().slice(0, 10);
 }
 
 export function timeAgo(iso) {
@@ -419,6 +427,7 @@ export function countUp(el, to, { duration = 420 } = {}) {
 }
 
 export function celebrate() {
+  if (prefersReducedMotion()) return;
   const wrap = document.createElement("div");
   wrap.className = "confetti";
   const colors = ["#1967d2", "#34a853", "#fbbc04", "#e5484d", "#445365", "#0f7b93"];

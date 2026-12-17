@@ -126,13 +126,17 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/* 页面空闲时会来一条消息：把剩下的模块和图片慢慢补齐，不影响首屏 */
+/* 页面空闲时会来一条消息：把剩下的模块和图片慢慢补齐，不影响首屏；
+   用户在设置里「清空缓存」后发 cc-recache，连关键外壳一起重新存回来 */
 self.addEventListener("message", (event) => {
-  if (event.data?.type !== "cc-precache") return;
-  Promise.all([
+  const type = event.data?.type;
+  if (type !== "cc-precache" && type !== "cc-recache") return;
+  const jobs = [
     precache(SHELL_CACHE, SHELL_LATER, 2),
     precache(IMAGE_CACHE, STATIC_IMAGES, 2),
-  ]).catch(() => {});
+  ];
+  if (type === "cc-recache") jobs.push(precache(SHELL_CACHE, CRITICAL, 4));
+  Promise.all(jobs).catch(() => {});
 });
 
 async function fromImageCache(request) {

@@ -216,10 +216,11 @@ export async function renderResource(view, ctx, id) {
   if (ctx.guest) return renderGuestResource(view, ctx, r);
   const canEdit = ctx.user.role === "admin" || r.authorId === ctx.user.id;
   const canDownload = Boolean(r.canDownload);
-  const commentsData = await resources.comments(id).catch(() => ({ items: [] }));
-  const related = await resources
-    .list({ category: r.category, size: 4, sort: "popular" })
-    .catch(() => ({ items: [] }));
+  // 评论与同类资源互不依赖，并行请求少等一个来回
+  const [commentsData, related] = await Promise.all([
+    resources.comments(id).catch(() => ({ items: [] })),
+    resources.list({ category: r.category, size: 4, sort: "popular" }).catch(() => ({ items: [] })),
+  ]);
 
   const entryUrl = resourceEntryUrl(r);
   const frameInner = (src, canCache = true, { hidden = false } = {}) =>
@@ -259,7 +260,7 @@ export async function renderResource(view, ctx, id) {
 
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
-      <button class="icon-btn" onclick="history.back()" aria-label="返回">${icon("back", 20)}</button>
+      <button class="icon-btn" data-back aria-label="返回">${icon("back", 20)}</button>
       <div style="font-size:12.5px;color:var(--ink-3)">
         <a href="#/library">资源库</a> / ${CATEGORY_LABELS[r.category] || "综合"} / ${escapeHtml(r.title)}
       </div>
@@ -421,16 +422,25 @@ export async function renderResource(view, ctx, id) {
       </div>
     </div>`;
 
-  // 学习时长统计（每 30 秒上报一次）
+  // 学习时长统计（每 30 秒上报一次；离开页面或标签页隐藏时不计时）
   if (r.kind !== "link") {
-    let pending = 0;
     const tick = setInterval(() => {
+      if (!view.isConnected) {
+        clearInterval(tick);
+        return;
+      }
       if (document.hidden) return;
-      pending += 30;
       resources.progress(r.id, 30).catch(() => {});
     }, 30000);
     window.addEventListener("hashchange", () => clearInterval(tick), { once: true });
   }
+
+  const goBack = () => {
+    // 站内有跳转历史就退回上一页（列表滚动位置还在），直接打开的链接回资源库
+    if (window.__ccNavDepth > 0) history.back();
+    else location.hash = "#/library";
+  };
+  view.querySelectorAll("[data-back]").forEach((btn) => btn.addEventListener("click", goBack));
 
   const frameEl = view.querySelector(".frame-wrap iframe");
   let localHtml = "";
@@ -1220,11 +1230,12 @@ function renderComments(items, ctx) {
 function bindCommentDelete(view, ctx) {
   view.querySelectorAll("[data-del-comment]").forEach((btn) => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       const ok = await confirmDialog({ title: "删除评论", message: "删除后无法恢复，确定吗？", okText: "删除", danger: true });
       if (!ok) return;
+      btn.disabled = true;
       try {
-        const res = await fetch(`/api/comments/${btn.dataset.delComment}`, { method: "DELETE", credentials: "same-origin" });
-        if (!res.ok) throw new Error("删除失败");
+        await resources.removeComment(btn.dataset.delComment);
         const comment = btn.closest(".comment");
         comment?.remove();
         const count = view.querySelector("#comment-count");
@@ -1235,8 +1246,9 @@ function bindCommentDelete(view, ctx) {
         if (!view.querySelector("#comments .comment")) {
           view.querySelector("#comments").innerHTML = renderComments([], ctx);
         }
-      } catch {
-        toast("删除失败", "error");
+      } catch (err) {
+        btn.disabled = false;
+        toast(err?.status === 401 ? "登录状态已失效，请重新登录后再试" : err?.message || "删除失败", "error");
       }
     };
   });
@@ -1246,7 +1258,7 @@ function renderGuestResource(view, ctx, r) {
   const kind = KIND_LABELS[r.kind] || "资源";
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
-      <button class="icon-btn" onclick="history.back()" aria-label="返回">${icon("back", 20)}</button>
+      <button class="icon-btn" data-back aria-label="返回">${icon("back", 20)}</button>
       <div style="font-size:12.5px;color:var(--ink-3)">
         <a href="#/library">资源库</a> / ${CATEGORY_LABELS[r.category] || "综合"} / ${escapeHtml(r.title)}
       </div>
@@ -1291,4 +1303,8 @@ function renderGuestResource(view, ctx, r) {
       </div>
     </div>`;
   view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
+  view.querySelector("[data-back]")?.addEventListener("click", () => {
+    if (window.__ccNavDepth > 0) history.back();
+    else location.hash = "#/library";
+  });
 }

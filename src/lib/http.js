@@ -58,8 +58,9 @@ export function cookieHeader(name, value, { maxAge = 0, secure = true } = {}) {
   return bits.join("; ");
 }
 
+/** 按北京时间（UTC+8）切日，和打卡、历史上的今天保持同一套日期口径 */
 export function today(offsetDays = 0) {
-  const d = new Date(Date.now() + offsetDays * 86400000);
+  const d = new Date(Date.now() + 8 * 3600 * 1000 + offsetDays * 86400000);
   return d.toISOString().slice(0, 10);
 }
 
