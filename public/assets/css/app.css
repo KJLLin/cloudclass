@@ -4045,3 +4045,6 @@ dialog.modal::backdrop { background: rgba(10, 18, 32, .42); -webkit-backdrop-fil
    玻璃控件的折射画布贴在控件边缘时可能探出视口几像素（例如设置页的开关），
    在根元素上裁掉横向溢出。用 clip 而不是 hidden：不会建立新的滚动容器，粘性顶栏与纵向滚动都不受影响。 */
 html, body { overflow-x: clip; }
+
+/* 资产页空状态：统计条与下方空状态卡片原本零间距，白卡会盖住统计卡底部圆角 */
+.asset-stats + .card { margin-top: 18px; }
