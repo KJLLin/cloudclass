@@ -1,6 +1,18 @@
 const BASE = "/api";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* 单次请求的超时上限：接口卡住时不能让页面永远停在启动页或骨架屏。
+   GET 12 秒；写操作（保存、提交、登录）25 秒。大文件上传走 upload()，单独放宽。 */
+const TIMEOUT_GET = 12000;
+const TIMEOUT_WRITE = 25000;
+
+function timeoutError() {
+  const err = new Error("请求超时，请检查网络后重试");
+  err.code = "timeout";
+  err.status = 0;
+  return err;
+}
+
 /* 同一时刻的同一个 GET 只发一次：首屏几个模块常会同时要同一份数据 */
 const inflight = new Map();
 
@@ -19,17 +31,34 @@ export function api(path, opts = {}) {
   return task;
 }
 
-/* GET 遇到网络抖动或 5xx 自动重试一次，用户不必手动刷新 */
+/* GET 遇到网络抖动或 5xx 自动重试一次，用户不必手动刷新；超时不重试，直接给出明确提示 */
 async function request(path, opts, allowRetry) {
   for (let attempt = 0; ; attempt += 1) {
+    const method = (opts && opts.method) || "GET";
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, method === "GET" ? TIMEOUT_GET : TIMEOUT_WRITE);
+    const outer = opts && opts.signal;
+    const onAbort = () => ctrl.abort();
+    if (outer) {
+      if (outer.aborted) ctrl.abort();
+      else outer.addEventListener("abort", onAbort, { once: true });
+    }
     try {
-      return await once(path, opts);
+      return await once(path, { ...opts, signal: ctrl.signal });
     } catch (err) {
+      if (outer?.aborted) throw err; // 调用方主动取消（如切换页面），保持原样
+      if (timedOut) throw timeoutError();
       const retriable =
-        !opts.signal?.aborted &&
-        (err.code === "offline" || err.status === 0 || (err.status >= 500 && err.status < 600));
+        err.code === "offline" || err.status === 0 || (err.status >= 500 && err.status < 600);
       if (!allowRetry || !retriable || attempt >= 1) throw err;
       await sleep(180 + Math.random() * 160);
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener("abort", onAbort);
     }
   }
 }

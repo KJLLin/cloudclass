@@ -247,8 +247,18 @@ async function renderUsers(body, ctx) {
     dlg.showModal();
     dlg.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
     dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
-    dlg.querySelector("#nu-form").addEventListener("submit", async (ev) => {
+    const nuForm = dlg.querySelector("#nu-form");
+    const nuBtn = nuForm.querySelector('button[type="submit"]');
+    let nuBusy = false;
+    nuForm.addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      if (nuBusy) return;
+      nuBusy = true;
+      const prev = nuBtn?.textContent || "创建";
+      if (nuBtn) {
+        nuBtn.disabled = true;
+        nuBtn.textContent = "正在创建…";
+      }
       try {
         await api.createUser(Object.fromEntries(new FormData(ev.target)));
         toast("用户已创建", "success");
@@ -256,6 +266,11 @@ async function renderUsers(body, ctx) {
         renderUsers(body, ctx);
       } catch (err) {
         toast(err.message, "error");
+        nuBusy = false;
+        if (nuBtn) {
+          nuBtn.disabled = false;
+          nuBtn.textContent = prev;
+        }
       }
     });
   });

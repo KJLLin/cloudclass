@@ -411,7 +411,7 @@ function openCardDetail(item) {
       <i class="cd-frame" style="background:${card.frameBg}"></i>
       <button type="button" class="cd-close" data-close aria-label="关闭详情">${icon("close", 18)}</button>
       <div class="cd-art">
-        <img src="${card.image}" alt="${escapeHtml(card.name)}" />
+        <img src="${card.image}" alt="${escapeHtml(card.name)}" decoding="async" loading="lazy" />
       </div>
       <div class="cd-info">
         <div class="cd-kicker">

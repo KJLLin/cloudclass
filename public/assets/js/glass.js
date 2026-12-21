@@ -15,6 +15,32 @@ let mod = null; // 组件岛模块命名空间
 let state = "idle"; // idle | loading | ready | failed
 let bootPromise = null;
 
+/* 首屏闸门：站点的玻璃宿主通常在第一帧就挂载了，如果这里立刻 import() 组件岛，
+   304KB 的 React 岛会跟首屏接口/视图模块抢带宽和主线程。app.js 在模块顶层先 holdGlass()，
+   等首屏真正渲染出来、浏览器空闲后再 releaseGlass()；期间挂载请求排队，就绪后一起升级。
+   直接调用 loadGlass() 则不受闸门影响（强制立即加载）。 */
+let gate = null;
+let openGate = null;
+
+export function holdGlass() {
+  if (gate || state !== "idle") return;
+  gate = new Promise((resolve) => {
+    openGate = resolve;
+  });
+}
+
+export function releaseGlass() {
+  if (!openGate) return;
+  const open = openGate;
+  openGate = null;
+  gate = null;
+  open();
+}
+
+function bootGlass() {
+  return gate ? gate.then(() => loadGlass()) : loadGlass();
+}
+
 /** 组件岛是否已就绪（此后 toast / confirm 走液态玻璃）。 */
 export function glassReady() {
   return state === "ready";
@@ -86,7 +112,7 @@ function whenReady(host, fn) {
     tick();
   };
   if (state === "ready") run(mod);
-  else loadGlass().then(run);
+  else bootGlass().then(run);
 }
 
 /** 清空宿主并放一个 display:contents 的挂载点（不额外产生布局盒）。 */
@@ -286,7 +312,7 @@ export function mountSearch(host, opts) {
       if (handle) handle.focus();
       else {
         // 还没挂上：等就绪后再聚焦
-        loadGlass().then((m) => {
+        bootGlass().then((m) => {
           if (m && handle && !dead) handle.focus();
         });
       }
@@ -408,7 +434,7 @@ export function mountSelect(host, opts) {
 
 /** 挂载后等组件岛就绪时聚焦（用于移动端点开搜索时）。 */
 export function focusSearchWhenReady(host) {
-  loadGlass().then((m) => {
+  bootGlass().then((m) => {
     if (!m || !host || !host.isConnected) return;
     requestAnimationFrame(() => host.querySelector("input")?.focus());
   });

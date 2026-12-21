@@ -496,8 +496,18 @@ function openAnnounceDialog(ctx) {
   dlg.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
   dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
   activateRipples(dlg);
-  dlg.querySelector("#ann-form").addEventListener("submit", async (e) => {
+  const annForm = dlg.querySelector("#ann-form");
+  const annBtn = annForm.querySelector('button[type="submit"]');
+  let annBusy = false;
+  annForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (annBusy) return; // 连点两次「发布」只发一条公告
+    annBusy = true;
+    const prev = annBtn?.textContent || "发布";
+    if (annBtn) {
+      annBtn.disabled = true;
+      annBtn.textContent = "发布中…";
+    }
     const data = new FormData(e.target);
     try {
       await social.announce({
@@ -511,6 +521,11 @@ function openAnnounceDialog(ctx) {
       ctx.refresh();
     } catch (err) {
       toast(err.message, "error");
+      annBusy = false;
+      if (annBtn) {
+        annBtn.disabled = false;
+        annBtn.textContent = prev;
+      }
     }
   });
 }

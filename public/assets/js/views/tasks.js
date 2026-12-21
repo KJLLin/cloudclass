@@ -332,8 +332,18 @@ async function openCreateDialog(ctx) {
     /* 忽略 */
   }
 
-  dialog.querySelector("#task-form").addEventListener("submit", async (e) => {
+  const form = dialog.querySelector("#task-form");
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  let submitting = false;
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (submitting) return; // 连点两次「发布任务」只算一次
+    submitting = true;
+    const prevText = submitBtn?.textContent || "发布任务";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "发布中…";
+    }
     const data = Object.fromEntries(new FormData(e.target));
     // 玻璃下拉接管后原生 select 已被替换，提交时用它的当前值
     if (!dialog.querySelector("#res-select")) data.resourceId = resValue;
@@ -345,6 +355,11 @@ async function openCreateDialog(ctx) {
       ctx.refresh();
     } catch (err) {
       toast(err.message, "error");
+      submitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevText;
+      }
     }
   });
 }

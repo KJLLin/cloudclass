@@ -36,7 +36,13 @@ function writeStore(data) {
   try {
     localStorage.setItem(
       STORE,
-      JSON.stringify({ date: data.date, weekday: data.weekday, items: data.items, at: Date.now() })
+      JSON.stringify({
+        date: data.date,
+        weekday: data.weekday,
+        items: data.items,
+        picked: data.picked,
+        at: Date.now(),
+      })
     );
   } catch {}
 }
@@ -115,19 +121,23 @@ export async function mountToday(view) {
   const host = view.querySelector("#today-slot");
   if (!host) return;
 
-  const result = await prefetchToday();
-  let data = result?.data || null;
-  if (!data) {
-    const cached = readStore();
-    if (cached && sameDate(cached)) data = { ...cached, offline: true };
-  }
+  // 当天已经缓存过：先把缓存画出来（零等待），接口回来后原地刷新，首页不再等这个请求
+  const cached = readStore();
+  const cachedToday = cached && sameDate(cached) ? cached : null;
+  const painted = topItems(cachedToday).length > 0;
+  if (painted) paint(host, cachedToday);
 
-  if (!topItems(data).length) {
+  const result = await prefetchToday();
+  const data = result?.data || null;
+  if (!data && painted) return; // 刷新失败就保留已经画好的缓存，不闪烁、不降级
+  const fresh = data || (cachedToday ? { ...cachedToday, offline: true } : null);
+
+  if (!topItems(fresh).length) {
     host.classList.add("is-gone");
     setTimeout(() => host.remove(), prefersReducedMotion() ? 0 : 200);
     return;
   }
 
-  writeStore(data);
-  paint(host, data);
+  writeStore(fresh);
+  paint(host, fresh);
 }

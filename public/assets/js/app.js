@@ -1,6 +1,7 @@
 import { auth, me, bootstrap, resources, guest } from "./api.js";
 import {
   icon,
+  escapeHtml,
   avatarHtml,
   activateRipples,
   toast,
@@ -11,7 +12,11 @@ import {
   KIND_ICONS,
 } from "./ui.js";
 import { registerSW } from "./sw-reg.js";
-import { loadGlass, mountSearch, mountButton, mountLens, mountAccountMenu } from "./glass.js";
+import { holdGlass, releaseGlass, mountSearch, mountButton, mountLens, mountAccountMenu } from "./glass.js";
+
+/* 先扣住液态玻璃组件岛（304KB 的 React 岛），等首屏内容渲染完、浏览器空闲后再放行，
+   避免它在首屏阶段抢带宽和主线程；期间视图里的玻璃挂载请求会排队，放行后统一升级。 */
+holdGlass();
 
 /* 版本号由 index.html 给出：页面模块带上它，浏览器与服务端都能长期缓存，
    换版本时整站一次换新，平时二次访问不再多跑一轮 304。 */
@@ -248,7 +253,8 @@ async function handleAccountAction(act) {
   if (act === "admin") navigate("#/admin");
   if (act === "logout") {
     await auth.logout();
-    const { clearResourceCaches } = await import(`./resource-cache.js?v=${V}`).catch(() => ({}));
+    // 与 resource.js 的静态导入保持同一个地址（不带 ?v=），否则会下载并实例化两份
+    const { clearResourceCaches } = await import("./resource-cache.js").catch(() => ({}));
     await clearResourceCaches?.().catch(() => {});
     state.user = null;
     location.hash = "";
@@ -1104,14 +1110,22 @@ async function route() {
       }
     } else {
       endBar();
+      // 页面模块下载失败（断网 / 发版后旧 chunk 失效）时，单纯重跑路由没用，直接整页重载
+      const rawMsg = String(err?.message || "");
+      const chunkFailed = /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to fetch module/i.test(rawMsg);
       if (err.code === "offline") {
         stage.innerHTML = `<div class="empty" style="padding-top:9vh"><div class="ico">${icon("plug", 44)}</div>
           <p>当前没有网络</p>
           <p style="font-size:12.5px;color:var(--ink-3)">这台设备上缓存过的页面和课件都能打开，联网后这里会自动恢复。</p>
           <p><a class="btn tonal" href="#/library">看看缓存里的资源</a>
              <button class="btn" data-retry>重新加载</button></p></div>`;
+      } else if (chunkFailed) {
+        stage.innerHTML = `<div class="empty" style="padding-top:9vh"><div class="ico">${icon("refresh", 44)}</div>
+          <p>页面资源没有加载完整</p>
+          <p style="font-size:12.5px;color:var(--ink-3)">可能是网络波动，或者站点刚刚更新了版本。重新加载一次就好。</p>
+          <p><button class="btn tonal" data-hard-reload>重新加载页面</button></p></div>`;
       } else {
-        stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${err.message || "加载失败"}</p>
+        stage.innerHTML = `<div class="empty"><div class="ico">${icon("refresh", 44)}</div><p>${escapeHtml(err.code === "timeout" ? "请求超时，请检查网络后重试" : err.message || "加载失败")}</p>
           <p><button class="btn tonal" data-retry>重新加载</button></p></div>`;
       }
     }
@@ -1140,11 +1154,34 @@ async function route() {
   window.dispatchEvent(new CustomEvent("cc:routed"));
 }
 
+/** 首屏内容渲染完成（或 2.2s 兜底）后，在浏览器空闲时放行液态玻璃组件岛 */
+function scheduleGlassWake() {
+  let woken = false;
+  const wake = () => {
+    if (woken) return;
+    woken = true;
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(() => fn({ timeRemaining: () => 8 }), 300));
+    idle(() => releaseGlass(), { timeout: 1000 });
+  };
+  window.addEventListener("cc:routed", wake, { once: true });
+  // 登录 / 初始化 / 启动失败等非路由界面没有 cc:routed，用兜底轮询；还停在启动页（接口在路上）时先不抢带宽
+  let armed = 0;
+  const fallback = () => {
+    if (woken) return;
+    if (document.getElementById("app")?.classList.contains("boot-screen") && armed++ < 12) {
+      setTimeout(fallback, 1200);
+      return;
+    }
+    wake();
+  };
+  setTimeout(fallback, 2200);
+}
+
 async function boot() {
   // 先用本地缓存铺外观，避免深色用户看到浅色闪一下
   applyPrefs(state.prefs, { persist: false });
-  // 液态玻璃组件岛与 boot 接口并行下载（非阻塞；失败时全站保持原生控件）
-  loadGlass();
+  // 玻璃组件岛不再和首屏抢跑：等首屏渲染完再放行（登录页 / 初始化页 / 慢接口由定时器兜底）
+  scheduleGlassWake();
   const app = document.getElementById("app");
 
   let status = null;
@@ -1156,8 +1193,8 @@ async function boot() {
   } catch (err) {
     app.className = "";
     app.innerHTML = `<div class="empty" style="padding-top:22vh"><div class="ico">${icon("plug", 40)}</div>
-      <p>无法连接到服务</p><p style="font-size:12px">${err.message}</p>
-      <p><button class="btn tonal" onclick="location.reload()">重试</button></p></div>`;
+      <p>无法连接到服务</p><p style="font-size:12px">${escapeHtml(err.message || "请检查网络后重试")}</p>
+      <p><button class="btn tonal" data-hard-reload>重试</button></p></div>`;
     return;
   }
 
@@ -1309,6 +1346,14 @@ async function promptLogin(feature = "这个页面") {
 
 // 页面内的"重新加载"只重跑当前路由，不整页刷新，快得多
 document.addEventListener("click", (event) => {
+  const hard = event.target.closest("[data-hard-reload]");
+  if (hard) {
+    event.preventDefault();
+    hard.disabled = true;
+    hard.textContent = "正在重新加载…";
+    location.reload();
+    return;
+  }
   const btn = event.target.closest("[data-retry]");
   if (!btn) return;
   event.preventDefault();
@@ -1316,6 +1361,51 @@ document.addEventListener("click", (event) => {
   btn.textContent = "正在重试…";
   route();
 });
+
+/* 「跳到主要内容」：只把焦点交给 #view，不改 hash —— hash 是 SPA 路由，改成 #view 会落到 404 */
+document.addEventListener("click", (event) => {
+  const skip = event.target.closest(".skip-link");
+  if (!skip) return;
+  event.preventDefault();
+  const v = document.getElementById("view");
+  if (!v) return;
+  v.focus({ preventScroll: true });
+  v.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+});
+
+/* 悬停或键盘聚焦站内入口时顺手预取目标页面模块：
+   首访时如果用户没等空闲预缓存就点进去，切页也不用再等一个网络来回 */
+const prefetchView = (() => {
+  const done = new Set();
+  const pick = (path) => {
+    if (path.startsWith("/r/")) return "resource";
+    if (path.startsWith("/settings")) return "settings";
+    if (path.startsWith("/tasks")) return "tasks";
+    return {
+      "/": "home",
+      "/library": "library",
+      "/publish": "publish",
+      "/admin": "admin",
+      "/me": "profile",
+      "/assets": "assets",
+    }[path] || "";
+  };
+  return (hash) => {
+    if (!hash || !hash.startsWith("#/")) return;
+    const path = hash.slice(1).split("?")[0] || "/";
+    const name = pick(path);
+    if (!name || done.has(name)) return;
+    done.add(name);
+    const loader = loadView[name];
+    if (loader) loader().catch(() => done.delete(name));
+  };
+})();
+const prefetchOnIntent = (event) => {
+  const el = event.target?.closest?.("[data-goto], a[href^='#/']");
+  if (el) prefetchView(el.dataset.goto || el.getAttribute("href"));
+};
+document.addEventListener("pointerover", prefetchOnIntent, { passive: true });
+document.addEventListener("focusin", prefetchOnIntent);
 
 // 路由只注册一次：登录 / 初始化完成后同样生效
 window.addEventListener("hashchange", () => {
