@@ -62,6 +62,7 @@ import {
 } from "@/components/liquid-glass/glass-dialog";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassSearch } from "@/components/liquid-glass/glass-search";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -882,6 +883,98 @@ export function mountRangeSlider(el: HTMLElement, opts: MountRangeSliderOptions)
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 13. 下拉选择（GlassSelect）                                          */
+/* ------------------------------------------------------------------ */
+
+export type SelectOptionInput = { value: string; label: string; disabled?: boolean };
+
+export type MountSelectOptions = {
+  /** 无障碍名称（工具栏里视觉隐藏，表单里作为字段标题显示） */
+  label: string;
+  options: SelectOptionInput[];
+  value?: string | null;
+  placeholder?: string;
+  disabled?: boolean;
+  /** xs/sm/md 为紧凑宽度，full 撑满所在列（表单） */
+  width?: "xs" | "sm" | "md" | "full";
+  onChange?: (value: string | null) => void;
+};
+
+const SELECT_WIDTH: Record<NonNullable<MountSelectOptions["width"]>, string> = {
+  xs: "!w-[130px]",
+  sm: "!w-[146px]",
+  md: "!w-[168px]",
+  full: "!w-full",
+};
+
+function SelectHost({
+  label,
+  options,
+  value,
+  placeholder,
+  disabled,
+  width,
+  onChange,
+}: MountSelectOptions & { value: string | null }) {
+  const [inner, setInner] = useState<string | null>(value);
+  useEffect(() => {
+    setInner(value);
+  }, [value]);
+  return (
+    <GlassSelect
+      label={label}
+      options={options}
+      value={inner}
+      placeholder={placeholder}
+      disabled={disabled}
+      className={SELECT_WIDTH[width || "sm"]}
+      onValueChange={(next) => {
+        setInner(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
+export type SelectHandle = {
+  setValue: (value: string | null) => void;
+  update: (patch: Partial<MountSelectOptions>) => void;
+  destroy: () => void;
+};
+
+export function mountSelect(el: HTMLElement, opts: MountSelectOptions): SelectHandle {
+  const root = createRoot(el);
+  let state: MountSelectOptions = { ...opts };
+  let current: string | null = opts.value ?? null;
+  const draw = () =>
+    root.render(
+      <SelectHost
+        {...state}
+        value={current}
+        onChange={(v) => {
+          current = v;
+          state.onChange?.(v);
+        }}
+      />,
+    );
+  draw();
+  return {
+    setValue(v) {
+      current = v ?? null;
+      draw();
+    },
+    update(patch) {
+      state = { ...state, ...patch };
+      if ("value" in patch) current = patch.value ?? null;
+      draw();
+    },
+    destroy() {
+      safeUnmount(root);
+    },
+  };
+}
+
 /* 作为应用入口构建时出口导出会被摇掉：把接口挂到 window 上，vanilla 侧（glass.js）从这里取 */
 const api = {
   mountToaster,
@@ -898,5 +991,6 @@ const api = {
   mountLens,
   mountAccountMenu,
   mountRangeSlider,
+  mountSelect,
 };
 (window as unknown as { __ccGlass?: typeof api }).__ccGlass = api;

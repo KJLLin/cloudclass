@@ -2,7 +2,7 @@ import { tasks, resources } from "../api.js";
 import {
   escapeHtml, icon, toast, timeAgo, formatDate, countdown, emptyState, avatarHtml, confirmDialog, celebrate, activateRipples,
 } from "../ui.js";
-import { mountButton } from "../glass.js";
+import { mountButton, mountSelect } from "../glass.js";
 
 const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
@@ -275,10 +275,12 @@ async function openCreateDialog(ctx) {
           <input class="input" type="date" name="dueAt" lang="zh-CN" /></div>
         <p class="field-hint" style="grid-column:1/-1">不填表示没有截止日期，学生随时可以提交</p>
       </div>
-      <div class="field"><label>关联资源（选填）</label>
-        <select class="select" name="resourceId" id="res-select" style="width:100%;height:44px;border-radius:14px">
-          <option value="">不关联</option>
-        </select></div>
+      <div class="field"><label for="res-select">关联资源（选填）</label>
+        <span class="glass-select-host block" data-res-host>
+          <select class="select" name="resourceId" id="res-select" style="width:100%;height:44px;border-radius:14px">
+            <option value="">不关联</option>
+          </select>
+        </span></div>
       <div class="modal-foot">
         <button type="button" class="btn ghost" data-cancel>取消</button>
         <button type="submit" class="btn">发布任务</button>
@@ -292,17 +294,40 @@ async function openCreateDialog(ctx) {
   dialog.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("close", () => setTimeout(() => dialog.remove(), 60));
 
-  const preset = ctx.params.get("resource");
+  const preset = ctx.params.get("resource") || "";
+  const sel = dialog.querySelector("#res-select");
+  // 玻璃下拉的可选列表先只有「不关联」，资源列表回来后通过 update 补进去
+  let resValue = preset;
+  let resOptions = [{ value: "", label: "不关联" }];
+  const resHost = dialog.querySelector("[data-res-host]");
+  const resHandle = resHost
+    ? mountSelect(resHost, {
+        label: "关联资源（选填）",
+        width: "full",
+        value: resValue,
+        options: resOptions,
+        onChange: (v) => {
+          resValue = v ?? "";
+          if (sel) sel.value = resValue;
+        },
+      })
+    : null;
   try {
     const { items } = await resources.list({ mine: "1", size: 60 });
-    const sel = dialog.querySelector("#res-select");
     items.forEach((r) => {
       const opt = document.createElement("option");
       opt.value = r.id;
       opt.textContent = r.title;
       if (r.id === preset) opt.selected = true;
-      sel.appendChild(opt);
+      sel?.appendChild(opt);
     });
+    resOptions = [
+      { value: "", label: "不关联" },
+      ...items.map((r) => ({ value: r.id, label: r.title })),
+    ];
+    resHandle?.update({ options: resOptions });
+    // 名下还没有任何资源时，下拉里只有「不关联」一项：直接禁用，避免点开一个只有一行的空列表
+    if (!items.length && !preset) resHandle?.update({ disabled: true });
   } catch {
     /* 忽略 */
   }
@@ -310,6 +335,8 @@ async function openCreateDialog(ctx) {
   dialog.querySelector("#task-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target));
+    // 玻璃下拉接管后原生 select 已被替换，提交时用它的当前值
+    if (!dialog.querySelector("#res-select")) data.resourceId = resValue;
     try {
       await tasks.create(data);
       toast("任务已发布", "success");

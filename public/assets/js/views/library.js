@@ -1,7 +1,7 @@
 import { resources, guest } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, CATEGORY_LABELS } from "../ui.js";
 import { resourceCard, bindResourceCards } from "./components.js";
-import { mountTabs, mountButton, mountActionButton } from "../glass.js";
+import { mountTabs, mountButton, mountActionButton, mountSelect } from "../glass.js";
 
 const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
@@ -54,14 +54,18 @@ export async function renderLibrary(view, ctx) {
         </div>
       </div>
       <span class="spacer"></span>
-      <select class="select" id="cat-select">
-        ${CATS.map((c) => `<option value="${c}" ${state.category === c ? "selected" : ""}>${c ? CATEGORY_LABELS[c] : "全部学科"}</option>`).join("")}
-      </select>
-      <select class="select" id="sort-select">
-        <option value="latest" ${state.sort === "latest" ? "selected" : ""}>最新发布</option>
-        <option value="popular" ${state.sort === "popular" ? "selected" : ""}>最多浏览</option>
-        <option value="liked" ${state.sort === "liked" ? "selected" : ""}>最多点赞</option>
-      </select>
+      <span class="glass-select-host" data-cat-host>
+        <select class="select" id="cat-select">
+          ${CATS.map((c) => `<option value="${c}" ${state.category === c ? "selected" : ""}>${c ? CATEGORY_LABELS[c] : "全部学科"}</option>`).join("")}
+        </select>
+      </span>
+      <span class="glass-select-host" data-sort-host>
+        <select class="select" id="sort-select">
+          <option value="latest" ${state.sort === "latest" ? "selected" : ""}>最新发布</option>
+          <option value="popular" ${state.sort === "popular" ? "selected" : ""}>最多浏览</option>
+          <option value="liked" ${state.sort === "liked" ? "selected" : ""}>最多点赞</option>
+        </select>
+      </span>
       ${!isGuest && role !== "student" ? `<span class="glass-btn-host" data-mine-host><button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button></span>` : ""}
     </div>
 
@@ -91,7 +95,7 @@ export async function renderLibrary(view, ctx) {
     ? mountTabs(kindHost, {
         options: KIND_TABS.map((t) => ({ value: t.key, label: t.label })),
         value: state.kind,
-        size: "md",
+        size: "lg",
         ariaLabel: "资源类型",
         onChange: (v) => {
           if (state.kind === v) return;
@@ -115,7 +119,7 @@ export async function renderLibrary(view, ctx) {
       icon: icon("user", 16),
       iconPosition: "start",
       material: state.mine ? "tinted" : "clear",
-      size: "md",
+      size: "lg",
       className: state.mine ? BRAND_TINT : "",
       onClick: () => {
         state.mine = !state.mine;
@@ -126,6 +130,41 @@ export async function renderLibrary(view, ctx) {
     });
     view.querySelector("#mine-tab")?.addEventListener("click", paintMine, { once: true });
   }
+
+  /* 学科与排序两个下拉 → GlassSelect 拉伸玻璃列表（同一工具栏里最多这一个，别处不再重复）；
+     原生 <select> 留在原处，组件岛未就绪或无 WebGL 时照常可用。 */
+  const catHost = view.querySelector("[data-cat-host]");
+  const catHandle = catHost
+    ? mountSelect(catHost, {
+        label: "学科筛选",
+        width: "xs",
+        value: state.category,
+        options: CATS.map((c) => ({ value: c, label: c ? CATEGORY_LABELS[c] : "全部学科" })),
+        onChange: (v) => {
+          state.category = v ?? "";
+          syncUrl();
+          load(true).catch((err) => toast(err.message, "error"));
+        },
+      })
+    : null;
+  const sortHost = view.querySelector("[data-sort-host]");
+  const sortHandle = sortHost
+    ? mountSelect(sortHost, {
+        label: "排序方式",
+        width: "sm",
+        value: state.sort,
+        options: [
+          { value: "latest", label: "最新发布" },
+          { value: "popular", label: "最多浏览" },
+          { value: "liked", label: "最多点赞" },
+        ],
+        onChange: (v) => {
+          state.sort = v || "latest";
+          syncUrl();
+          load(true).catch((err) => toast(err.message, "error"));
+        },
+      })
+    : null;
 
   function syncUrl() {
     const p = new URLSearchParams();
@@ -222,7 +261,9 @@ export async function renderLibrary(view, ctx) {
       if (gs) gs.value = "";
       view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === ""));
       kindHandle?.setValue("");
-      view.querySelector("#cat-select").value = "";
+      const catSelNative = view.querySelector("#cat-select");
+      if (catSelNative) catSelNative.value = "";
+      catHandle?.setValue("");
       view.querySelector("#mine-tab")?.classList.remove("active");
       mineHandle?.update({ material: "clear", className: "" });
       syncUrl();
@@ -280,13 +321,13 @@ export async function renderLibrary(view, ctx) {
     });
   });
 
-  view.querySelector("#cat-select").addEventListener("change", (e) => {
+  view.querySelector("#cat-select")?.addEventListener("change", (e) => {
     state.category = e.target.value;
     syncUrl();
     load(true).catch((err) => toast(err.message, "error"));
   });
 
-  view.querySelector("#sort-select").addEventListener("change", (e) => {
+  view.querySelector("#sort-select")?.addEventListener("change", (e) => {
     state.sort = e.target.value;
     syncUrl();
     load(true).catch((err) => toast(err.message, "error"));

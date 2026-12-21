@@ -4127,3 +4127,32 @@ html, body { overflow-x: clip; }
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 .goal-slider-host.is-ready .range { display: none; }
+
+/* ---------- 十七、下拉选择（GlassSelect，2026-12-21）
+   资源库的学科/排序筛选、发布页学科、布置任务弹窗的「关联资源」改用 kit 的 GlassSelect：
+   48px 药丸按钮，展开时列表像液态玻璃一样从按钮里拉伸出来。原生 <select> 仍留在宿主里，
+   组件岛未就绪或无 WebGL 时照常可用；管理后台表格里的密集下拉刻意保持原生。 */
+.glass-select-host { display: inline-flex; align-items: center; }
+.glass-select-host.block { display: block; width: 100%; }
+
+/* 工具栏里的下拉不加可见标题（读屏仍可读到字段名），标题裁成 1px 移出文档流 */
+.toolbar .glass-select-host label,
+.toolbar .glass-select-host [data-slot="select-label"] {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* 表单里的下拉：React 标题与站点字段标题统一；原生 <label> 在玻璃接管后让位，避免两行标题 */
+.field .glass-select-host label,
+.field .glass-select-host [data-slot="select-label"] {
+  display: block; font-size: 12.5px; font-weight: 580; color: var(--ink-2);
+  letter-spacing: .1px; line-height: 1.4; margin-bottom: 0;
+}
+.field:has(> .glass-select-host.glass-on) > label { display: none; }
+
+/* 编辑态「资源类型」是禁用的静态分段：与旁边 48px 的学科 GlassSelect 保持同高 */
+.field > .segmented.is-static button { height: 40px; }
+
+/* 组件岛的 Tailwind preflight（@layer base）会重置 * { margin: 0 }，把原生 dialog:modal 的
+   margin:auto 居中吃掉，导致所有 .modal 弹窗贴到左上角；这里显式恢复居中（非分层规则优先） */
+dialog.modal { margin: auto; }

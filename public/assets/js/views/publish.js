@@ -1,6 +1,6 @@
 import { resources } from "../api.js";
 import { escapeHtml, icon, toast, CATEGORY_LABELS, COVER_LIST, coverClass } from "../ui.js";
-import { mountTabs, mountButton, mountActionButton } from "../glass.js";
+import { mountTabs, mountButton, mountActionButton, mountSelect } from "../glass.js";
 const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 const COVER_NAMES = { blue: "蓝", indigo: "靛青", violet: "紫", green: "绿", cyan: "青", amber: "琥珀", rose: "粉", slate: "灰" };
 import { unzip, pickEntry, fileKind, formatSize } from "../unzip.js";
@@ -32,6 +32,9 @@ export async function renderPublish(view, ctx, editId) {
       toast(err.message, "error");
     }
   }
+
+  // 学科下拉的玻璃值（原生 <select> 仍留在表单里做回退；组件岛接管后由这里作为提交来源）
+  let glassCategory = "";
 
   const state = {
     kind: editing?.kind || "html",
@@ -73,9 +76,11 @@ export async function renderPublish(view, ctx, editId) {
         <div class="form-row">
           <div class="field">
             <label for="f-cat">学科</label>
-            <select class="select" id="f-cat" name="category" style="width:100%;height:44px;border-radius:14px">
-              ${CATS.map(([k, v]) => `<option value="${k}" ${editing?.category === k ? "selected" : ""}>${v}</option>`).join("")}
-            </select>
+            <span class="glass-select-host block" data-cat-host>
+              <select class="select" id="f-cat" name="category" style="width:100%;height:44px;border-radius:14px">
+                ${CATS.map(([k, v]) => `<option value="${k}" ${editing?.category === k ? "selected" : ""}>${v}</option>`).join("")}
+              </select>
+            </span>
           </div>
           <div class="field">
             <label>资源类型</label>
@@ -408,9 +413,25 @@ export async function renderPublish(view, ctx, editId) {
         { value: "link", label: "外链" },
       ],
       value: state.kind,
-      size: "md",
+      size: "lg", // 与左侧学科下拉同一行，统一 48px
       ariaLabel: "资源类型",
       onChange: (v) => setKind(v),
+    });
+  }
+
+  /* 学科下拉 → GlassSelect（整张表单只此一个拉伸玻璃列表，其余输入框仍保持原生，避免表单变噪音） */
+  const catNative = view.querySelector("#f-cat");
+  glassCategory = catNative?.value || editing?.category || CATS[0]?.[0] || "";
+  const catHost = view.querySelector("[data-cat-host]");
+  if (catHost) {
+    mountSelect(catHost, {
+      label: "学科",
+      width: "full",
+      value: glassCategory,
+      options: CATS.map(([k, v]) => ({ value: k, label: v })),
+      onChange: (v) => {
+        glassCategory = v ?? "";
+      },
     });
   }
 
@@ -625,10 +646,11 @@ export async function renderPublish(view, ctx, editId) {
   /** 校验并提交；返回 { hash }，校验不通过时抛出带说明的错误 */
   async function submitWork() {
     const data = new FormData(form);
+    const catEl = form.querySelector("#f-cat");
     const payload = {
       title: data.get("title"),
       summary: data.get("summary"),
-      category: data.get("category"),
+      category: catEl ? data.get("category") : glassCategory,
       tags: data.get("tags"),
       cover: state.cover,
       visibility: data.get("visibility"),

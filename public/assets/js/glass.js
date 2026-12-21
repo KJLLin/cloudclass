@@ -364,6 +364,48 @@ export function mountRangeSlider(host, opts) {
   };
 }
 
+/* --------------------------------- 下拉选择 --------------------------------- */
+
+/**
+ * 下拉选择（GlassSelect）。
+ * host 内原本放着原生 <select> 作为未就绪/无 WebGL 时的回退；玻璃就绪后整块替换。
+ * opts: { label, options:[{value,label,disabled}], value, placeholder, disabled, width:"xs"|"sm"|"md"|"full", onChange(v) }
+ * @returns {{ setValue(v:string|null):void, update(patch:object):void, destroy():void }}
+ */
+export function mountSelect(host, opts) {
+  let handle = null;
+  let dead = false;
+  let current = opts.value ?? null;
+  const state = { ...opts };
+  whenReady(host, (m) => {
+    if (dead || typeof m.mountSelect !== "function") return;
+    handle = m.mountSelect(slot(host), {
+      ...state,
+      value: current,
+      onChange: (v) => {
+        current = v ?? null;
+        opts.onChange?.(v ?? null);
+      },
+    });
+  });
+  return {
+    setValue(v) {
+      current = v ?? null;
+      if (handle) handle.setValue(current);
+    },
+    update(patch) {
+      Object.assign(state, patch);
+      if ("value" in patch) current = patch.value ?? null;
+      if (handle) handle.update({ ...patch, value: current });
+    },
+    destroy() {
+      dead = true;
+      if (handle) handle.destroy();
+      handle = null;
+    },
+  };
+}
+
 /** 挂载后等组件岛就绪时聚焦（用于移动端点开搜索时）。 */
 export function focusSearchWhenReady(host) {
   loadGlass().then((m) => {
