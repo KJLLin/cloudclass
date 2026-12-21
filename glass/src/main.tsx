@@ -61,6 +61,7 @@ import {
   createAlertDialogController,
 } from "@/components/liquid-glass/glass-dialog";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
 import { GlassSearch } from "@/components/liquid-glass/glass-search";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 
@@ -483,6 +484,69 @@ export function mountSwitch(
 }
 
 /* ------------------------------------------------------------------ */
+/* 6b. 勾选框（Checkbox）                                              */
+/* ------------------------------------------------------------------ */
+
+export type MountCheckboxOptions = {
+  checked?: boolean;
+  label?: string;
+  description?: string;
+  size?: "sm" | "md" | "lg";
+  color?: string;
+  shape?: "rounded" | "circle";
+  disabled?: boolean;
+  name?: string;
+  onChange?: (checked: boolean) => void;
+};
+
+function CheckboxHost(opts: MountCheckboxOptions & { checked: boolean }) {
+  return (
+    <Checkbox
+      checked={opts.checked}
+      onChange={(next: boolean) => opts.onChange?.(next)}
+      label={opts.label ?? ""}
+      description={opts.description}
+      size={opts.size || "md"}
+      color={opts.color}
+      shape={opts.shape}
+      disabled={opts.disabled}
+      name={opts.name}
+    />
+  );
+}
+
+export function mountCheckbox(
+  el: HTMLElement,
+  opts: MountCheckboxOptions,
+): ButtonHandle {
+  const root = createRoot(el);
+  let state = { ...opts };
+  let checked = !!opts.checked;
+  const draw = () =>
+    root.render(
+      <CheckboxHost
+        {...state}
+        checked={checked}
+        onChange={(next) => {
+          checked = next;
+          state.onChange?.(next);
+        }}
+      />,
+    );
+  draw();
+  return {
+    update(patch) {
+      state = { ...state, ...patch };
+      if (patch.checked !== undefined) checked = !!patch.checked;
+      draw();
+    },
+    destroy() {
+      safeUnmount(root);
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* 7. 异步动作按钮（GlassActionButton）                                 */
 /* ------------------------------------------------------------------ */
 
@@ -796,7 +860,7 @@ function AccountMenuHost({ ariaLabel, avatar, label, items, onSelect }: MountAcc
       <GlassMenuTrigger aria-label={ariaLabel || "账号菜单"} className="w-12 !px-0">
         {rawIcon(avatar)}
       </GlassMenuTrigger>
-      <GlassMenuContent align="end" sideOffset={10}>
+      <GlassMenuContent align="end">
         <GlassMenuGroup>
           <GlassMenuLabel>{label}</GlassMenuLabel>
           {items
@@ -985,6 +1049,7 @@ const api = {
   mountButton,
   mountGroup,
   mountSwitch,
+  mountCheckbox,
   mountActionButton,
   mountCard,
   mountSearch,

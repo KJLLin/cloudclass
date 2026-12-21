@@ -17,6 +17,8 @@ import {
   parseAvatar,
   dayKey,
 } from "../ui.js";
+import { mountButton } from "../glass.js";
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
 function goalStrip(goal, weekMinutes) {
   if (!goal) return "";
@@ -68,7 +70,7 @@ export async function renderProfile(view, ctx) {
           </div>
         </div>
         <div class="profile-actions">
-          <button class="btn outline" id="edit-profile">${icon("edit", 17)} 编辑资料</button>
+          <span class="glass-btn-host" data-edit-profile-host><button class="btn outline" id="edit-profile">${icon("edit", 17)} 编辑资料</button></span>
           <button class="btn ghost" id="change-pwd">修改密码</button>
           <a class="btn ghost" href="#/settings">${icon("settings", 17)} 设置</a>
         </div>
@@ -165,8 +167,21 @@ export async function renderProfile(view, ctx) {
     </div>
 `;
 
-  view.querySelector("#edit-profile").addEventListener("click", () => openEditProfile(ctx));
+  const editProfile = () => openEditProfile(ctx);
+  view.querySelector("#edit-profile").addEventListener("click", editProfile);
   view.querySelector("#change-pwd").addEventListener("click", () => openChangePassword(ctx));
+  const editHost = view.querySelector("[data-edit-profile-host]");
+  if (editHost) {
+    mountButton(editHost, {
+      label: "编辑资料",
+      icon: icon("edit", 17),
+      iconPosition: "start",
+      material: "tinted",
+      size: "md",
+      className: BRAND_TINT,
+      onClick: editProfile,
+    });
+  }
 }
 
 function modalShell(title, inner) {

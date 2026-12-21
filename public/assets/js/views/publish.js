@@ -1,6 +1,6 @@
 import { resources } from "../api.js";
 import { escapeHtml, icon, toast, CATEGORY_LABELS, COVER_LIST, coverClass } from "../ui.js";
-import { mountTabs, mountButton, mountActionButton, mountSelect } from "../glass.js";
+import { mountTabs, mountButton, mountActionButton, mountSelect, mountCheckbox } from "../glass.js";
 const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 const COVER_NAMES = { blue: "蓝", indigo: "靛青", violet: "紫", green: "绿", cyan: "青", amber: "琥珀", rose: "粉", slate: "灰" };
 import { unzip, pickEntry, fileKind, formatSize } from "../unzip.js";
@@ -35,6 +35,9 @@ export async function renderPublish(view, ctx, editId) {
 
   // 学科下拉的玻璃值（原生 <select> 仍留在表单里做回退；组件岛接管后由这里作为提交来源）
   let glassCategory = "";
+  // 可见范围 / 下载权限的玻璃状态（原生控件保留作回退，提交以这里为准）
+  let visibility = editing?.visibility === "class" ? "class" : "public";
+  let allowDownload = Boolean(editing?.allowDownload);
 
   const state = {
     kind: editing?.kind || "html",
@@ -113,24 +116,26 @@ export async function renderPublish(view, ctx, editId) {
 
         <div class="field">
           <label>可见范围</label>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-            <label class="radio-pill">
-              <input type="radio" name="visibility" value="public" ${editing?.visibility !== "class" ? "checked" : ""} /> 全校可见
-            </label>
-            <label class="radio-pill">
-              <input type="radio" name="visibility" value="class" ${editing?.visibility === "class" ? "checked" : ""} /> 仅指定班级
-            </label>
-            <input class="input" name="className" aria-label="班级名称" placeholder="班级，例如 初二(3)班" style="max-width:200px;height:36px"
+          <div class="pub-vis-row">
+            <div class="glass-tabs-host pub-vis-host" data-vis-host>
+              <div class="segmented" id="vis-seg" role="radiogroup" aria-label="可见范围">
+                <button type="button" role="radio" data-vis="public" aria-checked="${visibility === "public"}" class="${visibility === "public" ? "active" : ""}">全校可见</button>
+                <button type="button" role="radio" data-vis="class" aria-checked="${visibility === "class"}" class="${visibility === "class" ? "active" : ""}">仅指定班级</button>
+              </div>
+            </div>
+            <input class="input" name="className" aria-label="班级名称" placeholder="班级，例如 初二(3)班" style="max-width:200px;height:40px;border-radius:14px"
               value="${escapeHtml(editing?.className || ctx.user.className || "")}" />
           </div>
         </div>
 
         <div class="field">
           <label>下载权限</label>
-          <label class="check-line">
-            <input type="checkbox" name="allowDownload" value="1" ${editing?.allowDownload ? "checked" : ""} />
-            <span>允许其他同学下载原文件<em>关闭时只能在站内浏览，原文件不对他人开放</em></span>
-          </label>
+          <div class="glass-check-host" data-download-host>
+            <label class="check-line">
+              <input type="checkbox" name="allowDownload" value="1" ${allowDownload ? "checked" : ""} />
+              <span>允许其他同学下载原文件<em>关闭时只能在站内浏览，原文件不对他人开放</em></span>
+            </label>
+          </div>
         </div>
 
         <div class="field" id="content-field">
@@ -435,6 +440,55 @@ export async function renderPublish(view, ctx, editId) {
     });
   }
 
+  /* 可见范围 → GlassTabs（40px 行高，与右侧班级输入框齐平） */
+  let visHandle = null;
+  const setVisibility = (v) => {
+    visibility = v === "class" ? "class" : "public";
+    view.querySelectorAll("[data-vis]").forEach((b) => {
+      const on = b.dataset.vis === visibility;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", String(on));
+    });
+    visHandle?.setValue(visibility);
+  };
+  view.querySelectorAll("[data-vis]").forEach((b) =>
+    b.addEventListener("click", () => setVisibility(b.dataset.vis))
+  );
+  const visHost = view.querySelector("[data-vis-host]");
+  if (visHost) {
+    visHandle = mountTabs(visHost, {
+      options: [
+        { value: "public", label: "全校可见" },
+        { value: "class", label: "仅指定班级" },
+      ],
+      value: visibility,
+      size: "md",
+      ariaLabel: "可见范围",
+      onChange: (v) => {
+        visibility = v === "class" ? "class" : "public";
+      },
+    });
+  }
+
+  /* 下载权限 → Glass Checkbox */
+  const dlNative = view.querySelector('input[name="allowDownload"]');
+  dlNative?.addEventListener("change", () => {
+    allowDownload = dlNative.checked;
+  });
+  const dlHost = view.querySelector("[data-download-host]");
+  if (dlHost) {
+    mountCheckbox(dlHost, {
+      checked: allowDownload,
+      label: "允许其他同学下载原文件",
+      description: "关闭时只能在站内浏览，原文件不对他人开放",
+      size: "md",
+      color: "#1967d2",
+      onChange: (next) => {
+        allowDownload = next;
+      },
+    });
+  }
+
   view.querySelectorAll("[data-mode]").forEach((b) =>
     b.addEventListener("click", () => setMode(b.dataset.mode))
   );
@@ -653,9 +707,9 @@ export async function renderPublish(view, ctx, editId) {
       category: catEl ? data.get("category") : glassCategory,
       tags: data.get("tags"),
       cover: state.cover,
-      visibility: data.get("visibility"),
+      visibility,
       className: data.get("className"),
-      allowDownload: data.get("allowDownload") === "1" ? "1" : "0",
+      allowDownload: allowDownload ? "1" : "0",
       kind: state.kind,
       linkUrl: data.get("linkUrl") || "",
       nested: state.kind === "pkg" ? [...state.nested].join(",") : "",

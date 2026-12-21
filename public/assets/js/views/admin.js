@@ -1,6 +1,7 @@
 import { admin as api } from "../api.js";
 import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, formDialog, roleLabel, KIND_LABELS, dayKey } from "../ui.js";
-import { mountTabs } from "../glass.js";
+import { mountTabs, mountButton, mountSwitch, mountCheckbox } from "../glass.js";
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
 export async function renderAdmin(view, ctx) {
   if (ctx.user.role !== "admin") {
@@ -137,7 +138,7 @@ async function renderUsers(body, ctx) {
       <input class="input" id="user-search" placeholder="搜索账号 / 昵称 / 班级" style="max-width:280px;height:38px" />
       <span class="toolbar-count" id="user-count">共 ${items.length} 位</span>
       <span class="spacer"></span>
-      <button class="btn" id="add-user">${icon("plus", 17)} 新建用户</button>
+      <span class="glass-btn-host" data-add-user-host><button class="btn" id="add-user">${icon("plus", 17)} 新建用户</button></span>
     </div>
     <div class="table-wrap">
       <table class="tbl users">
@@ -223,7 +224,7 @@ async function renderUsers(body, ctx) {
     }
   });
 
-  body.querySelector("#add-user").addEventListener("click", () => {
+  const openNewUser = () => {
     const dlg = document.createElement("dialog");
     dlg.className = "modal";
     dlg.innerHTML = `<div class="modal-inner">
@@ -273,7 +274,20 @@ async function renderUsers(body, ctx) {
         }
       }
     });
-  });
+  };
+  body.querySelector("#add-user")?.addEventListener("click", openNewUser);
+  const addHost = body.querySelector("[data-add-user-host]");
+  if (addHost) {
+    mountButton(addHost, {
+      label: "新建用户",
+      icon: icon("plus", 17),
+      iconPosition: "start",
+      material: "tinted",
+      size: "md",
+      className: BRAND_TINT,
+      onClick: openNewUser,
+    });
+  }
 }
 
 function userRow(u) {
@@ -321,10 +335,12 @@ async function renderSettings(body, ctx) {
           <input class="input" name="teacherCode" value="${escapeHtml(settings.teacherCode)}" placeholder="留空表示不允许自助注册教师" />
           <div class="hint">填写该邀请码注册的账号会直接获得教师权限；留空则只能由管理员手动创建教师账号</div></div>
         <div class="field">
-          <label style="display:flex;gap:10px;align-items:center;font-size:13px">
-            <input type="checkbox" name="allowRegister" ${settings.allowRegister ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--brand)" />
-            允许学生自助注册
-          </label>
+          <div class="glass-check-host" data-reg-host>
+            <label style="display:flex;gap:10px;align-items:center;font-size:13px">
+              <input type="checkbox" name="allowRegister" ${settings.allowRegister ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--brand)" />
+              允许学生自助注册
+            </label>
+          </div>
         </div>
         <button class="btn" type="submit" style="margin-top:8px">保存设置</button>
       </form>
@@ -340,11 +356,9 @@ async function renderSettings(body, ctx) {
     </div>
 
     <div class="card" style="max-width:640px;margin-top:18px">
-      <div style="display:flex;align-items:flex-start;gap:16px">
-        <div style="min-width:0;flex:1">
-          <h2 class="section-title" style="font-size:15px;margin-bottom:6px">第三方登录</h2>
-          <p class="hint" style="margin:0">允许用户用 GitHub 账号登录。关闭时登录页不出现 GitHub 入口，已绑定的账号仍可用账号密码登录。</p>
-        </div>
+      <h2 class="section-title" style="font-size:15px;margin:0 0 2px">第三方登录</h2>
+      <div class="set-row set-switch-row" data-oauth-switch>
+        <div class="copy"><b>开放 GitHub 登录</b><span>允许用户用 GitHub 账号登录。关闭时登录页不出现 GitHub 入口，已绑定的账号仍可用账号密码登录。</span></div>
         <label class="switch" title="开放 GitHub 登录">
           <input type="checkbox" id="oauth-toggle" ${settings.oauthGithubEnabled ? "checked" : ""} />
           <span class="track"></span><span class="thumb"></span>
@@ -406,11 +420,9 @@ async function renderSettings(body, ctx) {
     </div>
 
     <div class="card guest-admin">
-      <div class="ga-admin-head">
-        <div>
-          <h2 class="section-title" style="font-size:15px;margin-bottom:6px">访客浏览</h2>
-          <p class="hint" style="margin:0">未登录的人会看到同样的站点界面，只开放下面勾选的页面，其他页面提示登录。访客只能读公开内容，不能交作业、点赞、评论或上传。</p>
-        </div>
+      <h2 class="section-title" style="font-size:15px;margin:0 0 2px">访客浏览</h2>
+      <div class="set-row set-switch-row" data-guest-switch>
+        <div class="copy"><b>开放访客浏览</b><span>未登录的人会看到同样的站点界面，只开放下面勾选的页面，其他页面提示登录。访客只能读公开内容，不能交作业、点赞、评论或上传。</span></div>
         <label class="switch" title="允许未登录访客浏览">
           <input type="checkbox" id="guest-toggle" ${settings.guestAccess ? "checked" : ""} />
           <span class="track"></span><span class="thumb"></span>
@@ -421,11 +433,13 @@ async function renderSettings(body, ctx) {
       </div>
       <div class="ga-pages ${settings.guestAccess ? "" : "off"}" id="guest-pages">
         ${GUEST_PAGE_OPTIONS.map(
-          (p) => `<label class="gp-row">
-            <input type="checkbox" name="guestPage" value="${p.key}" ${settings.guestPages.includes(p.key) ? "checked" : ""} />
-            <span class="gp-check">${icon("check", 12)}</span>
-            <span class="gp-copy"><b>${p.label}</b><span>${p.hint}</span></span>
-          </label>`
+          (p) => `<div class="gp-row gp-row-glass" data-guest-page-host data-key="${p.key}">
+            <label class="gp-fallback">
+              <input type="checkbox" name="guestPage" value="${p.key}" ${settings.guestPages.includes(p.key) ? "checked" : ""} />
+              <span class="gp-check">${icon("check", 12)}</span>
+              <span class="gp-copy"><b>${p.label}</b><span>${p.hint}</span></span>
+            </label>
+          </div>`
         ).join("")}
       </div>
       <div class="ga-save">
@@ -433,6 +447,25 @@ async function renderSettings(body, ctx) {
         <span class="hint" id="guest-hint">${settings.guestAccess ? "改动会立即对未登录访问生效" : "打开总开关并至少选择一个页面后才能保存为开放"}</span>
       </div>
     </div>`;
+
+  let allowRegister = Boolean(settings.allowRegister);
+  const regNative = body.querySelector('input[name="allowRegister"]');
+  regNative?.addEventListener("change", () => {
+    allowRegister = regNative.checked;
+  });
+  const regHost = body.querySelector("[data-reg-host]");
+  if (regHost) {
+    mountCheckbox(regHost, {
+      checked: allowRegister,
+      label: "允许学生自助注册",
+      description: "关闭后新账号只能由管理员在后台创建",
+      size: "md",
+      color: "#1967d2",
+      onChange: (next) => {
+        allowRegister = next;
+      },
+    });
+  }
 
   body.querySelector("#set-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -443,7 +476,7 @@ async function renderSettings(body, ctx) {
       await api.saveSettings({
         appName: data.get("appName"),
         teacherCode: data.get("teacherCode"),
-        allowRegister: data.get("allowRegister") === "on",
+        allowRegister,
       });
       toast("设置已保存", "success");
       ctx.settings.appName = data.get("appName");
@@ -462,10 +495,12 @@ async function renderSettings(body, ctx) {
   const stateTag = body.querySelector("#guest-state");
   const hint = body.querySelector("#guest-hint");
   const saveBtn = body.querySelector("#guest-save");
-  const selected = () => [...body.querySelectorAll('input[name="guestPage"]:checked')].map((i) => i.value);
+  let guestEnabled = Boolean(settings.guestAccess);
+  const guestPages = new Set(settings.guestPages || []);
+  const selected = () => [...guestPages];
   const syncGuestUi = () => {
-    const on = toggle.checked;
-    const n = selected().length;
+    const on = guestEnabled;
+    const n = guestPages.size;
     pagesBox.classList.toggle("off", !on);
     stateTag.classList.toggle("on", on && n > 0);
     stateTag.innerHTML = `<i></i>${on ? (n ? `已开放 ${n} 个页面` : "已开启，但还没有选择页面") : "未开放，未登录访问会进入登录页"}`;
@@ -476,13 +511,52 @@ async function renderSettings(body, ctx) {
         : "至少选择一个页面，否则保存会失败";
     saveBtn.disabled = on && n === 0;
   };
-  toggle.addEventListener("change", syncGuestUi);
-  body.querySelectorAll('input[name="guestPage"]').forEach((i) => i.addEventListener("change", syncGuestUi));
+  toggle?.addEventListener("change", () => {
+    guestEnabled = toggle.checked;
+    syncGuestUi();
+  });
+  const guestSwitchHost = body.querySelector("[data-guest-switch]");
+  if (guestSwitchHost) {
+    mountSwitch(guestSwitchHost, {
+      checked: guestEnabled,
+      label: "开放访客浏览",
+      description: "未登录的人会看到同样的站点界面，只开放下面勾选的页面，其他页面提示登录。访客只能读公开内容，不能交作业、点赞、评论或上传。",
+      labelSide: "left",
+      size: "md",
+      color: "#1967d2",
+      onChange: (next) => {
+        guestEnabled = next;
+        syncGuestUi();
+      },
+    });
+  }
+  body.querySelectorAll("[data-guest-page-host]").forEach((host) => {
+    const key = host.dataset.key;
+    const opt = GUEST_PAGE_OPTIONS.find((p) => p.key === key);
+    const native = host.querySelector('input[name="guestPage"]');
+    native?.addEventListener("change", () => {
+      if (native.checked) guestPages.add(key);
+      else guestPages.delete(key);
+      syncGuestUi();
+    });
+    mountCheckbox(host, {
+      checked: guestPages.has(key),
+      label: opt?.label || key,
+      description: opt?.hint || "",
+      size: "md",
+      color: "#1967d2",
+      onChange: (next) => {
+        if (next) guestPages.add(key);
+        else guestPages.delete(key);
+        syncGuestUi();
+      },
+    });
+  });
   syncGuestUi();
 
   saveBtn.addEventListener("click", async () => {
     const pages = selected();
-    const on = toggle.checked;
+    const on = guestEnabled;
     if (on && pages.length === 0) return toast("请至少选择一个开放页面", "error");
     saveBtn.disabled = true;
     const label = saveBtn.textContent;
@@ -502,6 +576,25 @@ async function renderSettings(body, ctx) {
   });
 
   const oauthToggle = body.querySelector("#oauth-toggle");
+  let oauthEnabled = Boolean(settings.oauthGithubEnabled);
+  let oauthSwitchHandle = null;
+  oauthToggle?.addEventListener("change", () => {
+    oauthEnabled = oauthToggle.checked;
+  });
+  const oauthSwitchHost = body.querySelector("[data-oauth-switch]");
+  if (oauthSwitchHost) {
+    oauthSwitchHandle = mountSwitch(oauthSwitchHost, {
+      checked: oauthEnabled,
+      label: "开放 GitHub 登录",
+      description: "允许用户用 GitHub 账号登录。关闭时登录页不出现 GitHub 入口，已绑定的账号仍可用账号密码登录。",
+      labelSide: "left",
+      size: "md",
+      color: "#1967d2",
+      onChange: (next) => {
+        oauthEnabled = next;
+      },
+    });
+  }
   const oauthSave = body.querySelector("#oauth-save");
   const oauthId = body.querySelector("#oauth-client-id");
   const oauthSecret = body.querySelector("#oauth-client-secret");
@@ -537,7 +630,7 @@ async function renderSettings(body, ctx) {
   });
 
   oauthSave.addEventListener("click", async () => {
-    const on = oauthToggle.checked;
+    const on = oauthEnabled;
     const id = oauthId.value.trim();
     const secret = oauthSecret.value.trim();
     oauthSave.disabled = true;
@@ -577,7 +670,9 @@ async function renderSettings(body, ctx) {
       toast(on ? "GitHub 登录已开放" : "GitHub 登录已关闭", "success");
     } catch (err) {
       toast(err.message, "error");
-      oauthToggle.checked = Boolean(settings.oauthGithubEnabled);
+      oauthEnabled = Boolean(settings.oauthGithubEnabled);
+      if (oauthToggle) oauthToggle.checked = oauthEnabled;
+      oauthSwitchHandle?.update({ checked: oauthEnabled });
     } finally {
       oauthSave.disabled = false;
       oauthSave.textContent = label;

@@ -251,6 +251,34 @@ export function mountSwitch(host, opts) {
   };
 }
 
+/** 勾选框（Checkbox）。opts: {checked,label,description,size,color,shape,disabled,name,onChange} */
+export function mountCheckbox(host, opts) {
+  let handle = null;
+  let dead = false;
+  let current = { ...opts, checked: !!opts.checked };
+  whenReady(host, (m) => {
+    if (dead || typeof m.mountCheckbox !== "function") return;
+    handle = m.mountCheckbox(slot(host), {
+      ...current,
+      onChange: (next) => {
+        current.checked = next;
+        current.onChange?.(next);
+      },
+    });
+  });
+  return {
+    update(patch) {
+      if (patch.checked !== undefined) current.checked = !!patch.checked;
+      if (handle) handle.update(patch);
+    },
+    destroy() {
+      dead = true;
+      if (handle) handle.destroy();
+      handle = null;
+    },
+  };
+}
+
 /** 异步动作按钮（GlassActionButton）。opts: {label,pendingLabel,successLabel,errorLabel,icon,material,size,className,onAction,sweep,resetKey} */
 export function mountActionButton(host, opts) {
   let handle = null;

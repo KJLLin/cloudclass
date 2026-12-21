@@ -3437,6 +3437,22 @@ body { background: transparent; }
 .glass-btn-host.block { display: flex; width: 100%; }
 .glass-btn-host.glass-on { display: contents; }
 .glass-switch-host { display: flex; align-items: center; }
+.glass-check-host { display: flex; align-items: center; }
+.glass-check-host.glass-on { display: contents; }
+.glass-check-host.glass-on > div > div > label,
+.gp-row.glass-on > div > div > label {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 2px; margin: 0; cursor: pointer; flex: 1 1 auto;
+}
+.glass-check-host.glass-on > div > div > label > span:first-child,
+.gp-row.glass-on > div > div > label > span:first-child { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.45; }
+.glass-check-host.glass-on > div > div > label > span + span,
+.gp-row.glass-on > div > div > label > span + span { margin-top: 2px; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.pub-vis-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pub-vis-row .input { flex: 0 1 200px; min-width: 150px; }
+.gp-row-glass .gp-fallback { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; width: 100%; }
+.gp-row.glass-on { align-items: center; padding: 13px 0; }
+.gp-row.glass-on > div > div { width: 100%; align-items: center; gap: 12px; }
 .glass-card-host { display: block; }
 
 /* Toast / 确认框改由 GlassToaster / GlassDialog 承担后，原生容器留空即可 */

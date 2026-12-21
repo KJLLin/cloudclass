@@ -3,7 +3,7 @@ import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass,
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
 import { todaySlot, mountToday, prefetchToday } from "./today.js";
-import { mountTabs, mountButton } from "../glass.js";
+import { mountTabs, mountButton, mountCheckbox } from "../glass.js";
 
 const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
@@ -481,9 +481,11 @@ function openAnnounceDialog(ctx) {
         <div class="field"><label>班级（留空为全校）</label>
           <input class="input" name="className" placeholder="例如 初二(3)班" /></div>
         <div class="field"><label>是否置顶</label>
-          <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);margin-top:8px">
-            <input type="checkbox" name="pinned" style="width:16px;height:16px;accent-color:var(--brand)" /> 置顶显示
-          </label></div>
+          <div class="glass-check-host ann-pin-host" data-pin-host style="min-height:44px;align-items:center">
+            <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2)">
+              <input type="checkbox" name="pinned" style="width:16px;height:16px;accent-color:var(--brand)" /> 置顶显示
+            </label>
+          </div></div>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn ghost" data-cancel>取消</button>
@@ -496,6 +498,23 @@ function openAnnounceDialog(ctx) {
   dlg.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => dlg.close()));
   dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 60));
   activateRipples(dlg);
+  let annPinned = false;
+  const pinNative = dlg.querySelector('input[name="pinned"]');
+  pinNative?.addEventListener("change", () => {
+    annPinned = pinNative.checked;
+  });
+  const pinHost = dlg.querySelector("[data-pin-host]");
+  if (pinHost) {
+    mountCheckbox(pinHost, {
+      checked: annPinned,
+      label: "置顶显示",
+      size: "md",
+      color: "#1967d2",
+      onChange: (next) => {
+        annPinned = next;
+      },
+    });
+  }
   const annForm = dlg.querySelector("#ann-form");
   const annBtn = annForm.querySelector('button[type="submit"]');
   let annBusy = false;
@@ -514,7 +533,7 @@ function openAnnounceDialog(ctx) {
         title: data.get("title"),
         content: data.get("content"),
         className: data.get("className"),
-        pinned: data.get("pinned") === "on",
+        pinned: annPinned,
       });
       dlg.close();
       toast("公告已发布", "success");
