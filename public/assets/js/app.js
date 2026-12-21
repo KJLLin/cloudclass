@@ -11,7 +11,7 @@ import {
   KIND_ICONS,
 } from "./ui.js";
 import { registerSW } from "./sw-reg.js";
-import { loadGlass, mountSearch, mountButton } from "./glass.js";
+import { loadGlass, mountSearch, mountButton, mountLens, mountAccountMenu } from "./glass.js";
 
 /* 版本号由 index.html 给出：页面模块带上它，浏览器与服务端都能长期缓存，
    换版本时整站一次换新，平时二次访问不再多跑一轮 304。 */
@@ -112,6 +112,10 @@ export async function savePrefs(patch, { silent = false } = {}) {
 
 /* 液态玻璃版主题按钮的句柄；renderShell 时重建 */
 let themeBtnHandle = null;
+/* 导航液态玻璃透镜（侧栏 / 手机底栏）与账号菜单的句柄；renderShell 时重建 */
+let railLens = null;
+let bottomLens = null;
+let accountMenuHandle = null;
 /* 让 “/” 与 Ctrl/Cmd+K 聚焦当前搜索框（玻璃或原生回退）；renderShell 时按路由刷新 */
 let focusGlobalSearch = null;
 /* 手机端搜索条的展开/收起（renderShell 内重建），供玻璃搜索按钮调用 */
@@ -201,8 +205,55 @@ export function navigate(hash) {
 export function setUser(user) {
   state.user = user;
   const slot = document.querySelector("[data-user-slot]");
-  if (slot && user) slot.innerHTML = userButton(user);
+  accountMenuHandle?.destroy();
+  accountMenuHandle = null;
+  if (slot && user) {
+    slot.classList.remove("glass-on");
+    slot.innerHTML = userButton(user);
+    mountAccountGlass(slot);
+  }
   bindUserMenu();
+}
+
+/** 账号菜单项：桌面独有入口（发布、后台）收在这里，退出登录单独成组 */
+function accountMenuItems(user) {
+  const items = [
+    { key: "me", label: "个人中心", icon: icon("user", 18) },
+    { key: "settings", label: "设置", icon: icon("settings", 18) },
+  ];
+  if (user.role !== "student") items.push({ key: "publish", label: "发布资源", icon: icon("upload", 18) });
+  if (user.role === "admin") items.push({ key: "admin", label: "管理后台", icon: icon("settings", 18) });
+  items.push({ key: "logout", label: "退出登录", icon: icon("logout", 18), destructive: true });
+  return items;
+}
+
+/** 账号菜单 → 液态玻璃 GlassMenu（头像药丸就是菜单的玻璃；未就绪时保留原生头像按钮 + 卡片菜单） */
+function mountAccountGlass(host) {
+  const user = state.user;
+  if (!host || !user || accountMenuHandle) return;
+  accountMenuHandle = mountAccountMenu(host, {
+    ariaLabel: "账号菜单",
+    avatar: avatarHtml(user.displayName, { size: 34, avatar: user.avatar }),
+    label: `${user.displayName} · ${roleLabel(user.role)}`,
+    items: accountMenuItems(user),
+    onSelect: (key) => handleAccountAction(key),
+  });
+}
+
+/** 账号菜单里的每一项：原生卡片菜单与玻璃菜单共用 */
+async function handleAccountAction(act) {
+  if (act === "me") navigate("#/me");
+  if (act === "settings") navigate("#/settings");
+  if (act === "publish") navigate("#/publish");
+  if (act === "admin") navigate("#/admin");
+  if (act === "logout") {
+    await auth.logout();
+    const { clearResourceCaches } = await import(`./resource-cache.js?v=${V}`).catch(() => ({}));
+    await clearResourceCaches?.().catch(() => {});
+    state.user = null;
+    location.hash = "";
+    await boot();
+  }
 }
 
 function userButton(user) {
@@ -269,6 +320,9 @@ function mountShellGlass() {
       onClick: () => setSearchOpenRef?.(!topbar?.classList.contains("search-open")),
     });
   }
+
+  const accountHost = document.querySelector("[data-user-slot]");
+  if (accountHost && state.user) mountAccountGlass(accountHost);
 }
 
 /** 全局搜索的三个图层：页面 / 课件资源（接口异步） / 操作 */
@@ -359,6 +413,12 @@ function renderShell() {
   themeBtnHandle = null;
   focusGlobalSearch = null;
   setSearchOpenRef = null;
+  railLens?.destroy();
+  railLens = null;
+  bottomLens?.destroy();
+  bottomLens = null;
+  accountMenuHandle?.destroy();
+  accountMenuHandle = null;
   const user = state.user;
   const guest = !user;
   const allowed = guest ? state.guest.pages : [];
@@ -404,33 +464,33 @@ function renderShell() {
         ${
           guest
             ? `<span class="glass-slot" data-glass-login><button class="btn sm" data-login-cta>登录 / 注册</button></span>`
-            : `<span data-user-slot>${userButton(user)}</span>`
+            : `<span class="glass-account-host" data-user-slot>${userButton(user)}</span>`
         }
       </div>
     </header>
     <div class="layout">
       <aside class="rail-shell">
-       <div class="rail">
+       <div class="rail" id="rail" role="radiogroup" aria-label="主导航" aria-orientation="vertical">
         <span class="rail-glide" aria-hidden="true"></span>
         ${
           guest
             ? `${guestItems
                 .map(
-                  (n) => `<button class="rail-item" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
+                  (n) => `<button class="rail-item" role="radio" aria-checked="false" tabindex="-1" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
                 )
                 .join("")}
               <div class="rail-label">登录后可用</div>
-              <button class="rail-item locked" data-need-login="任务中心">${icon("lock", 19)}<span>任务中心</span></button>
-              <button class="rail-item locked" data-need-login="个人中心">${icon("lock", 19)}<span>个人中心</span></button>`
+              <button class="rail-item locked" role="radio" aria-checked="false" tabindex="-1" data-need-login="任务中心">${icon("lock", 19)}<span>任务中心</span></button>
+              <button class="rail-item locked" role="radio" aria-checked="false" tabindex="-1" data-need-login="个人中心">${icon("lock", 19)}<span>个人中心</span></button>`
             : `${items
                 .map(
-                  (n) => `<button class="rail-item" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
+                  (n) => `<button class="rail-item" role="radio" aria-checked="false" tabindex="-1" data-nav="${n.key}" data-goto="${n.hash}">${icon(n.icon, 21)}<span>${n.label}</span></button>`
                 )
                 .join("")}
               <div class="rail-label">学习工具</div>
-              <button class="rail-item" data-goto="#/pack">${icon("stack", 21)}<span>美食卡牌</span></button>
-              <button class="rail-item" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
-              <button class="rail-item" data-goto="#/leaderboard">${icon("trophy", 21)}<span>学习排行榜</span></button>`
+              <button class="rail-item" role="radio" aria-checked="false" tabindex="-1" data-nav="pack" data-goto="#/pack">${icon("stack", 21)}<span>美食卡牌</span></button>
+              <button class="rail-item" role="radio" aria-checked="false" tabindex="-1" data-goto="#/library?kind=game">${icon("game", 21)}<span>小游戏专区</span></button>
+              <button class="rail-item" role="radio" aria-checked="false" tabindex="-1" data-nav="leaderboard" data-goto="#/leaderboard">${icon("trophy", 21)}<span>学习排行榜</span></button>`
         }
         <div class="rail-foot">
           云课堂 v1.0<br />Powered by Cloudflare Workers
@@ -441,18 +501,18 @@ function renderShell() {
         <div class="container" id="view" tabindex="-1"></div>
       </main>
     </div>
-    <nav class="bottom-nav">
+    <nav class="bottom-nav" id="bottom-nav" role="radiogroup" aria-label="底部导航" aria-orientation="horizontal">
       <span class="bn-glide" aria-hidden="true"></span>
       ${
         guest
           ? `${guestItems
               .map(
-                (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}"><span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
+                (n) => `<button class="item" role="radio" aria-checked="false" tabindex="-1" data-nav="${n.key}" data-goto="${n.hash}"><span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
               )
               .join("")}
-            <button class="item" data-need-login="个人中心"><span class="ico-wrap">${icon("lock", 21)}</span><span>我的</span></button>`
+            <button class="item" role="radio" aria-checked="false" tabindex="-1" data-need-login="个人中心"><span class="ico-wrap">${icon("lock", 21)}</span><span>我的</span></button>`
           : `${BOTTOM_ITEMS.map(
-              (n) => `<button class="item" data-nav="${n.key}" data-goto="${n.hash}">
+              (n) => `<button class="item" role="radio" aria-checked="false" tabindex="-1" data-nav="${n.key}" data-goto="${n.hash}">
                 <span class="ico-wrap">${icon(n.icon, 21)}</span><span>${n.label}</span></button>`
             ).join("")}`
       }
@@ -581,6 +641,29 @@ function renderShell() {
     });
   }
 
+  // 单选组导航（侧栏 / 手机底栏 / 设置分区）的方向键与 Home / End：移动焦点并选中（漫游 tabindex）
+  if (!window.__ccNavRadioKeys) {
+    window.__ccNavRadioKeys = true;
+    document.addEventListener("keydown", (e) => {
+      const cur = e.target?.closest?.('[role="radio"]');
+      const group = cur?.closest("#rail, #bottom-nav, .settings-side");
+      if (!group) return;
+      const items = [...group.querySelectorAll('[role="radio"]')].filter((el) => !el.disabled && !el.classList.contains("locked"));
+      const i = items.indexOf(cur);
+      if (i < 0) return;
+      let j = -1;
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % items.length;
+      else if (e.key === "ArrowUp" || e.key === "ArrowLeft") j = (i - 1 + items.length) % items.length;
+      else if (e.key === "Home") j = 0;
+      else if (e.key === "End") j = items.length - 1;
+      if (j < 0) return;
+      e.preventDefault();
+      items.forEach((el, n) => el.setAttribute("tabindex", n === j ? "0" : "-1"));
+      items[j].focus();
+      items[j].click();
+    });
+  }
+
   const toTop = document.getElementById("to-top");
   let topVisible = false;
   const syncScrollUI = () => {
@@ -612,6 +695,10 @@ function renderShell() {
   bindUserMenu();
   activateRipples(document);
   mountShellGlass();
+  const railEl = document.querySelector("#rail");
+  if (railEl) railLens = mountLens(railEl, { value: railEl.querySelector(".rail-item.active")?.dataset.nav || null, orientation: "vertical" });
+  const bnavEl = document.querySelector("#bottom-nav");
+  if (bnavEl) bottomLens = mountLens(bnavEl, { value: bnavEl.querySelector(".item.active")?.dataset.nav || null, orientation: "horizontal" });
   // 第一次把启动屏换成正式界面：淡入而不是硬切
   if (firstPaint && !prefersReducedMotion()) {
     app.animate?.(
@@ -668,18 +755,7 @@ function bindUserMenu() {
       const act = ev.target.closest("[data-menu]")?.dataset.menu;
       if (!act) return;
       menu.remove();
-      if (act === "me") navigate("#/me");
-      if (act === "settings") navigate("#/settings");
-      if (act === "publish") navigate("#/publish");
-      if (act === "admin") navigate("#/admin");
-      if (act === "logout") {
-        await auth.logout();
-        const { clearResourceCaches } = await import(`./resource-cache.js?v=${V}`).catch(() => ({}));
-        await clearResourceCaches?.().catch(() => {});
-        state.user = null;
-        location.hash = "";
-        await boot();
-      }
+      await handleAccountAction(act);
     });
     setTimeout(() => document.addEventListener("click", () => menu.remove(), { once: true }), 0);
   });
@@ -717,6 +793,7 @@ function setActiveNav(path) {
     "/me": "me",
     "/settings": "me",
     "/assets": "me",
+    "/pack": "pack",
     "/leaderboard": "leaderboard",
     "/announcements": "announcements",
   };
@@ -724,9 +801,29 @@ function setActiveNav(path) {
   document.querySelectorAll("[data-nav]").forEach((el) => {
     const on = el.dataset.nav === key;
     el.classList.toggle("active", on);
+    el.setAttribute("aria-checked", on ? "true" : "false");
+    el.setAttribute("tabindex", on ? "0" : "-1");
     if (on) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
+    // 玻璃透镜的静止高亮与落点：只在当前项里放一枚 [data-glass-highlight]
+    const hl = el.querySelector(":scope > [data-glass-highlight]");
+    if (on && !hl) {
+      const span = document.createElement("span");
+      span.className = "nav-lens-hl";
+      span.setAttribute("data-glass-highlight", "");
+      span.setAttribute("aria-hidden", "true");
+      el.prepend(span);
+    } else if (!on && hl) hl.remove();
   });
+  // 整组都没有选中项时，让第一项可被 Tab 聚焦（单选组的漫游焦点不能全变 -1）
+  document.querySelectorAll("#rail, #bottom-nav, .settings-side").forEach((group) => {
+    if (!group.querySelector('[role="radio"][tabindex="0"]')) {
+      const first = group.querySelector('[role="radio"]:not(.locked):not(:disabled)');
+      if (first) first.setAttribute("tabindex", "0");
+    }
+  });
+  railLens?.setValue(key || null);
+  bottomLens?.setValue(key || null);
   requestAnimationFrame(syncGlides);
 }
 
@@ -738,7 +835,11 @@ function syncGlides() {
   const railGlide = rail && rail.querySelector(".rail-glide");
   if (rail && railGlide) {
     const act = rail.querySelector(".rail-item.active");
-    if (act) {
+    if (rail.classList.contains("lens-on")) {
+      // 液态玻璃透镜接管了滑动高亮，原生滑块让位
+      railGlide.style.opacity = "0";
+      rail.classList.remove("glide-on");
+    } else if (act) {
       rail.classList.add("glide-on");
       railGlide.style.opacity = "1";
       railGlide.style.transform = `translateY(${act.offsetTop}px)`;
@@ -751,7 +852,9 @@ function syncGlides() {
   const bnGlide = nav && nav.querySelector(".bn-glide");
   if (nav && bnGlide) {
     const act = nav.querySelector(".item.active");
-    if (act) {
+    if (nav.classList.contains("lens-on")) {
+      bnGlide.style.opacity = "0";
+    } else if (act) {
       const w = 46;
       bnGlide.style.opacity = "1";
       bnGlide.style.transform = `translateX(${act.offsetLeft + (act.offsetWidth - w) / 2}px)`;

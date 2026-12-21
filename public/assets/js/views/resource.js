@@ -262,7 +262,7 @@ export async function renderResource(view, ctx, id) {
 
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
-      <button class="icon-btn" data-back aria-label="返回">${icon("back", 20)}</button>
+      <span class="glass-btn-host" data-back-host><button class="icon-btn" data-back aria-label="返回">${icon("back", 20)}</button></span>
       <div style="font-size:12.5px;color:var(--ink-3)">
         <a href="#/library">资源库</a> / ${CATEGORY_LABELS[r.category] || "综合"} / ${escapeHtml(r.title)}
       </div>
@@ -443,6 +443,9 @@ export async function renderResource(view, ctx, id) {
     else location.hash = "#/library";
   };
   view.querySelectorAll("[data-back]").forEach((btn) => btn.addEventListener("click", goBack));
+  view.querySelectorAll("[data-back-host]").forEach((host) => {
+    mountButton(host, { icon: icon("back", 20), ariaLabel: "返回", size: "md", className: "w-10 !px-0", onClick: goBack });
+  });
 
   const frameEl = view.querySelector(".frame-wrap iframe");
   let localHtml = "";
@@ -1286,7 +1289,7 @@ function renderGuestResource(view, ctx, r) {
   const kind = KIND_LABELS[r.kind] || "资源";
   view.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
-      <button class="icon-btn" data-back aria-label="返回">${icon("back", 20)}</button>
+      <span class="glass-btn-host" data-back-host><button class="icon-btn" data-back aria-label="返回">${icon("back", 20)}</button></span>
       <div style="font-size:12.5px;color:var(--ink-3)">
         <a href="#/library">资源库</a> / ${CATEGORY_LABELS[r.category] || "综合"} / ${escapeHtml(r.title)}
       </div>
@@ -1331,8 +1334,12 @@ function renderGuestResource(view, ctx, r) {
       </div>
     </div>`;
   view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
-  view.querySelector("[data-back]")?.addEventListener("click", () => {
+  const guestBack = () => {
     if (window.__ccNavDepth > 0) history.back();
     else location.hash = "#/library";
+  };
+  view.querySelector("[data-back]")?.addEventListener("click", guestBack);
+  view.querySelectorAll("[data-back-host]").forEach((host) => {
+    mountButton(host, { icon: icon("back", 20), ariaLabel: "返回", size: "md", className: "w-10 !px-0", onClick: guestBack });
   });
 }

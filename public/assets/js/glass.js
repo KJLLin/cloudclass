@@ -299,6 +299,71 @@ export function mountSearch(host, opts) {
   };
 }
 
+/* ------------------------------ 导航透镜 / 菜单 / 滑块 ------------------------------ */
+
+/**
+ * 导航透镜（GlassLens）：挂进已有的导航容器（侧栏 / 手机底栏 / 设置分区）。
+ * 容器里需要 [role="radio"] 选项，选中项内含 [data-glass-highlight] 作为静止高亮与落点。
+ * @returns {{ setValue(v:string|null):void, destroy():void }}
+ */
+export function mountLens(container, opts) {
+  let handle = null;
+  let dead = false;
+  let current = opts?.value ?? null;
+  whenReady(container, (m) => {
+    if (dead || typeof m.mountLens !== "function") return;
+    handle = m.mountLens(container, { value: current, orientation: opts?.orientation });
+  });
+  return {
+    setValue(v) {
+      current = v ?? null;
+      if (handle) handle.setValue(current);
+    },
+    destroy() {
+      dead = true;
+      if (handle) handle.destroy();
+      handle = null;
+    },
+  };
+}
+
+/** 账号菜单（GlassMenu）。opts: {ariaLabel, avatar, label, items, onSelect} */
+export function mountAccountMenu(host, opts) {
+  let handle = null;
+  let dead = false;
+  whenReady(host, (m) => {
+    if (dead || typeof m.mountAccountMenu !== "function") return;
+    handle = m.mountAccountMenu(slot(host), opts);
+  });
+  return {
+    destroy() {
+      dead = true;
+      if (handle) handle.destroy();
+      handle = null;
+    },
+  };
+}
+
+/** 目标滑块（RangeSlider）。opts: {label, value, min, max, step, color, size, onChange} */
+export function mountRangeSlider(host, opts) {
+  let handle = null;
+  let dead = false;
+  whenReady(host, (m) => {
+    if (dead || typeof m.mountRangeSlider !== "function") return;
+    handle = m.mountRangeSlider(slot(host), opts);
+  });
+  return {
+    update(patch) {
+      if (handle) handle.update(patch);
+    },
+    destroy() {
+      dead = true;
+      if (handle) handle.destroy();
+      handle = null;
+    },
+  };
+}
+
 /** 挂载后等组件岛就绪时聚焦（用于移动端点开搜索时）。 */
 export function focusSearchWhenReady(host) {
   loadGlass().then((m) => {

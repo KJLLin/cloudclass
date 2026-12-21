@@ -27,6 +27,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   GlassButton,
   GlassTabs,
@@ -34,7 +35,18 @@ import {
   GlassCard,
   GlassButtonGroup,
   GlassButtonGroupItem,
+  GlassLens,
 } from "@/components/liquid-glass";
+import {
+  GlassMenu,
+  GlassMenuTrigger,
+  GlassMenuContent,
+  GlassMenuItem,
+  GlassMenuSeparator,
+  GlassMenuLabel,
+  GlassMenuGroup,
+} from "@/components/liquid-glass/glass-menu";
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import {
   GlassToaster,
   toast as kitToast,
@@ -705,6 +717,171 @@ export function mountSearch(el: HTMLElement, opts: MountSearchOptions): SearchHa
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 10. 导航透镜（GlassLens 挂到站点自己的导航标记上）                    */
+/* ------------------------------------------------------------------ */
+
+export type MountLensOptions = {
+  value: string | number | null;
+  orientation?: "horizontal" | "vertical";
+};
+
+export type LensHandle = {
+  setValue: (value: string | number | null) => void;
+  destroy: () => void;
+};
+
+function LensPortal({
+  container,
+  value,
+  orientation,
+}: MountLensOptions & { container: HTMLElement }) {
+  return createPortal(
+    <GlassLens value={value} orientation={orientation} />,
+    container,
+  );
+}
+
+/**
+ * 把 kit 的 GlassLens 挂进一个已有的导航容器（容器里需有 [role=radio] 项，
+ * 选中项内含 [data-glass-highlight] 静止高亮）。画布必须是容器的直接子元素，
+ * 所以这里用 portal 渲染，不改动容器里站点自己的按钮与事件。
+ */
+export function mountLens(container: HTMLElement, opts: MountLensOptions): LensHandle {
+  const root = createRoot(document.createElement("div"));
+  let dead = false;
+  const draw = (v: string | number | null) => {
+    if (dead) return;
+    root.render(
+      <LensPortal container={container} value={v ?? null} orientation={opts.orientation} />,
+    );
+  };
+  draw(opts.value ?? null);
+  container.classList.add("lens-on");
+  return {
+    setValue(v) {
+      draw(v ?? null);
+    },
+    destroy() {
+      dead = true;
+      container.classList.remove("lens-on");
+      safeUnmount(root);
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 11. 账号菜单（GlassMenu）                                            */
+/* ------------------------------------------------------------------ */
+
+export type AccountMenuItem = {
+  key: string;
+  label: string;
+  icon?: string;
+  destructive?: boolean;
+};
+
+export type MountAccountMenuOptions = {
+  ariaLabel?: string;
+  avatar: string;
+  label: string;
+  items: AccountMenuItem[];
+  onSelect: (key: string) => void;
+};
+
+function AccountMenuHost({ ariaLabel, avatar, label, items, onSelect }: MountAccountMenuOptions) {
+  return (
+    <GlassMenu>
+      <GlassMenuTrigger aria-label={ariaLabel || "账号菜单"} className="w-12 !px-0">
+        {rawIcon(avatar)}
+      </GlassMenuTrigger>
+      <GlassMenuContent align="end" sideOffset={10}>
+        <GlassMenuGroup>
+          <GlassMenuLabel>{label}</GlassMenuLabel>
+          {items
+            .filter((it) => !it.destructive)
+            .map((it) => (
+              <GlassMenuItem key={it.key} onSelect={() => onSelect(it.key)}>
+                {rawIcon(it.icon)}
+                {it.label}
+              </GlassMenuItem>
+            ))}
+        </GlassMenuGroup>
+        {items.some((it) => it.destructive) ? (
+          <>
+            <GlassMenuSeparator />
+            {items
+              .filter((it) => it.destructive)
+              .map((it) => (
+                <GlassMenuItem key={it.key} destructive onSelect={() => onSelect(it.key)}>
+                  {rawIcon(it.icon)}
+                  {it.label}
+                </GlassMenuItem>
+              ))}
+          </>
+        ) : null}
+      </GlassMenuContent>
+    </GlassMenu>
+  );
+}
+
+export function mountAccountMenu(el: HTMLElement, opts: MountAccountMenuOptions) {
+  const root = createRoot(el);
+  root.render(<AccountMenuHost {...opts} />);
+  return {
+    destroy() {
+      safeUnmount(root);
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 12. 目标滑块（RangeSlider）                                          */
+/* ------------------------------------------------------------------ */
+
+export type MountRangeSliderOptions = {
+  label: string;
+  value?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  color?: string;
+  size?: "sm" | "md" | "lg" | "xl";
+  onChange?: (value: number) => void;
+};
+
+function SliderHost(opts: MountRangeSliderOptions) {
+  return (
+    <RangeSlider
+      label={opts.label}
+      value={opts.value ?? 0}
+      min={opts.min ?? 0}
+      max={opts.max ?? 100}
+      step={opts.step ?? 1}
+      color={opts.color}
+      size={opts.size || "md"}
+      showValue={false}
+      onChange={opts.onChange}
+    />
+  );
+}
+
+export function mountRangeSlider(el: HTMLElement, opts: MountRangeSliderOptions) {
+  const root = createRoot(el);
+  let state: MountRangeSliderOptions = { ...opts };
+  const draw = () => root.render(<SliderHost {...state} />);
+  draw();
+  return {
+    update(patch: Partial<MountRangeSliderOptions>) {
+      state = { ...state, ...patch };
+      draw();
+    },
+    destroy() {
+      safeUnmount(root);
+    },
+  };
+}
+
 /* 作为应用入口构建时出口导出会被摇掉：把接口挂到 window 上，vanilla 侧（glass.js）从这里取 */
 const api = {
   mountToaster,
@@ -718,5 +895,8 @@ const api = {
   mountActionButton,
   mountCard,
   mountSearch,
+  mountLens,
+  mountAccountMenu,
+  mountRangeSlider,
 };
 (window as unknown as { __ccGlass?: typeof api }).__ccGlass = api;

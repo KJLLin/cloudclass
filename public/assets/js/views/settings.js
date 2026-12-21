@@ -1,7 +1,7 @@
 import { auth, me, social } from "../api.js";
 import { icon, escapeHtml, toast, confirmDialog, formDialog, roleLabel, timeAgo, formatDate, avatarHtml } from "../ui.js";
 import { openChangePassword, openAvatarStudio } from "./profile.js";
-import { mountTabs, mountSwitch } from "../glass.js";
+import { mountTabs, mountSwitch, mountLens, mountRangeSlider } from "../glass.js";
 
 const GOAL_MAX = 900;
 const GOAL_STEP = 30;
@@ -78,11 +78,13 @@ export async function renderSettings(view, ctx) {
   </div>
 
   <div class="settings-layout">
-    <nav class="settings-side" aria-label="设置分区">
+    <nav class="settings-side" aria-label="设置分区" role="radiogroup">
       ${sections
         .map(
           (s, i) =>
-            `<button type="button" data-jump="${s.key}" ${i === 0 ? 'aria-current="true"' : ""}>${icon(
+            `<button type="button" role="radio" aria-checked="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-jump="${s.key}" ${
+              i === 0 ? 'aria-current="true"' : ""
+            }>${i === 0 ? '<span class="nav-lens-hl" data-glass-highlight aria-hidden="true"></span>' : ""}${icon(
               s.icon,
               17
             )}<span>${s.label}</span></button>`
@@ -140,9 +142,11 @@ export async function renderSettings(view, ctx) {
             <span id="goal-out">${prefs.weeklyGoal ? `${prefs.weeklyGoal} 分钟 / 周` : "不设目标"}</span>
             <span id="goal-week">本周已学习 ${week} 分钟</span>
           </div>
-          <input class="range" id="goal-range" type="range" min="0" max="${GOAL_MAX}" step="${GOAL_STEP}"
-            value="${prefs.weeklyGoal}" aria-label="每周学习目标（分钟）"
-            style="--fill:${(prefs.weeklyGoal / GOAL_MAX) * 100}%" />
+          <div class="goal-slider-host" data-goal-slider>
+            <input class="range" id="goal-range" type="range" min="0" max="${GOAL_MAX}" step="${GOAL_STEP}"
+              value="${prefs.weeklyGoal}" aria-label="每周学习目标（分钟）"
+              style="--fill:${(prefs.weeklyGoal / GOAL_MAX) * 100}%" />
+          </div>
           <div class="goal-hint" id="goal-hint">${goalHint(prefs.weeklyGoal, week)}</div>
         </div>
         ${switchRow(
@@ -580,7 +584,11 @@ function bindSettings(view, ctx, prefs, week) {
   let goalTimer = null;
 
   function paintGoal(value) {
-    slider.style.setProperty("--fill", `${(value / GOAL_MAX) * 100}%`);
+    // 玻璃滑块接管后原生 input 会被移出 DOM；这里仍同步它，作为回退与状态源
+    if (slider) {
+      slider.value = String(value);
+      slider.style.setProperty("--fill", `${value ? (value / GOAL_MAX) * 100 : 0}%`);
+    }
     out.textContent = value ? `${value} 分钟 / 周` : "不设目标";
     hint.textContent = goalHint(value, week);
     weekLabel.textContent = `本周已学习 ${week} 分钟`;
@@ -597,6 +605,27 @@ function bindSettings(view, ctx, prefs, week) {
     clearTimeout(goalTimer);
     persist({ weeklyGoal: Number(slider.value) });
   });
+
+  /* 每周学习目标 → 液态玻璃 RangeSlider（原生 range 是组件岛未就绪时的回退） */
+  const goalHost = view.querySelector("[data-goal-slider]");
+  if (goalHost) {
+    mountRangeSlider(goalHost, {
+      label: "每周学习目标（分钟）",
+      value: prefs.weeklyGoal,
+      min: 0,
+      max: GOAL_MAX,
+      step: GOAL_STEP,
+      color: "#1967d2",
+      size: "md",
+      onChange: (value) => {
+        const v = Math.max(0, Math.min(GOAL_MAX, Number(value) || 0));
+        prefs.weeklyGoal = v;
+        paintGoal(v);
+        clearTimeout(goalTimer);
+        goalTimer = setTimeout(() => persist({ weeklyGoal: v }), 420);
+      },
+    });
+  }
 
   view.querySelector("#export-data").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
@@ -741,26 +770,47 @@ function bindSettings(view, ctx, prefs, week) {
   });
 
   const side = view.querySelector(".settings-side");
-  side.addEventListener("click", (e) => {
+  // 分区导航 → 液态玻璃透镜（方向随布局：桌面纵向、窄屏横排，GlassLens 自己按排布判断）
+  const sideLens = side
+    ? mountLens(side, { value: side.querySelector('[data-jump][aria-checked="true"]')?.dataset.jump || null })
+    : null;
+
+  function markSection(key) {
+    if (!side) return;
+    side.querySelectorAll("[data-jump]").forEach((btn) => {
+      const on = btn.dataset.jump === key;
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+      btn.setAttribute("tabindex", on ? "0" : "-1");
+      if (on) btn.setAttribute("aria-current", "true");
+      else btn.removeAttribute("aria-current");
+      const hl = btn.querySelector(":scope > [data-glass-highlight]");
+      if (on && !hl) {
+        const span = document.createElement("span");
+        span.className = "nav-lens-hl";
+        span.setAttribute("data-glass-highlight", "");
+        span.setAttribute("aria-hidden", "true");
+        btn.prepend(span);
+      } else if (!on && hl) hl.remove();
+    });
+    sideLens?.setValue(key);
+  }
+
+  side?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-jump]");
     if (!btn) return;
     const target = view.querySelector(`#s-${btn.dataset.jump}`);
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    markSection(btn.dataset.jump);
   });
 
-  if ("IntersectionObserver" in window) {
-    const buttons = new Map([...side.querySelectorAll("[data-jump]")].map((b) => [b.dataset.jump, b]));
+  if ("IntersectionObserver" in window && side) {
     const io = new IntersectionObserver(
       (entries) => {
         const visible = entries
           .filter((en) => en.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
         if (!visible) return;
-        const key = visible.target.dataset.section;
-        buttons.forEach((btn, k) => {
-          if (k === key) btn.setAttribute("aria-current", "true");
-          else btn.removeAttribute("aria-current");
-        });
+        markSection(visible.target.dataset.section);
       },
       { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] }
     );
