@@ -1,5 +1,7 @@
 import { resources } from "../api.js";
 import { escapeHtml, icon, toast, CATEGORY_LABELS, COVER_LIST, coverClass } from "../ui.js";
+import { mountTabs, mountButton, mountActionButton } from "../glass.js";
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 const COVER_NAMES = { blue: "蓝", indigo: "靛青", violet: "紫", green: "绿", cyan: "青", amber: "琥珀", rose: "粉", slate: "灰" };
 import { unzip, pickEntry, fileKind, formatSize } from "../unzip.js";
 
@@ -77,12 +79,23 @@ export async function renderPublish(view, ctx, editId) {
           </div>
           <div class="field">
             <label>资源类型</label>
-            <div class="segmented" id="kind-seg" style="width:100%">
-              <button type="button" data-kind="html" class="${state.kind === "html" ? "active" : ""}">课件</button>
-              <button type="button" data-kind="game" class="${state.kind === "game" ? "active" : ""}">小游戏</button>
-              <button type="button" data-kind="pkg" class="${state.kind === "pkg" ? "active" : ""}">课件包</button>
-              <button type="button" data-kind="link" class="${state.kind === "link" ? "active" : ""}">外链</button>
-            </div>
+            ${
+              editing
+                ? `<div class="segmented is-static" aria-disabled="true">
+                    <button type="button" data-kind="html" class="${state.kind === "html" ? "active" : ""}" disabled>课件</button>
+                    <button type="button" data-kind="game" class="${state.kind === "game" ? "active" : ""}" disabled>小游戏</button>
+                    <button type="button" data-kind="pkg" class="${state.kind === "pkg" ? "active" : ""}" disabled>课件包</button>
+                    <button type="button" data-kind="link" class="${state.kind === "link" ? "active" : ""}" disabled>外链</button>
+                  </div>`
+                : `<div class="glass-tabs-host pub-kind-host" data-kind-host>
+                    <div class="segmented" id="kind-seg">
+                      <button type="button" data-kind="html" class="${state.kind === "html" ? "active" : ""}">课件</button>
+                      <button type="button" data-kind="game" class="${state.kind === "game" ? "active" : ""}">小游戏</button>
+                      <button type="button" data-kind="pkg" class="${state.kind === "pkg" ? "active" : ""}">课件包</button>
+                      <button type="button" data-kind="link" class="${state.kind === "link" ? "active" : ""}">外链</button>
+                    </div>
+                  </div>`
+            }
             ${editing ? `<p class="hint" style="margin:6px 0 0">资源类型和内容在发布后不可更改，这里只能修改标题、简介、学科等信息。</p>` : ""}
           </div>
         </div>
@@ -119,9 +132,11 @@ export async function renderPublish(view, ctx, editId) {
           <label>资源内容 *</label>
 
           <div id="single-pane">
-            <div class="segmented" id="mode-seg" style="margin-bottom:12px">
-              <button type="button" data-mode="upload" class="active">上传 HTML</button>
-              <button type="button" data-mode="code">粘贴代码</button>
+            <div class="glass-tabs-host pub-mode-host" data-mode-host style="margin-bottom:12px">
+              <div class="segmented" id="mode-seg">
+                <button type="button" data-mode="upload" class="active">上传 HTML</button>
+                <button type="button" data-mode="code">粘贴代码</button>
+              </div>
             </div>
 
             <div id="upload-pane">
@@ -181,9 +196,9 @@ export async function renderPublish(view, ctx, editId) {
           </div>
         </div>
 
-        <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap">
-          <button class="btn lg" type="submit" id="submit-btn">${editing ? "保存修改" : "发布资源"}</button>
-          <button class="btn ghost lg" type="button" id="preview-btn">${icon("eye", 18)} 预览</button>
+        <div class="pub-actions" style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap">
+          <span class="glass-btn-host" data-submit-host><button class="btn lg" type="submit" id="submit-btn">${editing ? "保存修改" : "发布资源"}</button></span>
+          <span class="glass-btn-host" data-preview-host><button class="btn ghost lg" type="button" id="preview-btn">${icon("eye", 18)} 预览</button></span>
         </div>
       </form>
 
@@ -337,11 +352,19 @@ export async function renderPublish(view, ctx, editId) {
     updateNestCount();
   }
 
+  let kindHandle = null;
+  let modeHandle = null;
+  let submitHandle = null;
+
   function setKind(kind) {
     state.kind = kind;
     const tips = view.querySelector("#upload-tips");
     if (tips) tips.innerHTML = (TIPS[kind] || TIPS.html).map((t) => `<li>${t}</li>`).join("");
     view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
+    kindHandle?.setValue(kind);
+    submitHandle?.update({
+      pendingLabel: kind === "pkg" && !editing ? "正在上传并解析" : "正在保存",
+    });
     contentField.style.display = kind === "link" ? "none" : "";
     linkField.style.display = kind === "link" ? "" : "none";
     singlePane.style.display = kind === "pkg" ? "none" : "";
@@ -360,21 +383,53 @@ export async function renderPublish(view, ctx, editId) {
     updatePreview();
   }
 
+  function setMode(mode) {
+    state.mode = mode;
+    view.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("active", x.dataset.mode === mode));
+    modeHandle?.setValue(mode);
+    $("#upload-pane").style.display = mode === "upload" ? "" : "none";
+    $("#code-pane").style.display = mode === "code" ? "" : "none";
+    updatePreview();
+  }
+
   view.querySelectorAll("[data-kind]").forEach((b) => {
     if (editing) { b.disabled = true; return; } // 编辑时类型不可改，避免切到外链/课件包后保存出空内容
     b.addEventListener("click", () => setKind(b.dataset.kind));
   });
   setKind(state.kind);
 
+  const kindHost = view.querySelector("[data-kind-host]");
+  if (kindHost) {
+    kindHandle = mountTabs(kindHost, {
+      options: [
+        { value: "html", label: "课件" },
+        { value: "game", label: "小游戏" },
+        { value: "pkg", label: "课件包" },
+        { value: "link", label: "外链" },
+      ],
+      value: state.kind,
+      size: "md",
+      ariaLabel: "资源类型",
+      onChange: (v) => setKind(v),
+    });
+  }
+
   view.querySelectorAll("[data-mode]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.mode = b.dataset.mode;
-      view.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("active", x === b));
-      $("#upload-pane").style.display = state.mode === "upload" ? "" : "none";
-      $("#code-pane").style.display = state.mode === "code" ? "" : "none";
-      updatePreview();
-    })
+    b.addEventListener("click", () => setMode(b.dataset.mode))
   );
+  const modeHost = view.querySelector("[data-mode-host]");
+  if (modeHost) {
+    modeHandle = mountTabs(modeHost, {
+      options: [
+        { value: "upload", label: "上传 HTML" },
+        { value: "code", label: "粘贴代码" },
+      ],
+      value: state.mode,
+      size: "md",
+      ariaLabel: "录入方式",
+      onChange: (v) => setMode(v),
+    });
+  }
 
   view.querySelectorAll("[data-cover]").forEach((b) =>
     b.addEventListener("click", () => {
@@ -542,7 +597,7 @@ export async function renderPublish(view, ctx, editId) {
   pkgDrop.addEventListener("drop", (e) => readZip(e.dataTransfer.files[0]));
 
   /* ---------- 预览 / 提交 ---------- */
-  view.querySelector("#preview-btn").addEventListener("click", () => {
+  function openPreview() {
     if (state.kind === "pkg") {
       if (!state.zipFile) return toast("先选择一个 zip 课件包", "error");
       return toast("课件包在发布后即可在线预览", "info");
@@ -552,10 +607,23 @@ export async function renderPublish(view, ctx, editId) {
     if (!win) return toast("浏览器拦截了新窗口，请允许弹出窗口后再预览", "error");
     win.document.write(currentHtml());
     win.document.close();
-  });
+  }
 
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  view.querySelector("#preview-btn").addEventListener("click", openPreview);
+  const previewHost = view.querySelector("[data-preview-host]");
+  if (previewHost) {
+    mountButton(previewHost, {
+      label: "预览",
+      icon: icon("eye", 18),
+      iconPosition: "start",
+      material: "clear",
+      size: "lg",
+      onClick: openPreview,
+    });
+  }
+
+  /** 校验并提交；返回 { hash }，校验不通过时抛出带说明的错误 */
+  async function submitWork() {
     const data = new FormData(form);
     const payload = {
       title: data.get("title"),
@@ -570,43 +638,86 @@ export async function renderPublish(view, ctx, editId) {
       linkUrl: data.get("linkUrl") || "",
       nested: state.kind === "pkg" ? [...state.nested].join(",") : "",
     };
-
-    const btn = $("#submit-btn");
-    const restore = () => {
-      btn.disabled = false;
-      btn.textContent = editing ? "保存修改" : "发布资源";
-    };
-
     if (state.kind === "pkg" && !editing) {
-      if (!state.zipFile) return toast("请上传一个 zip 课件包", "error");
+      if (!state.zipFile) throw new Error("请上传一个 zip 课件包");
     }
     if (state.kind !== "link" && state.kind !== "pkg") {
       const html = currentHtml();
-      if (!html || !html.trim()) return toast("请上传 HTML 文件或粘贴代码", "error");
+      if (!html || !html.trim()) throw new Error("请上传 HTML 文件或粘贴代码");
       payload.html = html;
     }
+    if (editing) {
+      delete payload.html;
+      delete payload.linkUrl;
+      await resources.update(editing.id, payload);
+      toast("修改已保存", "success");
+      return { hash: "#/r/" + editing.id };
+    }
+    if (state.kind === "pkg") {
+      const fd = new FormData();
+      Object.entries(payload).forEach(([k, v]) => v != null && fd.append(k, v));
+      fd.append("file", state.zipFile, state.zipFile.name);
+      const res = await resources.createPackage(fd);
+      toast(`发布成功，已保存 ${res.files} 个文件`, "success");
+      return { hash: "#/r/" + res.id };
+    }
+    const res = await resources.create(payload);
+    toast("发布成功！", "success");
+    return { hash: "#/r/" + res.id };
+  }
 
-    btn.disabled = true;
-    btn.textContent = state.kind === "pkg" && !editing ? "正在上传并解析…" : "正在保存…";
-    try {
-      if (editing) {
-        delete payload.html;
-        delete payload.linkUrl;
-        await resources.update(editing.id, payload);
-        toast("修改已保存", "success");
-        location.hash = "#/r/" + editing.id;
-      } else if (state.kind === "pkg") {
-        const fd = new FormData();
-        Object.entries(payload).forEach(([k, v]) => v != null && fd.append(k, v));
-        fd.append("file", state.zipFile, state.zipFile.name);
-        const res = await resources.createPackage(fd);
-        toast(`发布成功，已保存 ${res.files} 个文件`, "success");
-        location.hash = "#/r/" + res.id;
-      } else {
-        const res = await resources.create(payload);
-        toast("发布成功！", "success");
-        location.hash = "#/r/" + res.id;
+  // 玻璃发布按钮：保存 → 已发布 → 色带扫过整页 → 落到新资源页
+  let createdHash = "";
+  const submitHost = view.querySelector("[data-submit-host]");
+  if (submitHost) {
+    const go = (hash) => (ctx.navigateWait ? ctx.navigateWait(hash) : (location.hash = hash));
+    submitHandle = mountActionButton(submitHost, {
+      label: editing ? "保存修改" : "发布资源",
+      pendingLabel: state.kind === "pkg" && !editing ? "正在上传并解析" : "正在保存",
+      successLabel: editing ? "已保存" : "已发布",
+      material: "tinted",
+      size: "lg",
+      className: BRAND_TINT + " pub-submit-btn",
+      sweep: { change: () => (createdHash ? go(createdHash) : undefined) },
+      onAction: async () => {
+        const res = await submitWork();
+        createdHash = res.hash;
+        return res;
+      },
+      onActionError: (err) => toast((err && err.message) || "发布失败，请稍后再试", "error"),
+    });
+  }
+
+  let submitting = false;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    // 玻璃按钮接管时：在输入框里按回车也走同一套提交逻辑
+    if (submitHost && submitHost.classList.contains("glass-on")) {
+      if (submitting) return;
+      submitting = true;
+      try {
+        const res = await submitWork();
+        location.hash = res.hash;
+      } catch (err) {
+        toast((err && err.message) || "发布失败", "error");
+      } finally {
+        submitting = false;
       }
+      return;
+    }
+    const btn = $("#submit-btn");
+    const restore = () => {
+      if (!btn) return;
+      btn.disabled = false;
+      btn.textContent = editing ? "保存修改" : "发布资源";
+    };
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = state.kind === "pkg" && !editing ? "正在上传并解析…" : "正在保存…";
+    }
+    try {
+      const res = await submitWork();
+      location.hash = res.hash;
     } catch (err) {
       toast(err.message, "error");
       restore();

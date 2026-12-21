@@ -1,0 +1,10 @@
+/* 只取 Tailwind v4 的 theme 与 utilities，不带 preflight：全站基础样式仍由 app.css 负责 */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* 站点的深浅色走 html[data-theme]，让组件里的 dark: 工具类跟着走 */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@source "./**/*.{ts,tsx}";

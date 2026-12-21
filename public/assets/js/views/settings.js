@@ -1,6 +1,7 @@
 import { auth, me, social } from "../api.js";
 import { icon, escapeHtml, toast, confirmDialog, formDialog, roleLabel, timeAgo, formatDate, avatarHtml } from "../ui.js";
 import { openChangePassword, openAvatarStudio } from "./profile.js";
+import { mountTabs, mountSwitch } from "../glass.js";
 
 const GOAL_MAX = 900;
 const GOAL_STEP = 30;
@@ -14,22 +15,24 @@ function weekMinutes(heat) {
   );
 }
 
-function segmented(key, current, options) {
-  return `<div class="segmented set-seg" data-seg="${key}" role="radiogroup" aria-label="${key}">
-    ${options
-      .map(
-        (o) => `<button type="button" role="radio" data-value="${o.value}" aria-checked="${
-          current === o.value
-        }" class="${current === o.value ? "active" : ""}">${
-          o.icon ? icon(o.icon, 15) : ""
-        }<span>${o.label}</span></button>`
-      )
-      .join("")}
+function segmented(key, current, options, label) {
+  return `<div class="glass-tabs-host set-seg-host" data-seg="${key}" data-seg-label="${escapeHtml(label || key)}">
+    <div class="segmented set-seg" role="radiogroup" aria-label="${escapeHtml(label || key)}">
+      ${options
+        .map(
+          (o) => `<button type="button" role="radio" data-value="${o.value}" aria-checked="${
+            current === o.value
+          }" class="${current === o.value ? "active" : ""}">${
+            o.icon ? icon(o.icon, 15) : ""
+          }<span>${o.label}</span></button>`
+        )
+        .join("")}
+    </div>
   </div>`;
 }
 
 function switchRow(key, title, desc, checked) {
-  return `<div class="set-row">
+  return `<div class="set-row set-switch-row" data-switch-row="${key}" data-switch-title="${escapeHtml(title)}" data-switch-desc="${escapeHtml(desc)}">
     <div class="copy"><b>${title}</b><span>${desc}</span></div>
     <label class="switch">
       <input type="checkbox" data-pref="${key}" ${checked ? "checked" : ""} aria-label="${title}" />
@@ -100,7 +103,7 @@ export async function renderSettings(view, ctx) {
               { value: "light", label: "浅色", icon: "sun" },
               { value: "dark", label: "深色", icon: "moon" },
               { value: "system", label: "跟随系统", icon: "monitor" },
-            ])}
+            ], "主题")}
           </div>
         </div>
         <div class="set-row">
@@ -118,7 +121,7 @@ export async function renderSettings(view, ctx) {
             ${segmented("density", prefs.density, [
               { value: "comfortable", label: "舒适" },
               { value: "compact", label: "紧凑" },
-            ])}
+            ], "列表密度")}
           </div>
         </div>
       </section>
@@ -470,10 +473,15 @@ function bindSettings(view, ctx, prefs, week) {
     }
   }
 
+  // 玻璃控件句柄（就绪后由它们同步状态）
+  const segHandles = {};
+  const switchHandles = {};
+
   function syncControls() {
     const current = ctx.prefs;
     view.querySelectorAll("[data-seg]").forEach((seg) => {
       const key = seg.dataset.seg;
+      segHandles[key]?.setValue(current[key]);
       seg.querySelectorAll("button[data-value]").forEach((btn) => {
         const on = btn.dataset.value === current[key];
         btn.classList.toggle("active", on);
@@ -485,6 +493,7 @@ function bindSettings(view, ctx, prefs, week) {
       const key = input.dataset.pref;
       input.checked = Boolean(current[key]);
     });
+    Object.entries(switchHandles).forEach(([key, h]) => h.update({ checked: Boolean(current[key]) }));
   }
 
   view.querySelectorAll("[data-seg]").forEach((seg) => {
@@ -522,6 +531,46 @@ function bindSettings(view, ctx, prefs, week) {
       prefs[key] = value;
       persist({ [key]: value });
     });
+  });
+
+  /* 分段切换 → 液态玻璃 GlassTabs（原生按钮是未就绪时的回退） */
+  view.querySelectorAll(".set-seg-host").forEach((host) => {
+    const key = host.dataset.seg;
+    const options = [...host.querySelectorAll("button[data-value]")].map((b) => ({
+      value: b.dataset.value,
+      label: b.querySelector("span")?.textContent?.trim() || b.textContent.trim(),
+      icon: b.querySelector("svg")?.outerHTML || undefined,
+    }));
+    segHandles[key] = mountTabs(host, {
+      options,
+      value: prefs[key],
+      size: "md",
+      ariaLabel: host.dataset.segLabel || key,
+      onChange: (v) => {
+        if (prefs[key] === v) return;
+        prefs[key] = v;
+        persist({ [key]: v });
+      },
+    });
+  });
+
+  /* 开关行 → 液态玻璃 Switch（带标题与说明，整行可点） */
+  view.querySelectorAll("[data-switch-row]").forEach((row) => {
+    const key = row.dataset.switchRow;
+    if (!switchHandles[key]) {
+      switchHandles[key] = mountSwitch(row, {
+        checked: Boolean(prefs[key]),
+        label: row.dataset.switchTitle || "",
+        description: row.dataset.switchDesc || "",
+        labelSide: "left",
+        size: "md",
+        color: "#1967d2",
+        onChange: (next) => {
+          prefs[key] = next;
+          persist({ [key]: next });
+        },
+      });
+    }
   });
 
   const slider = view.querySelector("#goal-range");

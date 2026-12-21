@@ -1,5 +1,6 @@
 import { checkin } from "../api.js";
 import { icon, toast, dayKey } from "../ui.js";
+import { mountActionButton, mountButton } from "../glass.js";
 
 const QUOTES = [
   "把今天的一小步，留给明天的自己。",
@@ -25,6 +26,7 @@ const QUOTES = [
 ];
 
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 const IMG_COUNT = 4;
 
 
@@ -95,7 +97,9 @@ function compactHtml(status) {
       <h2>今天还没打卡<span class="ci-mid">${streakLine}</span></h2>
       <p>${subtitle}</p>
     </div>
-    <button class="btn" data-do-checkin>${icon("check", 17)} 打卡 +2</button>
+    <span class="glass-btn-host" data-checkin-action>
+      <button class="btn" data-do-checkin>${icon("check", 17)} 打卡 +2</button>
+    </span>
   </div>`;
 }
 
@@ -107,7 +111,9 @@ function guestHtml() {
       <span class="cg-label">${icon("sun", 14)} 每日打卡</span>
       <h2>登录后，收下今天的一句话</h2>
       <p>每天一张图、一句衬线小字，打卡 +2 积分，连续天数会一直记着。</p>
-      <button class="btn tonal sm" data-guest-checkin>登录后打卡</button>
+      <span class="glass-btn-host" data-guest-checkin-host>
+        <button class="btn tonal sm" data-guest-checkin>登录后打卡</button>
+      </span>
     </div>
   </div>`;
 }
@@ -128,6 +134,17 @@ export async function mountCheckin(view, ctx) {
   if (ctx.guest) {
     slot.innerHTML = guestHtml();
     slot.querySelector("[data-guest-checkin]")?.addEventListener("click", () => ctx.login && ctx.login());
+    // 图片上的「登录后打卡」→ 清玻璃按钮（玻璃会折入射像头里的照片）
+    const guestHost = slot.querySelector("[data-guest-checkin-host]");
+    if (guestHost) {
+      mountButton(guestHost, {
+        label: "登录后打卡",
+        size: "md",
+        material: "tinted",
+        className: "bg-white/85 text-[#12233d] ci-guest-btn",
+        onClick: () => ctx.login && ctx.login(),
+      });
+    }
     return;
   }
 
@@ -147,19 +164,25 @@ export async function mountCheckin(view, ctx) {
     return;
   }
 
+  const doCheckIn = async () => {
+    const res = await checkin.checkIn();
+    paint(res, res.gained > 0);
+    if (res.gained > 0) toast(`打卡成功，+${res.gained} 积分，已连续 ${res.streak} 天`, "success");
+    else toast("今天已经打过卡了", "info");
+    ctx.refreshPoints && ctx.refreshPoints(res.points);
+    return res;
+  };
+
   const paint = (data, animate = false) => {
     slot.innerHTML = data.done ? artHtml(data, animate) : compactHtml(data);
+    // 原生回退按钮（玻璃未就绪时）
     slot.querySelector("[data-do-checkin]")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
       btn.classList.add("pressed");
       btn.innerHTML = "打卡中…";
       try {
-        const res = await checkin.checkIn();
-        paint(res, res.gained > 0);
-        if (res.gained > 0) toast(`打卡成功，+${res.gained} 积分，已连续 ${res.streak} 天`, "success");
-        else toast("今天已经打过卡了", "info");
-        ctx.refreshPoints && ctx.refreshPoints(res.points);
+        await doCheckIn();
       } catch (err) {
         btn.disabled = false;
         btn.classList.remove("pressed");
@@ -167,6 +190,21 @@ export async function mountCheckin(view, ctx) {
         toast(err.message || "打卡失败，请稍后再试", "error");
       }
     });
+    // 玻璃动作按钮：打卡中 → 已打卡，成功后整张卡片换成今日签图
+    const actHost = slot.querySelector("[data-checkin-action]");
+    if (actHost) {
+      mountActionButton(actHost, {
+        label: "打卡 +2",
+        pendingLabel: "打卡中",
+        successLabel: "已打卡",
+        icon: icon("check", 17),
+        material: "tinted",
+        size: "md",
+        className: "ci-action " + BRAND_TINT,
+        onAction: doCheckIn,
+        onActionError: (err) => toast((err && err.message) || "打卡失败，请稍后再试", "error"),
+      });
+    }
   };
 
   paint(status);

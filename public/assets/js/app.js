@@ -1,6 +1,17 @@
-import { auth, me, bootstrap } from "./api.js";
-import { icon, avatarHtml, activateRipples, toast, confirmDialog, prefersReducedMotion } from "./ui.js";
+import { auth, me, bootstrap, resources, guest } from "./api.js";
+import {
+  icon,
+  avatarHtml,
+  activateRipples,
+  toast,
+  confirmDialog,
+  prefersReducedMotion,
+  CATEGORY_LABELS,
+  KIND_LABELS,
+  KIND_ICONS,
+} from "./ui.js";
 import { registerSW } from "./sw-reg.js";
+import { loadGlass, mountSearch, mountButton } from "./glass.js";
 
 /* 版本号由 index.html 给出：页面模块带上它，浏览器与服务端都能长期缓存，
    换版本时整站一次换新，平时二次访问不再多跑一轮 304。 */
@@ -99,10 +110,19 @@ export async function savePrefs(patch, { silent = false } = {}) {
   }
 }
 
+/* 液态玻璃版主题按钮的句柄；renderShell 时重建 */
+let themeBtnHandle = null;
+/* 让 “/” 与 Ctrl/Cmd+K 聚焦当前搜索框（玻璃或原生回退）；renderShell 时按路由刷新 */
+let focusGlobalSearch = null;
+/* 手机端搜索条的展开/收起（renderShell 内重建），供玻璃搜索按钮调用 */
+let setSearchOpenRef = null;
+
 function syncThemeIcon() {
+  const html = icon(state.theme === "dark" ? "sun" : "moon", 20);
   document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
-    btn.innerHTML = icon(state.theme === "dark" ? "sun" : "moon", 20);
+    btn.innerHTML = html;
   });
+  if (themeBtnHandle) themeBtnHandle.update({ icon: html });
 }
 
 /* 「跟随系统」时，系统深浅色切换要即时生效，不用刷新页面 */
@@ -195,7 +215,150 @@ function userButton(user) {
   });
 }
 
+/** 外壳里的液态玻璃控件：挂载点里都留着原生按钮兜底，玻璃就绪后整块替换 */
+function mountShellGlass() {
+  const topbar = document.getElementById("topbar");
+  // 顶栏里有 48px 的 GlassSearch：同一行控件统一取 48px（lg）；手机端搜索单独成行，第一行取 40px（md）
+  const big = window.matchMedia("(min-width: 701px)").matches;
+  const size = big ? "lg" : "md";
+  const iconBtnClass = big ? "w-12 !px-0" : "w-10 !px-0";
+  const brandTint = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
+
+  const themeHost = document.querySelector("[data-glass-theme]");
+  themeBtnHandle = themeHost
+    ? mountButton(themeHost, {
+        icon: icon(state.theme === "dark" ? "sun" : "moon", 20),
+        ariaLabel: "切换主题",
+        size,
+        className: iconBtnClass,
+        onClick: () => toggleTheme({ currentTarget: themeHost }),
+      })
+    : null;
+
+  const pubHost = document.querySelector("[data-glass-publish]");
+  if (pubHost) {
+    mountButton(pubHost, {
+      label: "发布",
+      icon: icon("plus", 18),
+      iconPosition: "start",
+      material: "tinted",
+      size,
+      className: brandTint,
+      onClick: () => navigate("#/publish"),
+    });
+  }
+
+  const loginHost = document.querySelector("[data-glass-login]");
+  if (loginHost) {
+    mountButton(loginHost, {
+      label: "登录 / 注册",
+      material: "tinted",
+      size,
+      className: brandTint,
+      onClick: () => leaveGuest(),
+    });
+  }
+
+  const toggleHost = document.querySelector("[data-glass-search-toggle]");
+  if (toggleHost) {
+    mountButton(toggleHost, {
+      icon: icon("search", 20),
+      ariaLabel: "搜索",
+      size,
+      className: big ? "w-10 !px-0" : iconBtnClass,
+      onClick: () => setSearchOpenRef?.(!topbar?.classList.contains("search-open")),
+    });
+  }
+}
+
+/** 全局搜索的三个图层：页面 / 课件资源（接口异步） / 操作 */
+function buildSearchLayers() {
+  const guestMode = !state.user;
+  const pages = [];
+  const pushPage = (hash, label, iconName, keywords) =>
+    pages.push({ value: hash, label, icon: icon(iconName, 16), ...(keywords ? { keywords } : {}) });
+  pushPage("#/", "首页", "home", ["主页", "首页"]);
+  if (guestMode) {
+    if (state.guest.pages.includes("library")) pushPage("#/library", "资源库", "book", ["课件", "资源"]);
+    if (state.guest.pages.includes("leaderboard")) pushPage("#/leaderboard", "学习排行榜", "trophy", ["排行", "榜单"]);
+    if (state.guest.pages.includes("announcements")) pushPage("#/announcements", "校园公告", "megaphone", ["公告", "通知"]);
+  } else {
+    pushPage("#/library", "资源库", "book", ["课件", "资源"]);
+    pushPage("#/tasks", "任务中心", "tasks", ["作业", "任务"]);
+    pushPage("#/me", "个人中心", "user", ["我的", "资料"]);
+    pushPage("#/assets", "我的资产", "stack", ["卡牌", "美食卡", "卡册", "收藏"]);
+    pushPage("#/pack", "美食卡牌", "stack", ["抽卡", "卡包"]);
+    pushPage("#/leaderboard", "学习排行榜", "trophy", ["排行", "榜单"]);
+    pushPage("#/announcements", "校园公告", "megaphone", ["公告", "通知"]);
+    pushPage("#/settings", "设置", "settings", ["偏好", "主题"]);
+    if (state.user.role !== "student") pushPage("#/publish", "发布资源", "upload", ["上传", "发布"]);
+    if (state.user.role === "admin") pushPage("#/admin", "管理后台", "settings", ["后台", "管理", "用户"]);
+  }
+
+  const actions = [];
+  if (guestMode) {
+    actions.push({
+      value: "action:login",
+      label: "登录 / 注册",
+      icon: icon("user", 16),
+      keywords: ["登陆", "账号", "密码"],
+    });
+  } else {
+    actions.push({
+      value: "action:theme",
+      label: state.theme === "dark" ? "切换到浅色模式" : "切换到深色模式",
+      icon: icon(state.theme === "dark" ? "sun" : "moon", 16),
+      keywords: ["深色", "浅色", "主题", "夜间", "暗黑", "明亮"],
+    });
+    actions.push({
+      value: "action:library",
+      label: "在资源库里搜索",
+      icon: icon("search", 16),
+      keywords: ["全部", "更多"],
+    });
+  }
+
+  const layers = [
+    { value: "pages", label: "页面", icon: icon("compass", 16), items: pages },
+    { value: "actions", label: "操作", icon: icon("sparkle", 16), items: actions },
+  ];
+  if (!guestMode || state.guest.pages.includes("library")) {
+    layers.splice(1, 0, {
+      value: "resources",
+      label: "课件资源",
+      icon: icon("book", 16),
+      search: async (q) => {
+        const query = { q: String(q || "").trim(), size: 8 };
+        if (!query.q) return [];
+        const data = guestMode ? await guest.resources(query) : await resources.list(query);
+        return (data.items || []).map((r) => ({
+          value: r.id,
+          label: r.title,
+          description: [KIND_LABELS[r.kind] || "资源", CATEGORY_LABELS[r.category] || "综合", r.author || "老师"].join(" · "),
+          icon: icon(KIND_ICONS[r.kind] || "file", 16),
+          keywords: r.summary ? [r.summary] : undefined,
+        }));
+      },
+    });
+  }
+  return layers;
+}
+
+function runSearchAction(item, layerValue) {
+  if (layerValue === "resources") return navigate("#/r/" + item.value);
+  if (layerValue === "pages") return navigate(item.value);
+  if (item.value === "action:login") return leaveGuest();
+  if (item.value === "action:theme") return toggleTheme();
+  if (item.value === "action:library") {
+    const q = document.querySelector(".glass-search-host input")?.value?.trim?.() || "";
+    return navigate(q ? "#/library?q=" + encodeURIComponent(q) : "#/library");
+  }
+}
+
 function renderShell() {
+  themeBtnHandle = null;
+  focusGlobalSearch = null;
+  setSearchOpenRef = null;
   const user = state.user;
   const guest = !user;
   const allowed = guest ? state.guest.pages : [];
@@ -214,30 +377,33 @@ function renderShell() {
       </a>
       ${
         canSearch
-          ? `<div class="search">
-              ${icon("search", 19)}
-              <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off"
-                aria-label="搜索课件、小游戏、知识点" />
-              <button type="button" class="search-clear" id="search-clear" aria-label="清除搜索" hidden>${icon("close", 15)}</button>
-              <kbd class="search-key" aria-hidden="true">/</kbd>
+          ? `<div class="topbar-search" id="topbar-search">
+              <div class="search" id="search-fallback">
+                ${icon("search", 19)}
+                <input id="global-search" type="search" placeholder="搜索课件、小游戏、知识点…" autocomplete="off"
+                  aria-label="搜索课件、小游戏、知识点" />
+                <button type="button" class="search-clear" id="search-clear" aria-label="清除搜索" hidden>${icon("close", 15)}</button>
+                <kbd class="search-key" aria-hidden="true">/</kbd>
+              </div>
+              <div class="glass-search-host" data-glass-search hidden></div>
             </div>`
           : `<span class="search-placeholder"></span>`
       }
       <div class="top-actions">
         ${
           canSearch
-            ? `<button class="icon-btn search-toggle" id="search-toggle" aria-label="搜索" aria-expanded="false" aria-controls="global-search">${icon("search", 20)}</button>`
+            ? `<span class="search-toggle" data-glass-search-toggle><button class="icon-btn" id="search-toggle" aria-label="搜索" aria-expanded="false" aria-controls="global-search">${icon("search", 20)}</button></span>`
             : ""
         }
         ${
           !guest && user.role !== "student"
-            ? `<button class="btn tonal desktop-only" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button>`
+            ? `<span class="glass-slot desktop-only" data-glass-publish><button class="btn tonal" data-goto="#/publish">${icon("plus", 18)}<span>发布</span></button></span>`
             : ""
         }
-        <button class="icon-btn" data-theme-toggle aria-label="切换主题">${icon(state.theme === "dark" ? "sun" : "moon", 20)}</button>
+        <span class="glass-slot" data-glass-theme><button class="icon-btn" data-theme-toggle aria-label="切换主题">${icon(state.theme === "dark" ? "sun" : "moon", 20)}</button></span>
         ${
           guest
-            ? `<button class="btn sm" data-login-cta>登录 / 注册</button>`
+            ? `<span class="glass-slot" data-glass-login><button class="btn sm" data-login-cta>登录 / 注册</button></span>`
             : `<span data-user-slot>${userButton(user)}</span>`
         }
       </div>
@@ -293,31 +459,85 @@ function renderShell() {
     </nav>
     <button type="button" class="to-top" id="to-top" aria-label="回到顶部">${icon("arrowUp", 19)}</button>`;
 
+  const topbar = document.getElementById("topbar");
+  const searchHost = document.querySelector("[data-glass-search]");
+  const searchFallback = document.getElementById("search-fallback");
   const searchInput = document.getElementById("global-search");
   const searchClear = document.getElementById("search-clear");
-  const searchToggle = document.getElementById("search-toggle");
-  const topbar = document.getElementById("topbar");
-  if (searchToggle && topbar) {
-    const setOpen = (open) => {
-      topbar.classList.toggle("search-open", open);
-      searchToggle.setAttribute("aria-expanded", String(open));
-      if (open) setTimeout(() => searchInput?.focus(), 60);
-    };
-    searchToggle.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const opening = !topbar.classList.contains("search-open");
-      setOpen(opening);
-      if (!opening) searchInput?.blur();
+  const nativeSearchToggle = document.getElementById("search-toggle");
+  const mobileSearch = window.matchMedia("(max-width: 700px)");
+
+  // “/” 与 Ctrl/Cmd+K 的落点：桌面直达输入框，手机展开搜索条
+  focusGlobalSearch = canSearch
+    ? () => {
+        if (mobileSearch.matches) return setSearchOpen(true);
+        const glassInput = topbar?.classList.contains("glass-search-ready") ? searchHost?.querySelector("input") : null;
+        const target = glassInput || searchInput;
+        if (!target) return;
+        target.focus();
+        target.select?.();
+      }
+    : null;
+
+  // —— 液态玻璃：全站搜索（页面 / 课件资源 / 操作 三层） ——
+  let glassSearch = null;
+  const ensureGlassSearch = () => {
+    if (glassSearch || !searchHost || !topbar) return;
+    glassSearch = mountSearch(searchHost, {
+      label: "全站搜索",
+      placeholder: "搜索课件、小游戏、知识点…",
+      className: "w-full",
+      limit: 8,
+      layersAfter: 1600,
+      empty: "没有找到相关内容，换个关键词试试",
+      layers: buildSearchLayers(),
+      onAction: runSearchAction,
+      onReady: () => {
+        topbar.classList.add("glass-search-ready");
+        searchHost.hidden = false;
+        if (searchFallback) searchFallback.hidden = true;
+      },
     });
-    searchInput?.addEventListener("blur", () => {
-      setTimeout(() => {
-        if (!searchInput.value.trim() && document.activeElement !== searchInput) setOpen(false);
-      }, 120);
+  };
+  if (searchHost && !mobileSearch.matches) ensureGlassSearch();
+
+  const setSearchOpen = (open) => {
+    if (!topbar) return;
+    topbar.classList.toggle("search-open", open);
+    document.querySelectorAll("#search-toggle, [data-glass-search-toggle] button").forEach((b) => {
+      b.setAttribute("aria-expanded", String(open));
     });
+    if (!open) {
+      searchInput?.blur();
+      return;
+    }
+    if (mobileSearch.matches) ensureGlassSearch();
+    setTimeout(() => {
+      const glassInput = topbar.classList.contains("glass-search-ready") ? searchHost?.querySelector("input") : null;
+      (glassInput || searchInput)?.focus();
+    }, 80);
+  };
+  setSearchOpenRef = setSearchOpen;
+  nativeSearchToggle?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setSearchOpen(!topbar.classList.contains("search-open"));
+  });
+  searchInput?.addEventListener("blur", () => {
+    setTimeout(() => {
+      if (!searchInput.value.trim() && document.activeElement !== searchInput && mobileSearch.matches) setSearchOpen(false);
+    }, 120);
+  });
+  // 手机上点搜索区域以外收起展开条（只绑一次，跨 renderShell 复用；玻璃搜索有自己的结果面板，不在此处误伤）
+  if (!window.__ccSearchOutsideBound) {
+    window.__ccSearchOutsideBound = true;
     document.addEventListener("click", (e) => {
-      if (!topbar.classList.contains("search-open")) return;
-      if (e.target.closest(".search") || e.target.closest("#search-toggle")) return;
-      if (!searchInput?.value.trim()) setOpen(false);
+      const bar = document.getElementById("topbar");
+      if (!bar?.classList.contains("search-open")) return;
+      if (bar.classList.contains("glass-search-ready")) return;
+      if (e.target.closest("#topbar-search") || e.target.closest("[data-glass-search-toggle]")) return;
+      const input = document.getElementById("global-search");
+      if (input?.value.trim()) return;
+      bar.classList.remove("search-open");
     });
   }
   if (searchInput) {
@@ -354,11 +574,9 @@ function renderShell() {
       const tag = (e.target.tagName || "").toLowerCase();
       const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
       if ((e.key === "/" && !typing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
-        const input = document.getElementById("global-search");
-        if (!input) return;
+        if (!focusGlobalSearch) return;
         e.preventDefault();
-        input.focus();
-        input.select();
+        focusGlobalSearch();
       }
     });
   }
@@ -393,6 +611,7 @@ function renderShell() {
   bindNav();
   bindUserMenu();
   activateRipples(document);
+  mountShellGlass();
   // 第一次把启动屏换成正式界面：淡入而不是硬切
   if (firstPaint && !prefersReducedMotion()) {
     app.animate?.(
@@ -619,6 +838,9 @@ let lastRouteKey = "";
 async function route() {
   const guest = !state.user;
   if (guest && !state.guestMode) return;
+  // 换页时让顶栏搜索失去焦点：收起点亮的输入框与「露珠」图层，避免残留在新页面上
+  const focusedEl = document.activeElement;
+  if (focusedEl && focusedEl.closest && focusedEl.closest(".topbar-search")) focusedEl.blur();
   let { path, params } = currentRoute();
 
   // 历史遗留：部分入口曾拼出 #/home，统一归到首页
@@ -690,6 +912,7 @@ async function route() {
     prefs: state.prefs,
     params,
     navigate,
+    navigateWait: navigateAndWait,
     login: leaveGuest,
     setUser,
     savePrefs,
@@ -810,11 +1033,15 @@ async function route() {
   window.scrollTo({ top: restoreY, behavior: "instant" });
   lastRouteKey = routeKey;
   endBar();
+  // 供 view transition（如液态玻璃动作按钮的 sweep）等待新页面渲染完成
+  window.dispatchEvent(new CustomEvent("cc:routed"));
 }
 
 async function boot() {
   // 先用本地缓存铺外观，避免深色用户看到浅色闪一下
   applyPrefs(state.prefs, { persist: false });
+  // 液态玻璃组件岛与 boot 接口并行下载（非阻塞；失败时全站保持原生控件）
+  loadGlass();
   const app = document.getElementById("app");
 
   let status = null;
@@ -872,7 +1099,7 @@ async function boot() {
     }
     state.guestMode = false;
     const { renderAuth } = await lazyAuth();
-    renderAuth(app, { settings: state.settings, onLogin: afterLogin });
+    renderAuth(app, { settings: state.settings, onLogin: afterLoginAndWait });
     return;
   }
 
@@ -898,6 +1125,38 @@ function afterLogin(user, prefs) {
     history.replaceState(null, "", "#/");
   }
   route();
+}
+
+/** 跳到 hash 并等新页面渲染完成（供 sweep 的 change 使用）；超时也放行，不让动画卡住 */
+export function navigateAndWait(hash, timeout = 2600) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("cc:routed", finish);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeout);
+    window.addEventListener("cc:routed", finish);
+    if (location.hash === hash) route();
+    else location.hash = hash;
+  });
+}
+
+/** 登录成功：等首页渲染完再揭幕（sweep change 可 await） */
+function afterLoginAndWait(user, prefs) {
+  const wait = new Promise((resolve) => {
+    const finish = () => {
+      window.removeEventListener("cc:routed", finish);
+      resolve();
+    };
+    window.addEventListener("cc:routed", finish);
+    setTimeout(finish, 2600);
+  });
+  afterLogin(user, prefs);
+  return wait;
 }
 
 function resumeGuest() {
@@ -927,7 +1186,7 @@ function leaveGuest() {
   lazyAuth().then(({ renderAuth }) =>
     renderAuth(app, {
       settings: state.settings,
-      onLogin: afterLogin,
+      onLogin: afterLoginAndWait,
       onGuest: state.guest.enabled ? resumeGuest : null,
     })
   );

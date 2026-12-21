@@ -3,6 +3,26 @@ import { escapeHtml, icon, toast, skeletonGrid, emptyState, timeAgo, coverClass,
 import { resourceCard, bindResourceCards, announcementItem, leaderboardRow } from "./components.js";
 import { checkinSlot, mountCheckin, guestPreview } from "./checkin.js";
 import { todaySlot, mountToday, prefetchToday } from "./today.js";
+import { mountTabs, mountButton } from "../glass.js";
+
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
+
+/** 把一个「主按钮 + 次按钮」的 .hero-actions 槽位升级成液态玻璃按钮（原生按钮仍是回退） */
+function mountHeroActions(view, items) {
+  view.querySelectorAll("[data-hero-btn]").forEach((host) => {
+    const item = items[host.dataset.heroBtn];
+    if (!item) return;
+    mountButton(host, {
+      label: item.label,
+      icon: icon(item.icon, 18),
+      iconPosition: item.iconPosition || "start",
+      material: item.primary ? "tinted" : "clear",
+      size: "lg",
+      className: (item.primary ? BRAND_TINT + " " : "") + "hero-btn",
+      onClick: item.onClick,
+    });
+  });
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -106,10 +126,10 @@ export async function renderHome(view, ctx) {
         <div class="hero-actions">
           ${
             isEmpty && staff
-              ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布第一个课件</button>
-                 <button class="btn outline" data-go="#/admin">${icon("settings", 18)} 添加老师与学生</button>`
-              : `<button class="btn" data-go="#/library">${icon("book", 18)} 进入资源库</button>
-                 <button class="btn outline" data-go="#/tasks">${icon("tasks", 18)} 查看我的任务</button>`
+              ? `<span class="glass-btn-host" data-hero-btn="primary"><button class="btn" data-go="#/publish">${icon("upload", 18)} 发布第一个课件</button></span>
+                 <span class="glass-btn-host" data-hero-btn="secondary"><button class="btn outline" data-go="#/admin">${icon("settings", 18)} 添加老师与学生</button></span>`
+              : `<span class="glass-btn-host" data-hero-btn="primary"><button class="btn" data-go="#/library">${icon("book", 18)} 进入资源库</button></span>
+                 <span class="glass-btn-host" data-hero-btn="secondary"><button class="btn outline" data-go="#/tasks">${icon("tasks", 18)} 查看我的任务</button></span>`
           }
         </div>
       </div>
@@ -151,10 +171,10 @@ export async function renderHome(view, ctx) {
         <span class="spacer"></span>
         ${
           recent.length
-            ? `<div class="segmented sm res-switch" role="tablist" aria-label="资源排序">
+            ? `<div class="glass-tabs-host res-switch-host" data-res-switch><div class="segmented sm res-switch" role="tablist" aria-label="资源排序">
                  <button class="active" role="tab" aria-selected="true" data-res-view="recent">最新发布</button>
                  ${featured.length ? `<button role="tab" aria-selected="false" data-res-view="popular">本周热门</button>` : ""}
-               </div>`
+               </div></div>`
             : ""
         }
         ${recent.length ? `<a class="link-more" href="#/library">全部资源</a>` : ""}
@@ -200,7 +220,7 @@ export async function renderHome(view, ctx) {
             <p>公告和学习榜会在第一条内容发布后出现。</p>
             ${
               user.role !== "student"
-                ? `<button class="btn text sm" id="new-ann">发布公告</button>`
+                ? `<span class="glass-btn-host" data-ann-btn><button class="btn text sm" id="new-ann">发布公告</button></span>`
                 : `<a class="link-more" href="#/library">去资源库</a>`
             }
           </div>`
@@ -209,7 +229,7 @@ export async function renderHome(view, ctx) {
               <div class="section-head" style="margin-bottom:6px">
                 <h2 class="section-title" style="font-size:15px">${icon("megaphone", 17)} 校园公告</h2>
                 <span class="spacer"></span>
-                ${user.role !== "student" ? `<button class="btn text sm" id="new-ann">发布公告</button>` : ""}
+                ${user.role !== "student" ? `<span class="glass-btn-host" data-ann-btn><button class="btn text sm" id="new-ann">发布公告</button></span>` : ""}
               </div>
               <div class="ann-list">
                 ${announcements.length ? announcements.map(announcementItem).join("") : `<div class="empty" style="padding:24px"><p>暂无公告</p></div>`}
@@ -231,6 +251,14 @@ export async function renderHome(view, ctx) {
 
   bindResourceCards(view);
   view.querySelectorAll("[data-go]").forEach((el) => el.addEventListener("click", () => (location.hash = el.dataset.go)));
+  mountHeroActions(view, {
+    primary: isEmpty && staff
+      ? { label: "发布第一个课件", icon: "upload", primary: true, onClick: () => (location.hash = "#/publish") }
+      : { label: "进入资源库", icon: "book", primary: true, onClick: () => (location.hash = "#/library") },
+    secondary: isEmpty && staff
+      ? { label: "添加老师与学生", icon: "settings", onClick: () => (location.hash = "#/admin") }
+      : { label: "查看我的任务", icon: "tasks", onClick: () => (location.hash = "#/tasks") },
+  });
   mountCheckin(view, ctx);
   mountToday(view);
 
@@ -244,30 +272,57 @@ export async function renderHome(view, ctx) {
       popular: featured.slice(0, 4).length,
     };
     const pane = view.querySelector("#res-pane");
-    view.querySelectorAll("[data-res-view]").forEach((b) =>
-      b.addEventListener("click", () => {
-        if (b.classList.contains("active")) return;
-        view.querySelectorAll("[data-res-view]").forEach((x) => {
-          const on = x === b;
-          x.classList.toggle("active", on);
-          x.setAttribute("aria-selected", String(on));
+    let resView = "recent";
+    const switchResView = (viewKey) => {
+      if (!panes[viewKey] || viewKey === resView) return;
+      resView = viewKey;
+      view.querySelectorAll("[data-res-view]").forEach((x) => {
+        const on = x.dataset.resView === viewKey;
+        x.classList.toggle("active", on);
+        x.setAttribute("aria-selected", String(on));
+      });
+      pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
+      pane.innerHTML = panes[viewKey];
+      bindResourceCards(pane);
+      if (pane.animate && !prefersReducedMotion()) {
+        pane.animate([{ opacity: .55 }, { opacity: 1 }], {
+          duration: 180,
+          easing: "cubic-bezier(.2, 0, 0, 1)",
         });
-        const viewKey = b.dataset.resView;
-        pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
-        pane.innerHTML = panes[viewKey];
-        bindResourceCards(pane);
-        if (pane.animate && !prefersReducedMotion()) {
-          pane.animate([{ opacity: .55 }, { opacity: 1 }], {
-            duration: 180,
-            easing: "cubic-bezier(.2, 0, 0, 1)",
-          });
-        }
-      })
+      }
+    };
+    // 原生回退按钮（玻璃未就绪时）
+    view.querySelectorAll("[data-res-view]").forEach((b) =>
+      b.addEventListener("click", () => switchResView(b.dataset.resView))
     );
+    const resHost = view.querySelector("[data-res-switch]");
+    if (resHost) {
+      const opts = [...resHost.querySelectorAll("[data-res-view]")].map((b) => ({
+        value: b.dataset.resView,
+        label: b.textContent.trim(),
+      }));
+      mountTabs(resHost, {
+        options: opts,
+        value: "recent",
+        size: "md",
+        ariaLabel: "资源排序",
+        onChange: (v) => switchResView(v),
+      });
+    }
   }
-
   view.querySelector("#new-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
   view.querySelector("#sg-ann")?.addEventListener("click", () => openAnnounceDialog(ctx));
+  view.querySelectorAll("[data-ann-btn]").forEach((host) =>
+    mountButton(host, {
+      label: "发布公告",
+      icon: icon("megaphone", 16),
+      iconPosition: "start",
+      material: "clear",
+      size: "sm",
+      className: "ann-glass-btn",
+      onClick: () => openAnnounceDialog(ctx),
+    })
+  );
   mountMetricCount(view);
 }
 
@@ -349,8 +404,8 @@ async function renderPublicHome(view, ctx) {
       <h1>先看看<span class="pub-title-keep">大家在学什么</span></h1>
       <p>${canLibrary ? "老师把互动课件、小游戏和练习放进了云课堂。下面这些资源对所有人公开，点开能看到简介；登录后就能真的上课件。" : "老师把互动课件、小游戏和练习放进了云课堂。登录后就能进入资源库，打开真正的课件。"}</p>
       <div class="hero-actions">
-        <button class="btn" data-login-cta>登录开始学习</button>
-        ${canLibrary ? `<a class="btn outline" href="#/library">浏览资源库 ${icon("chevron", 16)}</a>` : ""}
+        <span class="glass-btn-host" data-hero-btn="primary"><button class="btn" data-login-cta>登录开始学习</button></span>
+        ${canLibrary ? `<span class="glass-btn-host" data-hero-btn="secondary"><a class="btn outline" href="#/library">浏览资源库 ${icon("chevron", 16)}</a></span>` : ""}
       </div>
       </div>
       <div class="hero-stats">
@@ -401,6 +456,12 @@ async function renderPublicHome(view, ctx) {
 
   bindResourceCards(view);
   view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
+  mountHeroActions(view, {
+    primary: { label: "登录开始学习", icon: "sparkle", primary: true, iconPosition: "start", onClick: () => ctx.login && ctx.login() },
+    secondary: canLibrary
+      ? { label: "浏览资源库", icon: "chevron", iconPosition: "end", onClick: () => (location.hash = "#/library") }
+      : null,
+  });
   mountCheckin(view, ctx);
   mountToday(view);
 }

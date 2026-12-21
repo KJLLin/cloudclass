@@ -1,6 +1,9 @@
 import { resources, guest } from "../api.js";
 import { escapeHtml, icon, toast, skeletonGrid, CATEGORY_LABELS } from "../ui.js";
 import { resourceCard, bindResourceCards } from "./components.js";
+import { mountTabs, mountButton, mountActionButton } from "../glass.js";
+
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
 const KIND_TABS = [
   { key: "", label: "全部" },
@@ -39,14 +42,16 @@ export async function renderLibrary(view, ctx) {
         }</p>
       </div>
       <span class="spacer"></span>
-      ${!isGuest && role !== "student" ? `<button class="btn" data-go="#/publish">${icon("upload", 18)} 发布资源</button>` : ""}
+      ${!isGuest && role !== "student" ? `<span class="glass-btn-host" data-lib-publish><button class="btn" data-go="#/publish">${icon("upload", 18)} 发布资源</button></span>` : ""}
     </div>
 
     <div class="toolbar">
-      <div class="chips" id="kind-tabs">
-        ${KIND_TABS.map(
-          (t) => `<button class="chip ${state.kind === t.key ? "active" : ""}" data-kind="${t.key}">${t.label}</button>`
-        ).join("")}
+      <div class="glass-tabs-host lib-kind-host" data-kind-host>
+        <div class="chips" id="kind-tabs">
+          ${KIND_TABS.map(
+            (t) => `<button class="chip ${state.kind === t.key ? "active" : ""}" data-kind="${t.key}">${t.label}</button>`
+          ).join("")}
+        </div>
       </div>
       <span class="spacer"></span>
       <select class="select" id="cat-select">
@@ -57,7 +62,7 @@ export async function renderLibrary(view, ctx) {
         <option value="popular" ${state.sort === "popular" ? "selected" : ""}>最多浏览</option>
         <option value="liked" ${state.sort === "liked" ? "selected" : ""}>最多点赞</option>
       </select>
-      ${!isGuest && role !== "student" ? `<button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button>` : ""}
+      ${!isGuest && role !== "student" ? `<span class="glass-btn-host" data-mine-host><button class="chip ${state.mine ? "active" : ""}" id="mine-tab">${icon("user", 15)} 我发布的</button></span>` : ""}
     </div>
 
     <div id="result-meta" class="result-meta"></div>
@@ -67,6 +72,60 @@ export async function renderLibrary(view, ctx) {
   const grid = view.querySelector("#grid");
   const meta = view.querySelector("#result-meta");
   const moreWrap = view.querySelector("#more-wrap");
+
+  /* ---------- 液态玻璃控件（原生按钮仍是未就绪时的回退） ---------- */
+  const pubHost = view.querySelector("[data-lib-publish]");
+  if (pubHost) {
+    mountButton(pubHost, {
+      label: "发布资源",
+      icon: icon("upload", 18),
+      iconPosition: "start",
+      material: "tinted",
+      size: "md",
+      className: BRAND_TINT,
+      onClick: () => (location.hash = "#/publish"),
+    });
+  }
+  const kindHost = view.querySelector("[data-kind-host]");
+  const kindHandle = kindHost
+    ? mountTabs(kindHost, {
+        options: KIND_TABS.map((t) => ({ value: t.key, label: t.label })),
+        value: state.kind,
+        size: "md",
+        ariaLabel: "资源类型",
+        onChange: (v) => {
+          if (state.kind === v) return;
+          state.kind = v;
+          syncUrl();
+          load(true).catch((e) => toast(e.message, "error"));
+        },
+      })
+    : null;
+  const mineHost = view.querySelector("[data-mine-host]");
+  let mineHandle = null;
+  if (mineHost) {
+    const paintMine = () => {
+      mineHandle?.update({
+        material: state.mine ? "tinted" : "clear",
+        className: state.mine ? BRAND_TINT : "",
+      });
+    };
+    mineHandle = mountButton(mineHost, {
+      label: "我发布的",
+      icon: icon("user", 16),
+      iconPosition: "start",
+      material: state.mine ? "tinted" : "clear",
+      size: "md",
+      className: state.mine ? BRAND_TINT : "",
+      onClick: () => {
+        state.mine = !state.mine;
+        mineHandle?.update({ material: state.mine ? "tinted" : "clear", className: state.mine ? BRAND_TINT : "" });
+        syncUrl();
+        load(true).catch((e) => toast(e.message, "error"));
+      },
+    });
+    view.querySelector("#mine-tab")?.addEventListener("click", paintMine, { once: true });
+  }
 
   function syncUrl() {
     const p = new URLSearchParams();
@@ -162,16 +221,38 @@ export async function renderLibrary(view, ctx) {
       const gs = document.querySelector("#global-search");
       if (gs) gs.value = "";
       view.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("active", b.dataset.kind === ""));
+      kindHandle?.setValue("");
       view.querySelector("#cat-select").value = "";
       view.querySelector("#mine-tab")?.classList.remove("active");
+      mineHandle?.update({ material: "clear", className: "" });
       syncUrl();
       load(true).catch((e) => toast(e.message, "error"));
     });
 
     moreWrap.innerHTML =
       state.loaded.length < state.total
-        ? `<button class="btn tonal" id="more-btn">加载更多（${state.loaded.length}/${state.total}）</button>`
-        : "";
+        ? `<span class="glass-btn-host" data-more-host><button class="btn tonal" id="more-btn">加载更多（${state.loaded.length}/${state.total}）</button></span>`
+        : `<span class="glass-btn-host" data-more-host></span>`;
+    const moreHost = moreWrap.querySelector("[data-more-host]");
+    if (moreHost && state.loaded.length < state.total) {
+      mountActionButton(moreHost, {
+        label: `加载更多（${state.loaded.length}/${state.total}）`,
+        pendingLabel: "加载中",
+        size: "md",
+        material: "clear",
+        className: "lib-more-btn",
+        onAction: async () => {
+          state.page += 1;
+          try {
+            await load();
+          } catch (err) {
+            state.page -= 1;
+            throw err;
+          }
+        },
+        onActionError: (err) => toast((err && err.message) || "加载失败", "error"),
+      });
+    }
     const moreBtn = moreWrap.querySelector("#more-btn");
     if (moreBtn) {
       moreBtn.addEventListener("click", async () => {

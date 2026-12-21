@@ -2,6 +2,9 @@ import { tasks, resources } from "../api.js";
 import {
   escapeHtml, icon, toast, timeAgo, formatDate, countdown, emptyState, avatarHtml, confirmDialog, celebrate, activateRipples,
 } from "../ui.js";
+import { mountButton } from "../glass.js";
+
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
 export async function renderTasks(view, ctx, selectedId) {
   if (selectedId) return renderTaskDetail(view, ctx, selectedId);
@@ -29,7 +32,7 @@ export async function renderTasks(view, ctx, selectedId) {
         <p class="page-sub">${isTeacher ? "你布置的学习任务与学生提交情况" : "完成老师布置的任务，提交后可以获得积分"}</p>
       </div>
       <span class="spacer"></span>
-      ${isTeacher ? `<button class="btn" id="new-task">${icon("plus", 18)} 布置任务</button>` : ""}
+      ${isTeacher ? `<span class="glass-btn-host" data-new-task-host><button class="btn" id="new-task">${icon("plus", 18)} 布置任务</button></span>` : ""}
     </div>
 
     ${
@@ -50,6 +53,18 @@ export async function renderTasks(view, ctx, selectedId) {
 
   const newBtn = view.querySelector("#new-task");
   if (newBtn) newBtn.addEventListener("click", () => openCreateDialog(ctx));
+  const newTaskHost = view.querySelector("[data-new-task-host]");
+  if (newTaskHost) {
+    mountButton(newTaskHost, {
+      label: "布置任务",
+      icon: icon("plus", 18),
+      iconPosition: "start",
+      material: "tinted",
+      size: "md",
+      className: BRAND_TINT,
+      onClick: () => openCreateDialog(ctx),
+    });
+  }
 
   view.querySelectorAll("[data-close-task]").forEach((btn) =>
     btn.addEventListener("click", async (e) => {

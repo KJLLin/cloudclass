@@ -2,6 +2,8 @@ import { resources } from "../api.js";
 import { prepareResource, resourceEntryUrl, buildLocalDocument, clearResourceCache, localMediaAssets } from "../resource-cache.js";
 import { escapeHtml, icon, toast, timeAgo, confirmDialog, avatarHtml, emptyState, CATEGORY_LABELS, KIND_LABELS, coverClass, KIND_ICONS, prefersReducedMotion } from "../ui.js";
 
+import { mountButton } from "../glass.js";
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 const MEDIA_EXT = new Set(["mp4", "webm", "ogv", "ogg", "mp3", "m4a", "wav", "aac", "flac"]);
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
 const DOC_EXT = new Set(["pdf"]);
@@ -299,9 +301,9 @@ export async function renderResource(view, ctx, id) {
 
         <div class="card" style="margin-top:16px;padding:14px 18px">
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-            <button class="btn ${r.liked ? "tonal" : "outline"}" id="like-btn">
+            <span class="glass-btn-host" data-like-host><button class="btn ${r.liked ? "tonal" : "outline"}" id="like-btn">
               ${icon("heart", 17)} <span id="like-count">${r.likes}</span> 人觉得有用
-            </button>
+            </button></span>
             ${ctx.user.role !== "student" ? `<button class="btn outline" id="assign-btn">${icon("tasks", 17)} 作为任务发布</button>` : ""}
             ${canEdit ? `<button class="btn ghost" id="edit-btn">${icon("edit", 17)} 编辑</button>
             <button class="btn ghost" id="del-btn" style="color:var(--danger-ink)">${icon("trash", 17)} 删除</button>` : ""}
@@ -1118,30 +1120,56 @@ export async function renderResource(view, ctx, id) {
   });
 
   const likeBtn = view.querySelector("#like-btn");
-  likeBtn?.addEventListener("click", async () => {
-    if (likeBtn.disabled) return;
-    likeBtn.disabled = true;
+  const likeHost = view.querySelector("[data-like-host]");
+  let likeHandle = null;
+  let likeBusy = false;
+  const paintLikeGlass = () =>
+    likeHandle?.update({
+      label: `${r.likes} 人觉得有用`,
+      icon: icon("heart", 17),
+      material: r.liked ? "tinted" : "clear",
+      className: r.liked ? BRAND_TINT : "",
+    });
+  async function toggleLike() {
+    if (likeBusy) return;
+    likeBusy = true;
     try {
       const res = await resources.like(r.id);
       r.liked = res.liked;
       r.likes += res.liked ? 1 : -1;
-      view.querySelector("#like-count").textContent = r.likes;
-      likeBtn.classList.toggle("tonal", r.liked);
-      if (res.liked && likeBtn.animate && !prefersReducedMotion()) {
-        likeBtn.animate(
-          [{ transform: "scale(1)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }],
-          { duration: 420, easing: "cubic-bezier(.34,1.42,.64,1)" }
-        );
+      const count = view.querySelector("#like-count");
+      if (count) count.textContent = r.likes;
+      if (likeBtn) {
+        likeBtn.classList.toggle("tonal", r.liked);
+        likeBtn.classList.toggle("outline", !r.liked);
+        likeBtn.classList.remove("pop");
+        void likeBtn.offsetWidth;
+        likeBtn.classList.add("pop");
       }
-      likeBtn.classList.toggle("outline", !r.liked);
-      likeBtn.classList.remove("pop");
-      void likeBtn.offsetWidth;
-      likeBtn.classList.add("pop");
+      paintLikeGlass();
     } catch (err) {
       toast(err.message, "error");
+    } finally {
+      likeBusy = false;
+      if (likeBtn) likeBtn.disabled = false;
     }
-    likeBtn.disabled = false;
+  }
+  likeBtn?.addEventListener("click", async () => {
+    if (likeBtn.disabled) return;
+    likeBtn.disabled = true;
+    await toggleLike();
   });
+  if (likeHost) {
+    likeHandle = mountButton(likeHost, {
+      label: `${r.likes} 人觉得有用`,
+      icon: icon("heart", 17),
+      iconPosition: "start",
+      material: r.liked ? "tinted" : "clear",
+      size: "md",
+      className: r.liked ? BRAND_TINT : "",
+      onClick: toggleLike,
+    });
+  }
 
   const commentInput = view.querySelector("#comment-input");
   const commentBtn = view.querySelector("#comment-btn");

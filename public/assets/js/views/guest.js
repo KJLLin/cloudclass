@@ -1,5 +1,8 @@
 import { guest, social } from "../api.js";
 import { escapeHtml, icon, skeletonGrid } from "../ui.js";
+import { mountTabs, mountButton } from "../glass.js";
+
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
 export const GUEST_PAGE_META = [
   { key: "home", label: "首页", hash: "#/", icon: "home", title: "首页" },
@@ -33,11 +36,21 @@ export function renderLoginPrompt(view, ctx, { title = "这个页面需要登录
     <h1>${escapeHtml(title)}</h1>
     <p>${escapeHtml(message || `${feature || "这个页面"}登录后才可用。${allowedText}`)}</p>
     <div class="gg-acts">
-      <button class="btn" data-login-cta>登录账号</button>
+      <span class="glass-btn-host" data-gg-login><button class="btn" data-login-cta>登录账号</button></span>
       <a class="btn text" href="${fallbackHash}">${fallbackLabel}</a>
     </div>
   </div>`;
   view.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
+  const ggHost = view.querySelector("[data-gg-login]");
+  if (ggHost) {
+    mountButton(ggHost, {
+      label: "登录账号",
+      material: "tinted",
+      size: "md",
+      className: BRAND_TINT,
+      onClick: () => ctx.login && ctx.login(),
+    });
+  }
 }
 
 export async function renderLeaderboard(view, ctx) {
@@ -53,9 +66,11 @@ export async function renderLeaderboard(view, ctx) {
         }</p>
       </div>
     </div>
-    <div class="guest-seg" role="tablist" aria-label="时间范围">
-      <button class="${range === "week" ? "active" : ""}" data-range="week" role="tab" aria-selected="${range === "week"}">本周</button>
-      <button class="${range === "all" ? "active" : ""}" data-range="all" role="tab" aria-selected="${range === "all"}">累计</button>
+    <div class="glass-tabs-host guest-seg-host" data-range-host>
+      <div class="guest-seg" role="tablist" aria-label="时间范围">
+        <button class="${range === "week" ? "active" : ""}" data-range="week" role="tab" aria-selected="${range === "week"}">本周</button>
+        <button class="${range === "all" ? "active" : ""}" data-range="all" role="tab" aria-selected="${range === "all"}">累计</button>
+      </div>
     </div>
     <div id="rank-body">${skeletonGrid(1)}</div>`;
 
@@ -121,6 +136,19 @@ export async function renderLeaderboard(view, ctx) {
       load(r);
     })
   );
+  const rangeHost = view.querySelector("[data-range-host]");
+  if (rangeHost) {
+    mountTabs(rangeHost, {
+      options: [
+        { value: "week", label: "本周" },
+        { value: "all", label: "累计" },
+      ],
+      value: range,
+      size: "md",
+      ariaLabel: "时间范围",
+      onChange: (r) => load(r),
+    });
+  }
   load(range);
 }
 
@@ -162,13 +190,23 @@ export async function renderNotices(view, ctx) {
       }</p>
       ${
         ctx.guest
-          ? `<button class="btn tonal sm" data-login-cta>登录查看班级公告</button>`
+          ? `<span class="glass-btn-host" data-ann-login><button class="btn tonal sm" data-login-cta>登录查看班级公告</button></span>`
           : canPost
           ? `<a class="btn tonal sm" href="#/">回首页发布</a>`
           : `<a class="btn outline sm" href="#/library">去资源库</a>`
       }
     </aside></div>`;
     body.querySelectorAll("[data-login-cta]").forEach((b) => b.addEventListener("click", () => ctx.login && ctx.login()));
+    const annLoginHost = body.querySelector("[data-ann-login]");
+    if (annLoginHost) {
+      mountButton(annLoginHost, {
+        label: "登录查看班级公告",
+        material: "tinted",
+        size: "md",
+        className: BRAND_TINT,
+        onClick: () => ctx.login && ctx.login(),
+      });
+    }
   } catch (err) {
     if (err.code === "guest_off" || err.code === "guest_page") {
       renderLoginPrompt(view, ctx, { title: "这里暂时不对访客开放", message: err.message });

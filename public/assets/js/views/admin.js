@@ -1,5 +1,6 @@
 import { admin as api } from "../api.js";
 import { escapeHtml, icon, toast, timeAgo, avatarHtml, confirmDialog, formDialog, roleLabel, KIND_LABELS, dayKey } from "../ui.js";
+import { mountTabs } from "../glass.js";
 
 export async function renderAdmin(view, ctx) {
   if (ctx.user.role !== "admin") {
@@ -12,10 +13,12 @@ export async function renderAdmin(view, ctx) {
     <div class="page-head">
       <div><h1 class="page-title">管理后台</h1><p class="page-sub">用户、内容与系统设置</p></div>
       <span class="spacer"></span>
-      <div class="segmented" id="admin-tabs">
-        <button data-tab="overview" class="${tab === "overview" ? "active" : ""}">数据概览</button>
-        <button data-tab="users" class="${tab === "users" ? "active" : ""}">用户管理</button>
-        <button data-tab="settings" class="${tab === "settings" ? "active" : ""}">系统设置</button>
+      <div class="glass-tabs-host admin-tabs-host" data-admin-tabs>
+        <div class="segmented" id="admin-tabs">
+          <button data-tab="overview" class="${tab === "overview" ? "active" : ""}">数据概览</button>
+          <button data-tab="users" class="${tab === "users" ? "active" : ""}">用户管理</button>
+          <button data-tab="settings" class="${tab === "settings" ? "active" : ""}">系统设置</button>
+        </div>
       </div>
     </div>
     <div id="admin-body"></div>`;
@@ -28,6 +31,25 @@ export async function renderAdmin(view, ctx) {
       paint();
     })
   );
+  const tabsHost = view.querySelector("[data-admin-tabs]");
+  if (tabsHost && ["overview", "users", "settings"].includes(tab)) {
+    mountTabs(tabsHost, {
+      options: [
+        { value: "overview", label: "数据概览" },
+        { value: "users", label: "用户管理" },
+        { value: "settings", label: "系统设置" },
+      ],
+      value: tab,
+      size: "md",
+      ariaLabel: "管理后台分区",
+      onChange: (v) => {
+        if (v === tab) return;
+        tab = v;
+        view.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === v));
+        paint();
+      },
+    });
+  }
 
   async function paint() {
     body.innerHTML = `<div class="skeleton" style="height:280px;border-radius:24px"></div>`;

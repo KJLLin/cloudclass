@@ -1,5 +1,8 @@
 import { cards } from "../api.js";
 import { escapeHtml, icon, emptyState, prefersReducedMotion } from "../ui.js";
+import { mountTabs, mountButton } from "../glass.js";
+
+const BRAND_TINT = "bg-[#1967d2] text-white dark:bg-[#2b7de9]";
 
 /* 两种看法：卡槽（像翻卡册，一册 24 格，空槽也知道还差哪些）
    和 平铺（原来那样一张张大图看细节）。选择记在账号里，换设备也跟着走。 */
@@ -149,7 +152,7 @@ export async function renderAssets(view, ctx) {
         </div>
       </div>
       <div class="asset-head-acts">
-        <a class="btn" href="#/pack">${icon("game", 18)} 去拆一包</a>
+        <span class="glass-btn-host" data-pack-cta><a class="btn" href="#/pack">${icon("game", 18)} 去拆一包</a></span>
         <span class="asset-today">每包 5 积分 · 今日 ${today}/${limit}</span>
       </div>
     </div>
@@ -171,10 +174,12 @@ export async function renderAssets(view, ctx) {
     }
 
     <div class="asset-toolbar">
-      <div class="seg" data-seg data-active="${mode}" role="tablist" aria-label="展示方式">
-        <i class="seg-glide" aria-hidden="true"></i>
-        <button type="button" role="tab" data-view="album">${icon("stack", 14)} 卡槽</button>
-        <button type="button" role="tab" data-view="grid">${icon("file", 14)} 平铺</button>
+      <div class="glass-tabs-host asset-seg-host" data-seg-host>
+        <div class="seg" data-seg data-active="${mode}" role="tablist" aria-label="展示方式">
+          <i class="seg-glide" aria-hidden="true"></i>
+          <button type="button" role="tab" data-view="album">${icon("stack", 14)} 卡槽</button>
+          <button type="button" role="tab" data-view="grid">${icon("file", 14)} 平铺</button>
+        </div>
       </div>
       <span class="asset-toolbar-hint" data-hint></span>
     </div>
@@ -183,8 +188,35 @@ export async function renderAssets(view, ctx) {
   `;
 
   const seg = view.querySelector("[data-seg]");
+  const segHost = view.querySelector("[data-seg-host]");
   const body = view.querySelector("[data-body]");
   const hint = view.querySelector("[data-hint]");
+
+  const packHost = view.querySelector("[data-pack-cta]");
+  if (packHost) {
+    mountButton(packHost, {
+      label: "去拆一包",
+      icon: icon("game", 18),
+      iconPosition: "start",
+      material: "tinted",
+      size: "md",
+      className: BRAND_TINT,
+      onClick: () => (location.hash = "#/pack"),
+    });
+  }
+
+  let segHandle = null;
+  const applyMode = (next) => {
+    if (!next || next === mode) return;
+    mode = next;
+    if (mode === "album") {
+      const firstNew = slots.findIndex((s) => s.item);
+      page = firstNew >= 0 ? Math.floor(firstNew / PAGE_SIZE) : 0;
+    }
+    saveViewMode(ctx, mode);
+    paint({ dir: mode === "album" ? -1 : 1 });
+    settle();
+  };
 
   const paint = ({ dir = 0, animate = true } = {}) => {
     seg.dataset.active = mode;
@@ -193,6 +225,7 @@ export async function renderAssets(view, ctx) {
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-selected", String(on));
     });
+    segHandle?.setValue(mode);
     if (hint) {
       hint.textContent =
         mode === "album" ? `卡册式浏览 · 一册 ${PAGE_SIZE} 格，空槽是还没抽到的` : "大图平铺 · 点开任意一张看完整卡面";
@@ -269,18 +302,23 @@ export async function renderAssets(view, ctx) {
     }
   };
 
+  // 原生回退分段（玻璃未就绪时）
   seg.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-view]");
-    if (!btn || btn.dataset.view === mode) return;
-    mode = btn.dataset.view;
-    if (mode === "album") {
-      const firstNew = slots.findIndex((s) => s.item);
-      page = firstNew >= 0 ? Math.floor(firstNew / PAGE_SIZE) : 0;
-    }
-    saveViewMode(ctx, mode);
-    paint({ dir: mode === "album" ? -1 : 1 });
-    settle();
+    if (btn) applyMode(btn.dataset.view);
   });
+  if (segHost) {
+    segHandle = mountTabs(segHost, {
+      options: [
+        { value: "album", label: "卡槽", icon: icon("stack", 15) },
+        { value: "grid", label: "平铺", icon: icon("file", 15) },
+      ],
+      value: mode,
+      size: "md",
+      ariaLabel: "展示方式",
+      onChange: (v) => applyMode(v),
+    });
+  }
 
   body.addEventListener("click", (e) => {
     const nav = e.target.closest("[data-page]");

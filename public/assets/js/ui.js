@@ -1,4 +1,5 @@
 /* 通用 UI 工具：图标、提示、弹窗、格式化 */
+import { glassToast, glassConfirm } from "./glass.js";
 
 const ICONS = {
   home: '<path d="M3 10.6 12 3l9 7.6"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-5.5h4V21h3.5a1 1 0 0 0 1-1V9.5"/>',
@@ -212,6 +213,8 @@ export function avatarHtml(name, { size = 34, cls = "", avatar = "", tag = "span
 }
 
 export function toast(message, type = "info") {
+  // 液态玻璃就绪后交给 GlassToaster；未就绪 / 加载失败时走下面的原生实现
+  if (glassToast(message, type)) return;
   const root = document.getElementById("toast-root");
   if (!root) return;
   const text = String(message ?? "");
@@ -239,7 +242,10 @@ function dismissToast(node, immediate = false) {
   setTimeout(() => node.remove(), immediate ? 0 : 200);
 }
 
-export function confirmDialog({ title = "确认操作", message = "", okText = "确定", danger = false } = {}) {
+export function confirmDialog({ title = "确认操作", message = "", okText = "确定", danger = false, cancelText = "取消" } = {}) {
+  // 液态玻璃 alert dialog；组件岛未就绪时退回原生 <dialog>
+  const glass = glassConfirm({ title, message, okText, danger, cancelText });
+  if (glass) return glass;
   return new Promise((resolve) => {
     const dlg = document.createElement("dialog");
     dlg.className = "modal";
@@ -250,7 +256,7 @@ export function confirmDialog({ title = "确认操作", message = "", okText = "
       </div>
       <p style="color:var(--ink-2);font-size:13.5px;margin:0">${escapeHtml(message)}</p>
       <div class="modal-foot">
-        <button class="btn ghost" data-act="cancel">取消</button>
+        <button class="btn ghost" data-act="cancel">${escapeHtml(cancelText)}</button>
         <button class="btn ${danger ? "danger" : ""}" data-act="ok">${escapeHtml(okText)}</button>
       </div>
     </div>`;
