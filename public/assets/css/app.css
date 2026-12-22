@@ -149,7 +149,7 @@ body::before {
 a { color: inherit; text-decoration: none; }
 /* 原生 button 继承字体与颜色；液态玻璃组件（自身带 Tailwind 样式的）除外，
    否则未分层的 font/color 会盖掉 utilities 层的 text-white / font-semibold 等 */
-button:not([data-glass-host], [data-glass-host] *, [data-slot]) { font: inherit; color: inherit; }
+button:where(:not([data-glass-host], [data-glass-host] *, [data-slot])) { font: inherit; color: inherit; }
 img { max-width: 100%; display: block; }
 ::view-transition-old(root) { animation: none; }
 ::view-transition-new(root) { animation: none; z-index: 1; }
@@ -1107,6 +1107,7 @@ table.tbl td { padding: 12px 16px; border-top: 1px solid var(--line); }
 .settings-side {
   position: sticky; top: calc(var(--top-h) + 18px); display: flex; flex-direction: column; gap: 2px;
   padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-1);
+  isolation: isolate;
 }
 .settings-side button {
   display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 12px;
@@ -1117,6 +1118,24 @@ table.tbl td { padding: 12px 16px; border-top: 1px solid var(--line); }
   .settings-side button:hover { background: var(--surface-2); color: var(--ink); }
 }
 .settings-side button[aria-current="true"] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+.settings-side button { position: relative; z-index: 1; }
+/* 设置分区滑块：单枚高亮片在按钮间平移，静止时与选中底色一致，避免白面板上的透明灰透镜与文字重影 */
+.side-glider {
+  position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none;
+  width: 0; height: 0; border-radius: 13px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, 0) 55%), var(--brand-soft);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .62), 0 6px 14px -10px rgba(25, 103, 210, .35);
+  transition: transform .36s cubic-bezier(.22, 1, .36, 1), width .36s cubic-bezier(.22, 1, .36, 1), height .36s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+.side-glider.no-anim { transition: none; }
+:root[data-theme="dark"] .side-glider {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06) 0%, rgba(255, 255, 255, 0) 55%), rgba(138, 180, 248, .16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 8px 18px -12px rgba(0, 0, 0, .6);
+}
+.settings-side.side-glide-on button[aria-current="true"],
+.settings-side.side-glide-on button[aria-current="true"]:hover { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .side-glider { transition: none; } }
 
 .settings-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .set-card {
@@ -1187,8 +1206,9 @@ table.tbl td { padding: 12px 16px; border-top: 1px solid var(--line); }
 }
 @media (max-width: 980px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .settings-side { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; border-radius: 16px; }
+  .settings-side { position: relative; top: auto; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; border-radius: 16px; }
   .settings-side button { flex: 0 0 auto; width: auto; height: 34px; border-radius: 99px; }
+  .side-glider { border-radius: 99px; }
   .acct-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
@@ -4073,9 +4093,9 @@ html, body { overflow-x: clip; }
 :root { --nav-lens: rgba(255, 255, 255, .86); }
 :root[data-theme="dark"] { --nav-lens: rgba(74, 82, 96, .8); }
 
-.rail, .bottom-nav, .settings-side { isolation: isolate; }
+.rail, .bottom-nav { isolation: isolate; }
 .rail { overflow-x: clip; }
-.rail-item, .bottom-nav .item, .settings-side button { position: relative; }
+.rail-item, .bottom-nav .item { position: relative; }
 
 /* 静止高亮（= 透镜落点与颜色）：形状跟随所在项的圆角 */
 .nav-lens-hl {
@@ -4089,18 +4109,14 @@ html, body { overflow-x: clip; }
 
 /* 图标与文字浮在高亮之上（与 GlassTabs 相同的层序：内容 z-20，透镜画布 z-30） */
 .rail-item > svg, .rail-item > span:not(.nav-lens-hl),
-.bottom-nav .item > .ico-wrap, .bottom-nav .item > span:last-child,
-.settings-side button > svg, .settings-side button > span:not(.nav-lens-hl) { position: relative; z-index: 20; }
+.bottom-nav .item > .ico-wrap, .bottom-nav .item > span:last-child { position: relative; z-index: 20; }
 
 /* 透镜接管期间：收起静止高亮、关掉颜色过渡，选中项文字先回到未选中色（由透镜画布重绘） */
 .rail[data-glass-moving] .nav-lens-hl,
-.bottom-nav[data-glass-moving] .nav-lens-hl,
-.settings-side[data-glass-moving] .nav-lens-hl { opacity: 0; }
+.bottom-nav[data-glass-moving] .nav-lens-hl { opacity: 0; }
 .rail[data-glass-moving] .rail-item,
-.bottom-nav[data-glass-moving] .item,
-.settings-side[data-glass-moving] button { transition: none; }
-.rail[data-glass-traveling] .rail-item.active,
-.settings-side[data-glass-traveling] button[aria-checked="true"] { color: var(--ink-2); }
+.bottom-nav[data-glass-moving] .item { transition: none; }
+.rail[data-glass-traveling] .rail-item.active { color: var(--ink-2); }
 .bottom-nav[data-glass-traveling] .item.active { color: var(--ink-3); }
 
 /* 透镜挂上后：隐藏原生的蓝色滑块与选中底色，高亮交给 .nav-lens-hl + 透镜 */
@@ -4108,26 +4124,10 @@ html, body { overflow-x: clip; }
 .rail.lens-on .rail-item.active,
 .rail.lens-on .rail-item.active:hover { background: transparent; }
 .bottom-nav.lens-on .item.active .ico-wrap { background: transparent; }
-.settings-side.lens-on button[aria-current="true"] { background: transparent; }
-.settings-side.lens-on button[aria-current="true"]:hover { background: transparent; }
 
-/* 设置分区导航：自身是定位上下文，按钮裁出圆角高亮。
-   面板本身是白色卡片，高亮改成品牌浅蓝的玻璃片——白底上也有清晰可辨的选中态，
-   透镜在滑动时也带同样的蓝调。 */
-.settings-side button { overflow: hidden; }
-.settings-side .nav-lens-hl {
-  background: var(--brand-soft);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .62), 0 6px 14px -10px rgba(25, 103, 210, .35);
-}
-:root[data-theme="dark"] .settings-side .nav-lens-hl {
-  background: rgba(138, 180, 248, .16);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 8px 18px -12px rgba(0, 0, 0, .6);
-}
 @media (hover: hover) and (pointer: fine) {
   .rail.lens-on .rail-item:hover { background: var(--rail-hover-bg); }
   .rail.lens-on .rail-item.active:hover { background: transparent; }
-  .settings-side.lens-on button:hover { background: var(--surface-2); }
-  .settings-side.lens-on button[aria-current="true"]:hover { background: transparent; }
 }
 
 /* 账号菜单（GlassMenu）：头像药丸与顶栏 48px 行同高 */

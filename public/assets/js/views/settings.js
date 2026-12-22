@@ -1,7 +1,7 @@
 import { auth, me, social } from "../api.js";
 import { icon, escapeHtml, toast, confirmDialog, formDialog, roleLabel, timeAgo, formatDate, avatarHtml } from "../ui.js";
 import { openChangePassword, openAvatarStudio } from "./profile.js";
-import { mountTabs, mountSwitch, mountLens, mountRangeSlider } from "../glass.js";
+import { mountTabs, mountSwitch, mountRangeSlider } from "../glass.js";
 
 const GOAL_MAX = 900;
 const GOAL_STEP = 30;
@@ -79,15 +79,13 @@ export async function renderSettings(view, ctx) {
 
   <div class="settings-layout">
     <nav class="settings-side" aria-label="设置分区" role="radiogroup">
+      <span class="side-glider" data-side-glider aria-hidden="true"></span>
       ${sections
         .map(
           (s, i) =>
             `<button type="button" role="radio" aria-checked="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-jump="${s.key}" ${
               i === 0 ? 'aria-current="true"' : ""
-            }>${i === 0 ? '<span class="nav-lens-hl" data-glass-highlight aria-hidden="true"></span>' : ""}${icon(
-              s.icon,
-              17
-            )}<span>${s.label}</span></button>`
+            }>${icon(s.icon, 17)}<span>${s.label}</span></button>`
         )
         .join("")}
     </nav>
@@ -770,50 +768,111 @@ function bindSettings(view, ctx, prefs, week) {
   });
 
   const side = view.querySelector(".settings-side");
-  // 分区导航 → 液态玻璃透镜（方向随布局：桌面纵向、窄屏横排，GlassLens 自己按排布判断）
-  const sideLens = side
-    ? mountLens(side, { value: side.querySelector('[data-jump][aria-checked="true"]')?.dataset.jump || null })
-    : null;
+  const sideGlider = side?.querySelector("[data-side-glider]");
+  let sideActiveKey = side?.querySelector('[data-jump][aria-checked="true"]')?.dataset.jump || "";
+
+  // 设置分区导航：单枚高亮滑块在按钮之间平移（与静态选中态同色，不用折射透镜——
+  // 白色素面板上透明透镜会变成灰玻璃团并重影文字，见 liquid-glass 布局规范）。
+  function placeGlider(instant = false) {
+    if (!side || !sideGlider) return;
+    const act = side.querySelector('[data-jump][aria-checked="true"]');
+    if (!act) return;
+    if (instant) sideGlider.classList.add("no-anim");
+    sideGlider.style.width = `${act.offsetWidth}px`;
+    sideGlider.style.height = `${act.offsetHeight}px`;
+    sideGlider.style.transform = `translate3d(${act.offsetLeft}px, ${act.offsetTop}px, 0)`;
+    side.classList.add("side-glide-on");
+    if (instant) {
+      sideGlider.getBoundingClientRect();
+      requestAnimationFrame(() => sideGlider.classList.remove("no-anim"));
+    }
+  }
 
   function markSection(key) {
-    if (!side) return;
+    if (!side || !key || key === sideActiveKey) return;
+    sideActiveKey = key;
     side.querySelectorAll("[data-jump]").forEach((btn) => {
       const on = btn.dataset.jump === key;
       btn.setAttribute("aria-checked", on ? "true" : "false");
       btn.setAttribute("tabindex", on ? "0" : "-1");
       if (on) btn.setAttribute("aria-current", "true");
       else btn.removeAttribute("aria-current");
-      const hl = btn.querySelector(":scope > [data-glass-highlight]");
-      if (on && !hl) {
-        const span = document.createElement("span");
-        span.className = "nav-lens-hl";
-        span.setAttribute("data-glass-highlight", "");
-        span.setAttribute("aria-hidden", "true");
-        btn.prepend(span);
-      } else if (!on && hl) hl.remove();
     });
-    sideLens?.setValue(key);
+    placeGlider();
+  }
+
+  if (side) {
+    placeGlider(true);
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => placeGlider(true)).observe(side);
+    }
+  }
+
+  // 滚动监听：以视口中上部的探针线判定当前分区；点击跳转期间暂停，
+  // 避免平滑滚动经过途中分区时滑块来回乱跳。
+  let spyPaused = false;
+  let spyScrollTimer = 0;
+  let spyEndTimer = 0;
+  let spyRaf = 0;
+  const spyAbort = new AbortController();
+  function probeSection() {
+    const secs = [...view.querySelectorAll("[data-section]")];
+    if (!secs.length) return;
+    const doc = document.documentElement;
+    if (window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+      markSection(secs[secs.length - 1].dataset.section);
+      return;
+    }
+    const probe = window.innerHeight * 0.34;
+    let key = secs[0].dataset.section;
+    for (const sec of secs) {
+      const r = sec.getBoundingClientRect();
+      if (r.top <= probe) key = sec.dataset.section;
+      else break;
+    }
+    markSection(key);
+  }
+  function endSpyPause() {
+    if (!spyPaused) return;
+    spyPaused = false;
+    clearTimeout(spyScrollTimer);
+    clearTimeout(spyEndTimer);
+    probeSection();
+  }
+  function onSpyScroll() {
+    if (!side?.isConnected) {
+      spyAbort.abort();
+      return;
+    }
+    if (spyPaused) {
+      clearTimeout(spyScrollTimer);
+      spyScrollTimer = setTimeout(endSpyPause, 140);
+      return;
+    }
+    if (!spyRaf) {
+      spyRaf = requestAnimationFrame(() => {
+        spyRaf = 0;
+        probeSection();
+      });
+    }
+  }
+  function pauseSpy() {
+    spyPaused = true;
+    clearTimeout(spyScrollTimer);
+    clearTimeout(spyEndTimer);
+    spyEndTimer = setTimeout(endSpyPause, 1600);
   }
 
   side?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-jump]");
     if (!btn) return;
-    const target = view.querySelector(`#s-${btn.dataset.jump}`);
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
-    markSection(btn.dataset.jump);
+    const key = btn.dataset.jump;
+    const target = view.querySelector(`#s-${key}`);
+    pauseSpy();
+    markSection(key);
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    target?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   });
 
-  if ("IntersectionObserver" in window && side) {
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((en) => en.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (!visible) return;
-        markSection(visible.target.dataset.section);
-      },
-      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] }
-    );
-    view.querySelectorAll("[data-section]").forEach((sec) => io.observe(sec));
-  }
+  if (side) window.addEventListener("scroll", onSpyScroll, { passive: true, signal: spyAbort.signal });
 }
