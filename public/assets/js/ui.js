@@ -393,7 +393,7 @@ export function emptyState(text, sub = "") {
 }
 
 export function skeletonGrid(n = 6) {
-  return `<div class="grid">${Array.from({ length: n })
+  return `<div class="card-grid">${Array.from({ length: n })
     .map(() => `<div class="res-card"><div class="skeleton" style="aspect-ratio:16/10;border-radius:0"></div>
       <div style="padding:14px 16px"><div class="skeleton" style="height:14px;width:70%;margin-bottom:8px"></div>
       <div class="skeleton" style="height:11px;width:45%"></div></div></div>`)

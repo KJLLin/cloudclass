@@ -226,7 +226,7 @@ export async function renderLibrary(view, ctx) {
         box.appendChild(el);
       });
     } else grid.innerHTML = state.loaded.length
-      ? `<div class="grid">${state.loaded.map(resourceCard).join("")}</div>`
+      ? `<div class="card-grid">${state.loaded.map(resourceCard).join("")}</div>`
       : pristine
         ? `<div class="empty">
              <div class="ico">${icon("folder", 44)}</div>

@@ -103,7 +103,7 @@ export async function renderHome(view, ctx) {
         ];
 
   const recentCards = recent.slice(0, 4);
-  const resourcePane = `<div class="${recentCards.length === 1 ? "resource-spotlight" : "grid wide home-res-grid"}" id="res-pane">${recentCards
+  const resourcePane = `<div class="${recentCards.length === 1 ? "resource-spotlight" : "card-grid wide home-res-grid"}" id="res-pane">${recentCards
     .map(resourceCard)
     .join("")}</div>`;
 
@@ -281,7 +281,7 @@ export async function renderHome(view, ctx) {
         x.classList.toggle("active", on);
         x.setAttribute("aria-selected", String(on));
       });
-      pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "grid wide home-res-grid";
+      pane.className = paneCounts[viewKey] === 1 ? "resource-spotlight" : "card-grid wide home-res-grid";
       pane.innerHTML = panes[viewKey];
       bindResourceCards(pane);
       if (pane.animate && !prefersReducedMotion()) {
@@ -434,7 +434,7 @@ async function renderPublicHome(view, ctx) {
             </div>
             ${
               picks.length
-                ? `<div class="${picks.length === 1 ? "resource-spotlight" : "grid wide"}">${picks.map(resourceCard).join("")}</div>`
+                ? `<div class="${picks.length === 1 ? "resource-spotlight" : "card-grid wide"}">${picks.map(resourceCard).join("")}</div>`
                 : `<div class="empty"><div class="ico">${icon("folder", 44)}</div><p>还没有公开资源</p></div>`
             }
             ${!canLibrary && picks.length ? `<p class="picks-note">这些资源对所有人公开。登录后可以打开课件、记录学习进度。</p>` : ""}
